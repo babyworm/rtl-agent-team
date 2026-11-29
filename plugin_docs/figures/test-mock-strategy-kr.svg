@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="256" viewBox="0 0 860 256" role="img" aria-labelledby="title desc" xml:lang="ko">
+  <title id="title">유닛 테스트와 통합 테스트의 경계</title>
+  <desc id="desc">유닛 테스트는 Python 함수를 직접 import하고, Bash 스크립트를 subprocess로 실행하며, boto3 클라이언트를 MagicMock으로 대체합니다. EDA 도구 없이 로컬에서 바로 실행됩니다. 통합 테스트는 CI/CD 또는 Docker에서 실제 EDA 도구를 실행하므로 EDA 도구가 필요합니다.</desc>
+  <rect width="860" height="256" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="16" width="472" height="224" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="32" y="60" width="112" height="128" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="320" y="58" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,76 320,76" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,76 312,72 312,80" fill="#000"/>
+    <rect x="320" y="106" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,124 320,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,124 312,120 312,128" fill="#000"/>
+    <rect x="320" y="154" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,172 320,172" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,172 312,168 312,176" fill="#000"/>
+    <rect x="504" y="16" width="340" height="224" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="520" y="92" width="112" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="676" y="56" width="152" height="136" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="692" y="102" width="120" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="632,124 692,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="692,124 684,120 684,128" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="12" fill="#000">
+    <text x="26" y="34.3" font-weight="bold">유닛 테스트</text>
+    <text x="88" y="120.8" text-anchor="middle" font-weight="bold">pytest</text>
+    <text x="88" y="135.9" font-size="11" text-anchor="middle">유닛 테스트</text>
+    <text x="396" y="80.2" text-anchor="middle">Python 함수</text>
+    <text x="232" y="69" font-size="11" text-anchor="middle">직접 import</text>
+    <text x="396" y="128.2" text-anchor="middle">Bash 스크립트</text>
+    <text x="232" y="117" font-size="11" text-anchor="middle">subprocess</text>
+    <text x="396" y="176.2" text-anchor="middle">boto3 클라이언트 (mock)</text>
+    <text x="232" y="165" font-size="11" text-anchor="middle">MagicMock</text>
+    <text x="32" y="224" font-size="11">EDA 도구 불필요 · 로컬에서 즉시 실행</text>
+    <text x="514" y="34.3" font-weight="bold">통합 테스트</text>
+    <text x="576" y="120.8" text-anchor="middle" font-weight="bold">pytest</text>
+    <text x="576" y="135.9" font-size="11" text-anchor="middle">통합 테스트</text>
+    <text x="686" y="73.3" font-size="11">CI/CD 또는 Docker</text>
+    <text x="752" y="128.2" text-anchor="middle">실제 EDA 도구</text>
+    <text x="654" y="117" font-size="11" text-anchor="middle">실행</text>
+    <text x="520" y="224" font-size="11">EDA 도구 필수</text>
+  </g>
+</svg>

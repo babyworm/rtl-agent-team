@@ -58,13 +58,7 @@ the optimization space.
 
 ### 3.1 Position
 
-```
-P1 → P2 → P3 → P4 → P5 (verify PASS)
-                      │
-                      └─► [PPA-Opt Loop]  ◄── new post-verify stage (no phase number)
-                              │
-                              └─► P6 (design note) → P7 (exploration)
-```
+![Figure 3-1. The PPA-Opt loop is an optional post-verify stage between P5 and P6.](../figures/ppa-opt-position.png)
 
 - No new phase number. Labeled "Post-Verify Optimization".
 - Optional stage. Users without commercial synthesis tools skip entirely.
@@ -109,23 +103,7 @@ emits `.rat/state/rtl-verify-done` so the existing Stop-gate does not block.
 
 ## 5. Architecture Overview
 
-```
-[Action Skill]  rtl-ppa-optimize-dc         (one-shot single iteration)
-                rat-ultraloop-ppa            (auto-loop wrapper; wraps above)
-                       │
-                       ▼ Task(subagent_type="...")
-[Orchestrator] ppa-optimizer-dc-orchestrator (opus)
-                       │
-      ┌────────────────┼────────────────┬───────────────┐
-      ▼                ▼                ▼               ▼
-[Specialist]  ppa-optimizer-dc    dc-report-parser  equivalence-checker
-              (opus, patcher)     (sonnet, JSON)    (existing, reused)
-                       │
-                       │ skills: [ppa-optimizer-dc-policy]
-                       ▼
-[Policy Skill] ppa-optimizer-dc-policy
-               (weights, convergence, Tcl snippets, heuristic)
-```
+![Figure 5-1. rat-ultraloop-ppa repeats rtl-ppa-optimize-dc, which spawns the orchestrator and its three specialists; the patcher loads the policy skill.](../figures/ppa-opt-architecture.png)
 
 ### 5.1 Component inventory
 
@@ -143,30 +121,12 @@ emits `.rat/state/rtl-verify-done` so the existing Stop-gate does not block.
 
 ## 6. Data Flow (per iteration)
 
-```
- (1) Read requirements.json → ppa_targets + weights + convergence
- (2) Read rtl/{module}/**/*.sv (allowed_edit_scope)
- (3) run_syn.sh --tool dc_shell --top {top} -f filelist.f --liberty ${LIB}
-       └─► syn/rpt/{top}_{area,timing,power,qor,clock_gating,vt}.rpt
- (4) parse_dc_reports.py syn/rpt/ > syn/ppa-report.json             ◄── new
- (5) Task(subagent_type="ppa-optimizer-dc",
-          inputs=[RTL, ppa-report.json, requirements.json, prev rationale])
-       └─► outputs: patch.diff + rationale.md + dc-tcl-snippet.tcl
- (6) Snapshot pre-patch RTL (for rollback reference)
- (7) Apply patch.diff (git apply)
- (8) Scope validation: diff must touch only allowed_edit_scope
-       └─► violation → git checkout . → halt
- (9) Task(equivalence-checker) — reference = iter-{N-1} snapshot (or pre-patch)
-       └─► FAIL → git checkout . → halt
- (10) Run smoke regression (sim/{module} make smoke)
-       └─► FAIL → git checkout . → halt
- (11) Re-run run_syn.sh → new ppa-report.json
- (12) Compute Δ vs. iter-{N-1}
-       └─► Timing regression guard: Δ_wns ≥ -0.02 ns required, else rollback
- (13) Update .rat/state/ppa-loop-state.json (history, streak, verdict)
- (14) Check convergence / early-plateau / max_cycles
-       └─► terminate or continue N+1
-```
+![Figure 6-1. One iteration synthesizes, patches and checks the RTL; a failed check rolls the patch back and halts.](../figures/ppa-opt-iteration-flow.png)
+
+Step 3 runs `run_syn.sh --tool dc_shell --top {top} -f filelist.f --liberty ${LIB}` and
+writes `syn/rpt/{top}_{area,timing,power,qor,clock_gating,vt}.rpt`. Step 5 spawns
+`Task(subagent_type="ppa-optimizer-dc", inputs=[RTL, ppa-report.json, requirements.json, prev rationale])`.
+Step 13 writes `.rat/state/ppa-loop-state.json`.
 
 ## 7. JSON Schemas
 

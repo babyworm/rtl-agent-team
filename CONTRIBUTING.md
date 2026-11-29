@@ -264,17 +264,7 @@ you actually reviewed.
 skills from the copy under `~/.claude/plugins/cache/`. Only a session started with
 `--plugin-dir` reads the working directory directly.
 
-```
-Working directory (~/works/rtl-agent-team/)
-  ↓  git push
-GitHub (babyworm/rtl-agent-team)
-  ↓  claude plugin marketplace update rtl-agent-marketplace
-Marketplace (~/.claude/plugins/marketplaces/rtl-agent-marketplace/)
-  ↓  claude plugin update rtl-agent-team
-Cache (~/.claude/plugins/cache/.../0.1.0/)
-  ↓  session restart
-System skill list (loaded at runtime)
-```
+![Figure 1-1. A change reaches the loaded skill list through GitHub, the marketplace clone and the plugin cache.](plugin_docs/figures/plugin-deploy-path.png)
 
 **Commands to run when deploying**:
 

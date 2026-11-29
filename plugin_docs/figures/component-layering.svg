@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="300" viewBox="0 0 800 300" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">Skill, agent and policy layering</title>
+  <desc id="desc">A user enters through an Action Skill (skills/*/SKILL.md) with a slash command. The Action Skill spawns an agent (agents/*.md) with Task(subagent_type=...); agents are not user-invocable. Policy fragments from plugin_docs/agent-lib/policies/ are generated into the agent as its embedded contract.</desc>
+  <rect width="800" height="300" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="76" width="64" height="40" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="80,96 176,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="176,96 168,92 168,100" fill="#000"/>
+    <rect x="176" y="56" width="176" height="80" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="352,96 512,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="512,96 504,92 504,100" fill="#000"/>
+    <rect x="512" y="24" width="272" height="172" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="536" y="112" width="224" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="548" y="236" width="200" height="48" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="648,236 648,172" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="648,172 644,180 652,180" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="48" y="100.2" text-anchor="middle">User</text>
+    <text x="128" y="89" font-size="11" text-anchor="middle">/slash-command</text>
+    <text x="264" y="85.4" text-anchor="middle" font-weight="bold">Action Skill</text>
+    <text x="264" y="100.5" font-size="11" text-anchor="middle">skills/*/SKILL.md</text>
+    <text x="264" y="115.4" font-size="11" text-anchor="middle">user entry point</text>
+    <text x="432" y="89" font-size="11" text-anchor="middle">Task(subagent_type="...")</text>
+    <text x="522" y="42.3" font-weight="bold">Agent</text>
+    <text x="522" y="57.5" font-size="11">agents/*.md</text>
+    <text x="522" y="72.3" font-size="11">autonomous executor, not user-invocable</text>
+    <text x="648" y="146.2" text-anchor="middle">Embedded contract</text>
+    <text x="648" y="256.8" text-anchor="middle" font-weight="bold">Dev source</text>
+    <text x="648" y="272" font-size="11" text-anchor="middle">plugin_docs/agent-lib/policies/</text>
+    <text x="640" y="214" font-size="11" text-anchor="end">generated policy fragments</text>
+  </g>
+</svg>

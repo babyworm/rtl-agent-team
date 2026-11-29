@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="356" viewBox="0 0 780 356" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">EDA tool integration</title>
+  <desc id="desc">/rtl-agent-team:rat-setup prepares open-source tools by scoped install (verilator, yosys, slang, cocotb, ...) and commercial tools by site discovery (VCS, DC, Xcelium, Genus, SpyGlass, ...). generate_config.sh detects both and records detected and path in rat_config.json; site discovery writes env_source there. generate_config.sh generates config.mk from rat_config.json for the run_sim.sh, run_syn.sh and run_lint.sh runners.</desc>
+  <rect width="780" height="356" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="112" width="120" height="48" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="172" y="36" width="176" height="80" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="172" y="156" width="176" height="80" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="136,136 154,136 154,76 172,76" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="172,76 164,72 164,80" fill="#000"/>
+    <polyline points="154,136 154,196 172,196" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="172,196 164,192 164,200" fill="#000"/>
+    <circle cx="154" cy="136" r="2.5" fill="#000"/>
+    <rect x="400" y="112" width="140" height="48" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="348,76 372,76 372,136 400,136" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="400,136 392,132 392,140" fill="#000"/>
+    <polyline points="348,196 372,196 372,136" fill="none" stroke="#000" stroke-width="1"/>
+    <circle cx="372" cy="136" r="2.5" fill="#000"/>
+    <rect x="634" y="112" width="128" height="48" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="540,128 634,128" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="634,128 626,124 626,132" fill="#000"/>
+    <polyline points="348,220 604,220 604,148 634,148" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="634,148 626,144 626,152" fill="#000"/>
+    <rect x="650" y="200" width="96" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="698,160 698,200" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="698,200 694,192 702,192" fill="#000"/>
+    <rect x="638" y="276" width="120" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="698,236 698,276" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="698,276 694,268 702,268" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="76" y="131.8" font-size="11" text-anchor="middle">/rtl-agent-team:</text>
+    <text x="76" y="147.6" text-anchor="middle" font-weight="bold">rat-setup</text>
+    <text x="260" y="57.9" text-anchor="middle" font-weight="bold">Open-source tools</text>
+    <text x="260" y="73.1" font-size="11" text-anchor="middle" font-style="italic">scoped install</text>
+    <text x="260" y="88" font-size="11" text-anchor="middle">verilator, yosys,</text>
+    <text x="260" y="102.8" font-size="11" text-anchor="middle">slang, cocotb, ...</text>
+    <text x="260" y="177.9" text-anchor="middle" font-weight="bold">Commercial tools</text>
+    <text x="260" y="193.1" font-size="11" text-anchor="middle" font-style="italic">site discovery</text>
+    <text x="260" y="207.9" font-size="11" text-anchor="middle">VCS, DC, Xcelium,</text>
+    <text x="260" y="222.8" font-size="11" text-anchor="middle">Genus, SpyGlass, ...</text>
+    <text x="470" y="140.2" text-anchor="middle">generate_config.sh</text>
+    <text x="698" y="140.2" text-anchor="middle">rat_config.json</text>
+    <text x="587" y="121" font-size="11" text-anchor="middle">detected, path</text>
+    <text x="476" y="213" font-size="11" text-anchor="middle">env_source</text>
+    <text x="698" y="222.2" text-anchor="middle">config.mk</text>
+    <text x="698" y="296" text-anchor="middle">run_sim.sh</text>
+    <text x="698" y="312.2" text-anchor="middle">run_syn.sh</text>
+    <text x="698" y="328.4" text-anchor="middle">run_lint.sh, ...</text>
+  </g>
+</svg>

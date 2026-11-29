@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="876" height="136" viewBox="0 0 876 136" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">PPA-Opt loop position in the pipeline</title>
+  <desc id="desc">P1, P2, P3 and P4 lead to P5 (verify PASS). The PPA-Opt loop is a new post-verify stage without a phase number between P5 and P6 (design note); P7 (exploration) follows P6. The stage is optional: without commercial synthesis tools, P5 goes straight to P6.</desc>
+  <rect width="876" height="136" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="64" width="48" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="84" y="64" width="48" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="152" y="64" width="48" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="220" y="64" width="48" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="288" y="64" width="100" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="420" y="64" width="168" height="56" fill="#e6e6e6" stroke="#000" stroke-width="1"/>
+    <rect x="620" y="64" width="104" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="756" y="64" width="104" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="64,92 84,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="84,92 76,88 76,96" fill="#000"/>
+    <polyline points="132,92 152,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="152,92 144,88 144,96" fill="#000"/>
+    <polyline points="200,92 220,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="220,92 212,88 212,96" fill="#000"/>
+    <polyline points="268,92 288,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="288,92 280,88 280,96" fill="#000"/>
+    <polyline points="388,92 420,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="420,92 412,88 412,96" fill="#000"/>
+    <polyline points="588,92 620,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="620,92 612,88 612,96" fill="#000"/>
+    <polyline points="724,92 756,92" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="756,92 748,88 748,96" fill="#000"/>
+    <polyline points="338,64 338,36 672,36 672,64" fill="none" stroke="#000" stroke-width="1" stroke-dasharray="4 3"/>
+    <polygon points="672,64 668,56 676,56" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="40" y="96.2" text-anchor="middle" font-weight="bold">P1</text>
+    <text x="108" y="96.2" text-anchor="middle" font-weight="bold">P2</text>
+    <text x="176" y="96.2" text-anchor="middle" font-weight="bold">P3</text>
+    <text x="244" y="96.2" text-anchor="middle" font-weight="bold">P4</text>
+    <text x="338" y="88.8" text-anchor="middle" font-weight="bold">P5</text>
+    <text x="338" y="103.9" font-size="11" text-anchor="middle">verify PASS</text>
+    <text x="504" y="81.4" text-anchor="middle" font-weight="bold">PPA-Opt loop</text>
+    <text x="504" y="96.5" font-size="11" text-anchor="middle">new post-verify stage</text>
+    <text x="504" y="111.4" font-size="11" text-anchor="middle">no phase number</text>
+    <text x="672" y="88.8" text-anchor="middle" font-weight="bold">P6</text>
+    <text x="672" y="103.9" font-size="11" text-anchor="middle">design note</text>
+    <text x="808" y="88.8" text-anchor="middle" font-weight="bold">P7</text>
+    <text x="808" y="103.9" font-size="11" text-anchor="middle">exploration</text>
+    <text x="505" y="29" font-size="11" text-anchor="middle" font-style="italic">optional: skipped without commercial synthesis tools</text>
+  </g>
+</svg>

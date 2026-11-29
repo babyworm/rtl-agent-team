@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="356" viewBox="0 0 860 356" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">PPA optimizer component architecture</title>
+  <desc id="desc">The action skill rtl-ppa-optimize-dc runs one iteration; rat-ultraloop-ppa wraps it as an auto-loop and invokes it once per cycle. rtl-ppa-optimize-dc spawns ppa-optimizer-dc-orchestrator (opus) with Task(subagent_type=...). The orchestrator spawns three specialists: dc-report-parser (sonnet, JSON), equivalence-checker (existing, reused) and ppa-optimizer-dc (opus, patcher). ppa-optimizer-dc loads the policy skill ppa-optimizer-dc-policy (weights, convergence, Tcl snippets, heuristic) through skills: [ppa-optimizer-dc-policy].</desc>
+  <rect width="860" height="356" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="56" width="196" height="132" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="32" y="108" width="164" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="196,136 352,136" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="352,136 344,132 344,140" fill="#000"/>
+    <rect x="352" y="108" width="190" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="590" y="56" width="150" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="590" y="114" width="150" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="590" y="172" width="150" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="542,136 590,136" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="590,136 582,132 582,140" fill="#000"/>
+    <polyline points="566,136 566,78 590,78" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="590,78 582,74 582,82" fill="#000"/>
+    <polyline points="566,136 566,194 590,194" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="590,194 582,190 582,198" fill="#000"/>
+    <circle cx="566" cy="136" r="2.5" fill="#000"/>
+    <rect x="575" y="262" width="180" height="78" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="665,216 665,262" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="665,262 661,254 669,254" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="114" y="36" font-size="11" text-anchor="middle" font-style="italic">Action skill</text>
+    <text x="447" y="36" font-size="11" text-anchor="middle" font-style="italic">Orchestrator</text>
+    <text x="665" y="36" font-size="11" text-anchor="middle" font-style="italic">Specialist</text>
+    <text x="26" y="74.3" font-weight="bold">rat-ultraloop-ppa</text>
+    <text x="26" y="89.5" font-size="11">auto-loop wrapper</text>
+    <text x="114" y="132.8" text-anchor="middle" font-weight="bold">rtl-ppa-optimize-dc</text>
+    <text x="114" y="148" font-size="11" text-anchor="middle">one-shot single iteration</text>
+    <text x="282" y="129" font-size="11" text-anchor="middle">Task(subagent_type="...")</text>
+    <text x="447" y="132.8" text-anchor="middle" font-weight="bold">ppa-optimizer-dc-orchestrator</text>
+    <text x="447" y="148" font-size="11" text-anchor="middle">opus</text>
+    <text x="665" y="74.8" text-anchor="middle" font-weight="bold">dc-report-parser</text>
+    <text x="665" y="89.9" font-size="11" text-anchor="middle">sonnet, JSON</text>
+    <text x="665" y="132.8" text-anchor="middle" font-weight="bold">equivalence-checker</text>
+    <text x="665" y="148" font-size="11" text-anchor="middle">existing, reused</text>
+    <text x="665" y="190.8" text-anchor="middle" font-weight="bold">ppa-optimizer-dc</text>
+    <text x="665" y="206" font-size="11" text-anchor="middle">opus, patcher</text>
+    <text x="665" y="281.9" font-size="11" text-anchor="middle" font-style="italic">policy skill</text>
+    <text x="665" y="297.8" text-anchor="middle" font-weight="bold">ppa-optimizer-dc-policy</text>
+    <text x="665" y="313" font-size="11" text-anchor="middle">weights, convergence,</text>
+    <text x="665" y="327.8" font-size="11" text-anchor="middle">Tcl snippets, heuristic</text>
+    <text x="673" y="243" font-size="11">skills: [ppa-optimizer-dc-policy]</text>
+  </g>
+</svg>

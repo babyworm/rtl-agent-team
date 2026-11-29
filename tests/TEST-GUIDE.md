@@ -232,16 +232,7 @@ cd tests && make test-docker
 
 ### Mock/stub strategy
 
-```
-Unit tests                         Integration tests
-┌──────────────┐                  ┌──────────────┐
-│ Python funcs │  direct import   │  real EDA    │
-│ Bash scripts │  subprocess      │  tool runs   │
-│ boto3 mock   │  MagicMock       │  Docker env  │
-└──────────────┘                  └──────────────┘
-   no EDA tools needed               EDA tools required
-   runs locally right away           CI/CD or Docker
-```
+![Figure 5-1. Unit tests import, run or mock their targets locally; integration tests run real EDA tools in CI/CD or Docker.](../plugin_docs/figures/test-mock-strategy.png)
 
 - **Python functions**: imported directly after adding the script directory to `sys.path`
 - **Bash scripts**: executed with `subprocess.run()`, validating returncode/stdout/stderr

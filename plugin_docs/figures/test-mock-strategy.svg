@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="256" viewBox="0 0 860 256" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">Unit and integration test boundaries</title>
+  <desc id="desc">Unit tests import Python functions directly, run Bash scripts with subprocess and replace the boto3 client with MagicMock. They need no EDA tools and run locally right away. Integration tests run real EDA tools in CI/CD or Docker, so they require the tools.</desc>
+  <rect width="860" height="256" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="16" width="472" height="224" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="32" y="60" width="112" height="128" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="320" y="58" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,76 320,76" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,76 312,72 312,80" fill="#000"/>
+    <rect x="320" y="106" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,124 320,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,124 312,120 312,128" fill="#000"/>
+    <rect x="320" y="154" width="152" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="144,172 320,172" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,172 312,168 312,176" fill="#000"/>
+    <rect x="504" y="16" width="340" height="224" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="520" y="92" width="112" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="676" y="56" width="152" height="136" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="692" y="102" width="120" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="632,124 692,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="692,124 684,120 684,128" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="26" y="34.3" font-weight="bold">Unit tests</text>
+    <text x="88" y="120.8" text-anchor="middle" font-weight="bold">pytest</text>
+    <text x="88" y="135.9" font-size="11" text-anchor="middle">unit tests</text>
+    <text x="396" y="80.2" text-anchor="middle">Python functions</text>
+    <text x="232" y="69" font-size="11" text-anchor="middle">direct import</text>
+    <text x="396" y="128.2" text-anchor="middle">Bash scripts</text>
+    <text x="232" y="117" font-size="11" text-anchor="middle">subprocess</text>
+    <text x="396" y="176.2" text-anchor="middle">boto3 client (mocked)</text>
+    <text x="232" y="165" font-size="11" text-anchor="middle">MagicMock</text>
+    <text x="32" y="224" font-size="11">No EDA tools needed · runs locally right away</text>
+    <text x="514" y="34.3" font-weight="bold">Integration tests</text>
+    <text x="576" y="120.8" text-anchor="middle" font-weight="bold">pytest</text>
+    <text x="576" y="135.9" font-size="11" text-anchor="middle">integration tests</text>
+    <text x="686" y="73.3" font-size="11">CI/CD or Docker</text>
+    <text x="752" y="128.2" text-anchor="middle">Real EDA tools</text>
+    <text x="654" y="117" font-size="11" text-anchor="middle">run</text>
+    <text x="520" y="224" font-size="11">EDA tools required</text>
+  </g>
+</svg>

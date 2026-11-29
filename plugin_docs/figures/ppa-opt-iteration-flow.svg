@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="404" viewBox="0 0 880 404" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">PPA-Opt data flow per iteration</title>
+  <desc id="desc">1 read requirements.json (ppa_targets, weights, convergence); 2 read rtl/{module}/**/*.sv within allowed_edit_scope; 3 run_syn.sh with dc_shell writes syn/rpt/{top}_*.rpt; 4 new parse_dc_reports.py writes syn/ppa-report.json; 5 ppa-optimizer-dc returns patch.diff, rationale.md and dc-tcl-snippet.tcl; 6 snapshot the pre-patch RTL; 7 git apply patch.diff; 8 scope validation; 9 equivalence-checker against the iter-{N-1} snapshot or pre-patch; 10 smoke regression; 11 re-run run_syn.sh for a new ppa-report.json; 12 compute delta against iter-{N-1} with the timing guard delta_wns &gt;= -0.02 ns; 13 update .rat/state/ppa-loop-state.json (history, streak, verdict); 14 check convergence, early plateau and max_cycles, then terminate or continue with iteration N+1. A scope violation, equivalence FAIL, smoke FAIL or timing regression rolls the patch back with git checkout . and halts.</desc>
+  <rect width="880" height="404" fill="#ffffff"/>
+  <g>
+    <rect x="24" y="40" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="194" y="40" width="120" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="334" y="40" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="504" y="40" width="150" height="60" fill="#e6e6e6" stroke="#000" stroke-width="1"/>
+    <rect x="674" y="40" width="156" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="174,70 194,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="194,70 186,66 186,74" fill="#000"/>
+    <polyline points="314,70 334,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="334,70 326,66 326,74" fill="#000"/>
+    <polyline points="484,70 504,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="504,70 496,66 496,74" fill="#000"/>
+    <polyline points="654,70 674,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="674,70 666,66 666,74" fill="#000"/>
+    <polyline points="830,70 854,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="854,70 846,66 846,74" fill="#000"/>
+    <circle cx="864" cy="70" r="10" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <circle cx="26" cy="166" r="10" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="36,166 56,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="56,166 48,162 48,170" fill="#000"/>
+    <rect x="56" y="136" width="100" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="176" y="136" width="118" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="314" y="136" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="484" y="136" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="654" y="136" width="146" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="156,166 176,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="176,166 168,162 168,170" fill="#000"/>
+    <polyline points="294,166 314,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="314,166 306,162 306,170" fill="#000"/>
+    <polyline points="464,166 484,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="484,166 476,162 476,170" fill="#000"/>
+    <polyline points="634,166 654,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="654,166 646,162 646,170" fill="#000"/>
+    <polyline points="800,166 824,166" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="824,166 816,162 816,170" fill="#000"/>
+    <circle cx="834" cy="166" r="10" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <circle cx="26" cy="330" r="10" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="36,330 56,330" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="56,330 48,326 48,334" fill="#000"/>
+    <rect x="56" y="300" width="146" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="222" y="300" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="392" y="300" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="562" y="300" width="150" height="60" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="202,330 222,330" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="222,330 214,326 214,334" fill="#000"/>
+    <polyline points="372,330 392,330" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="392,330 384,326 384,334" fill="#000"/>
+    <polyline points="542,330 562,330" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="562,330 554,326 554,334" fill="#000"/>
+    <polyline points="712,330 772,330" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="772,330 764,326 764,334" fill="#000"/>
+    <rect x="680" y="232" width="172" height="52" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="389,196 389,250 680,250" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="680,250 672,246 672,254" fill="#000"/>
+    <polyline points="559,196 559,250" fill="none" stroke="#000" stroke-width="1"/>
+    <circle cx="559" cy="250" r="2.5" fill="#000"/>
+    <polyline points="727,196 727,232" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="727,232 723,224 731,224" fill="#000"/>
+    <polyline points="297,300 297,268 680,268" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="680,268 672,264 672,272" fill="#000"/>
+    <polyline points="637,360 637,384 8,384 8,70 24,70" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="24,70 16,66 16,74" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="99" y="59" font-size="11" text-anchor="middle" font-weight="bold">1  Read requirements.json</text>
+    <text x="99" y="73.8" font-size="11" text-anchor="middle">ppa_targets, weights,</text>
+    <text x="99" y="88.7" font-size="11" text-anchor="middle">convergence</text>
+    <text x="254" y="59" font-size="11" text-anchor="middle" font-weight="bold">2  Read RTL</text>
+    <text x="254" y="73.8" font-size="11" text-anchor="middle">rtl/{module}/**/*.sv</text>
+    <text x="254" y="88.7" font-size="11" text-anchor="middle">allowed_edit_scope</text>
+    <text x="409" y="59" font-size="11" text-anchor="middle" font-weight="bold">3  Synthesize</text>
+    <text x="409" y="73.8" font-size="11" text-anchor="middle">run_syn.sh --tool dc_shell</text>
+    <text x="409" y="88.7" font-size="11" text-anchor="middle">→ syn/rpt/{top}_*.rpt</text>
+    <text x="579" y="59" font-size="11" text-anchor="middle" font-weight="bold">4  Parse reports</text>
+    <text x="579" y="73.8" font-size="11" text-anchor="middle">parse_dc_reports.py (new)</text>
+    <text x="579" y="88.7" font-size="11" text-anchor="middle">→ syn/ppa-report.json</text>
+    <text x="752" y="59" font-size="11" text-anchor="middle" font-weight="bold">5  ppa-optimizer-dc</text>
+    <text x="752" y="73.8" font-size="11" text-anchor="middle">→ patch.diff, rationale.md,</text>
+    <text x="752" y="88.7" font-size="11" text-anchor="middle">dc-tcl-snippet.tcl</text>
+    <text x="864" y="74" font-size="11" text-anchor="middle" font-weight="bold">A</text>
+    <text x="26" y="170" font-size="11" text-anchor="middle" font-weight="bold">A</text>
+    <text x="106" y="162.4" font-size="11" text-anchor="middle" font-weight="bold">6  Snapshot</text>
+    <text x="106" y="177.3" font-size="11" text-anchor="middle">pre-patch RTL</text>
+    <text x="235" y="162.4" font-size="11" text-anchor="middle" font-weight="bold">7  Apply patch</text>
+    <text x="235" y="177.3" font-size="11" text-anchor="middle">git apply patch.diff</text>
+    <text x="389" y="162.4" font-size="11" text-anchor="middle" font-weight="bold">8  Scope validation</text>
+    <text x="389" y="177.3" font-size="11" text-anchor="middle">allowed_edit_scope only</text>
+    <text x="559" y="155" font-size="11" text-anchor="middle" font-weight="bold">9  Equivalence</text>
+    <text x="559" y="169.8" font-size="11" text-anchor="middle">equivalence-checker vs</text>
+    <text x="559" y="184.7" font-size="11" text-anchor="middle">iter-{N-1} or pre-patch</text>
+    <text x="727" y="162.4" font-size="11" text-anchor="middle" font-weight="bold">10  Smoke regression</text>
+    <text x="727" y="177.3" font-size="11" text-anchor="middle">sim/{module} make smoke</text>
+    <text x="834" y="170" font-size="11" text-anchor="middle" font-weight="bold">B</text>
+    <text x="26" y="334" font-size="11" text-anchor="middle" font-weight="bold">B</text>
+    <text x="129" y="319" font-size="11" text-anchor="middle" font-weight="bold">11  Re-synthesize</text>
+    <text x="129" y="333.9" font-size="11" text-anchor="middle">run_syn.sh</text>
+    <text x="129" y="348.7" font-size="11" text-anchor="middle">→ new ppa-report.json</text>
+    <text x="297" y="319" font-size="11" text-anchor="middle" font-weight="bold">12  Compute Δ</text>
+    <text x="297" y="333.9" font-size="11" text-anchor="middle">vs iter-{N-1}</text>
+    <text x="297" y="348.7" font-size="11" text-anchor="middle">guard: Δ_wns ≥ −0.02 ns</text>
+    <text x="467" y="319" font-size="11" text-anchor="middle" font-weight="bold">13  Update state</text>
+    <text x="467" y="333.9" font-size="11" text-anchor="middle">ppa-loop-state.json</text>
+    <text x="467" y="348.7" font-size="11" text-anchor="middle">history, streak, verdict</text>
+    <text x="637" y="319" font-size="11" text-anchor="middle" font-weight="bold">14  Check stop</text>
+    <text x="637" y="333.9" font-size="11" text-anchor="middle">convergence, max_cycles,</text>
+    <text x="637" y="348.7" font-size="11" text-anchor="middle">early plateau</text>
+    <text x="778" y="334" font-size="11">terminate</text>
+    <text x="766" y="254.8" text-anchor="middle" font-weight="bold">Rollback + halt</text>
+    <text x="766" y="270" font-size="11" text-anchor="middle">git checkout .</text>
+    <text x="395" y="220" font-size="11">violation</text>
+    <text x="565" y="220" font-size="11">FAIL</text>
+    <text x="733" y="220" font-size="11">FAIL</text>
+    <text x="291" y="288" font-size="11" text-anchor="end">Δ_wns &lt; −0.02 ns</text>
+    <text x="330" y="378" font-size="11" text-anchor="middle">continue with iteration N+1</text>
+  </g>
+</svg>

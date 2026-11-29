@@ -8,27 +8,7 @@ paths or author JSON. Installation follows the user's authorized scope.
 
 ## Tool Integration Architecture
 
-```
-                /rtl-agent-team:rat-setup
-                            |
-              +-----------+---+-----------+
-              |                           |
-     Open-Source Tools            Commercial Tools
-     (scoped install)             (site discovery)
-              |                           |
-        verilator, yosys,          VCS, DC, Xcelium,
-        slang, cocotb, ...         Genus, SpyGlass, ...
-              |                           |
-              +------+------+------+------+
-                     |             |
-              generate_config.sh   |
-                     |             |
-               rat_config.json  <--+
-                     |
-                 config.mk
-                     |
-          run_sim.sh / run_syn.sh / run_lint.sh / ...
-```
+![Figure 1-1. rat-setup prepares open-source and commercial tools; generate_config.sh records them in rat_config.json and generates config.mk for the runner scripts.](figures/eda-tool-integration.png)
 
 ### Three integration paths
 

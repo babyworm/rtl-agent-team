@@ -229,16 +229,7 @@ cd tests && make test-docker
 
 ### Mock/Stub 전략
 
-```
-유닛 테스트                          통합 테스트
-┌──────────────┐                  ┌──────────────┐
-│  Python 함수  │  직접 import     │  실제 EDA    │
-│  Bash 스크립트 │  subprocess     │  도구 실행    │
-│  boto3 mock  │  MagicMock      │  Docker 환경  │
-└──────────────┘                  └──────────────┘
-   EDA 도구 불필요                    EDA 도구 필수
-   로컬에서 즉시 실행                  CI/CD 또는 Docker
-```
+![그림 5-1. 유닛 테스트는 로컬에서 대상을 직접 import하거나 실행하거나 mock으로 대체하고, 통합 테스트는 CI/CD나 Docker에서 실제 EDA 도구를 실행합니다.](../plugin_docs/figures/test-mock-strategy-kr.png)
 
 - **Python 함수**: `sys.path`에 스크립트 디렉토리를 추가하여 직접 import
 - **Bash 스크립트**: `subprocess.run()`으로 실행하고 returncode/stdout/stderr 검증

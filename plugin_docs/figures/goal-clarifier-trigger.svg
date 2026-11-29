@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="830" height="300" viewBox="0 0 830 300" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">Phase 0 placement and trigger</title>
+  <desc id="desc">/rtl-agent-team:p1-spec-research "ARGUMENTS" runs a trigger check. If ARGUMENTS is a path to an existing markdown spec, or docs/phase-1-research/iron-requirements.json is already complete, Phase 0 is skipped. If ARGUMENTS is a short natural-language idea (at most 500 characters, not a file path, no obvious REQ-* IDs), Phase 0 runs the goal-clarifier interview. If ARGUMENTS is empty, the interview starts from a blank slate with a pre-scan of the cwd. Phase 0 writes docs/phase-1-research/goal.md, which Phase 1+ spec-analyst consumes alongside any raw spec.</desc>
+  <rect width="830" height="300" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="136" width="150" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="166,168 196,168" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="196,168 188,164 188,172" fill="#000"/>
+    <polygon points="252,134 308,168 252,202 196,168" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="252,134 252,72 570,72" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="570,72 562,68 562,76" fill="#000"/>
+    <polyline points="308,168 570,168" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="570,168 562,164 562,172" fill="#000"/>
+    <polyline points="252,202 252,260 660,260 660,200" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="660,200 656,208 664,208" fill="#000"/>
+    <rect x="570" y="136" width="180" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="570" y="40" width="180" height="64" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="660,136 660,104" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="660,104 656,112 664,112" fill="#000"/>
+    <polyline points="750,72 790,72" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="790,72 782,68 782,76" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="91" y="156.3" font-size="11" text-anchor="middle">/rtl-agent-team:</text>
+    <text x="91" y="172.2" text-anchor="middle" font-weight="bold">p1-spec-research</text>
+    <text x="91" y="187.4" font-size="11" text-anchor="middle">"ARGUMENTS"</text>
+    <text x="252" y="164.4" font-size="11" text-anchor="middle" font-weight="bold">Trigger</text>
+    <text x="252" y="179.3" font-size="11" text-anchor="middle" font-weight="bold">check</text>
+    <text x="411" y="33" font-size="11" text-anchor="middle">path to an existing markdown spec, or</text>
+    <text x="411" y="47" font-size="11" text-anchor="middle">docs/phase-1-research/iron-requirements.json</text>
+    <text x="411" y="61" font-size="11" text-anchor="middle">already complete</text>
+    <text x="410" y="87" font-size="11" text-anchor="middle" font-style="italic">skip Phase 0</text>
+    <text x="439" y="147" font-size="11" text-anchor="middle">short natural-language idea: ≤ 500 chars,</text>
+    <text x="439" y="161" font-size="11" text-anchor="middle">not a file path, no obvious REQ-* IDs</text>
+    <text x="439" y="183" font-size="11" text-anchor="middle" font-style="italic">run Phase 0</text>
+    <text x="456" y="254" font-size="11" text-anchor="middle">ARGUMENTS empty</text>
+    <text x="456" y="276" font-size="11" text-anchor="middle" font-style="italic">run Phase 0 from a blank slate, pre-scan cwd</text>
+    <text x="660" y="164.8" text-anchor="middle" font-weight="bold">Phase 0</text>
+    <text x="660" y="180" font-size="11" text-anchor="middle">goal-clarifier interview</text>
+    <text x="660" y="61.3" text-anchor="middle" font-weight="bold">Phase 1+</text>
+    <text x="660" y="76.5" font-size="11" text-anchor="middle">spec-analyst</text>
+    <text x="660" y="91.4" font-size="11" text-anchor="middle">goal.md + any raw spec</text>
+    <text x="668" y="124" font-size="11">docs/phase-1-research/goal.md</text>
+    <text x="797" y="76">…</text>
+  </g>
+</svg>

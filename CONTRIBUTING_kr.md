@@ -247,17 +247,7 @@ Marketplace로 배포할 때만 검토된 파일을 명시적으로 stage하고 
 **배경**: Marketplace로 설치한 Claude Code 세션은 `~/.claude/plugins/cache/`의 복사본에서
 스킬을 로드합니다. `--plugin-dir`로 시작한 로컬 세션만 작업 디렉토리를 직접 읽습니다.
 
-```
-작업 디렉토리 (~/works/rtl-agent-team/)
-  ↓  git push
-GitHub (babyworm/rtl-agent-team)
-  ↓  claude plugin marketplace update rtl-agent-marketplace
-Marketplace (~/.claude/plugins/marketplaces/rtl-agent-marketplace/)
-  ↓  claude plugin update rtl-agent-team
-Cache (~/.claude/plugins/cache/.../0.1.0/)
-  ↓  세션 재시작
-System skill list (런타임 로드)
-```
+![그림 1-1. 변경 사항은 GitHub, marketplace 복제본, 플러그인 캐시를 거쳐 로드된 스킬 목록에 반영됩니다.](plugin_docs/figures/plugin-deploy-path-kr.png)
 
 **배포 시 실행할 명령**:
 

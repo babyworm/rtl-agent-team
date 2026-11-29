@@ -68,28 +68,7 @@ skills/p1-spec-research/
 
 ### 3.2 Phase 0 placement and trigger
 
-```
-/rtl-agent-team:p1-spec-research "ARGUMENTS"
-    ↓
-[trigger check]
-    │
-    ├─ heuristic: ARGUMENTS is a path to an existing markdown spec
-    │             OR docs/phase-1-research/iron-requirements.json already complete
-    │             → skip Phase 0
-    │
-    ├─ heuristic: ARGUMENTS is a short natural-language idea (≤ 500 chars
-    │             AND not a file path AND no obvious REQ-* IDs)
-    │             → run Phase 0 (goal-clarifier interview)
-    │
-    └─ heuristic: ARGUMENTS is empty
-                  → run Phase 0 (interview starts from a blank slate
-                                 with pre-scan of the cwd)
-    ↓
-Phase 0: goal-clarifier interview (→ docs/phase-1-research/goal.md)
-    ↓
-Phase 1+: spec-analyst (consumes goal.md as input alongside any raw spec)
-    ↓ ...
-```
+![Figure 3-1. The trigger check skips Phase 0 for an existing spec and runs it for a short idea or empty arguments.](../figures/goal-clarifier-trigger.png)
 
 `p1-research-orchestrator` becomes responsible for invoking the trigger
 heuristic and conditionally spawning `goal-clarifier` before `spec-analyst`.

@@ -117,13 +117,7 @@ settings lookup hint when project or user configuration exists, even before init
 
 This plugin follows a **Skill → Agent → Policy** architecture.
 
-```
-Action Skill (user entry point, /slash-command)
-    ↓ Task(subagent_type="...")
-Agent (autonomous executor, NOT user-invocable)
-    ↓ generated policy fragments
-Embedded contract (dev source: plugin_docs/agent-lib/policies/)
-```
+![Figure 3-1. An Action Skill spawns an agent through Task(); generated policy fragments become the agent's embedded contract.](plugin_docs/figures/component-layering.png)
 
 **Why this layering matters:**
 - **Agents cannot be directly invoked by users** — `/agent-name` is not possible; Action Skills must spawn them via `Task()`

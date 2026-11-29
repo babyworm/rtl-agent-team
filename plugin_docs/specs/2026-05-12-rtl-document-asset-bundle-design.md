@@ -79,22 +79,7 @@ skills/rtl-document/
 
 ### 3.3 Data flow
 
-```
-rtl/{module}/{module}.sv
-    │
-    ▼
-extract_module_doc.py  ──►  /tmp/{module}.json
-                                │
-                                ▼
-render_doc.py + templates/  ──►  docs/rtl/{module}.md
-                                  (contains <!-- LLM_FILL: ... --> markers)
-                                │
-                                ▼
-LLM reads references/ + examples/, replaces every marker.
-                                │
-                                ▼
-Final docs/rtl/{module}.md.
-```
+![Figure 3-1. Scripts extract and render the document deterministically; the LLM then fills the markers.](../figures/rtl-document-data-flow.png)
 
 Separation of *deterministic* (script JSON) and *interpretive* (LLM marker
 fill) is the central contract surface and is documented in

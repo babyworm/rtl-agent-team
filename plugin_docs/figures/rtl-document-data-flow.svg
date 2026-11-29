@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="178" viewBox="0 0 880 178" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">rtl-document data flow</title>
+  <desc id="desc">extract_module_doc.py reads rtl/{module}/{module}.sv and writes /tmp/{module}.json. render_doc.py with templates/ writes docs/rtl/{module}.md containing &lt;!-- LLM_FILL: ... --&gt; markers. Both steps are deterministic scripts. The LLM reads references/ and examples/ and replaces every marker, producing the final docs/rtl/{module}.md.</desc>
+  <rect width="880" height="178" fill="#ffffff"/>
+  <g>
+    <polyline points="16,96 112,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="112,96 104,92 104,100" fill="#000"/>
+    <rect x="100" y="32" width="390" height="104" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="112" y="68" width="152" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="264,96 368,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="368,96 360,92 360,100" fill="#000"/>
+    <rect x="368" y="68" width="110" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="423,168 423,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="423,124 419,132 427,132" fill="#000"/>
+    <polyline points="478,96 620,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="620,96 612,92 612,100" fill="#000"/>
+    <rect x="620" y="60" width="170" height="72" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="790,96 864,96" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="864,96 856,92 856,100" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="56" y="75" font-size="11" text-anchor="middle">rtl/{module}/</text>
+    <text x="56" y="89" font-size="11" text-anchor="middle">{module}.sv</text>
+    <text x="110" y="49.3" font-size="11" font-style="italic">scripts/ (deterministic)</text>
+    <text x="188" y="100.2" text-anchor="middle" font-weight="bold">extract_module_doc.py</text>
+    <text x="316" y="75" font-size="11" text-anchor="middle">/tmp/</text>
+    <text x="316" y="89" font-size="11" text-anchor="middle">{module}.json</text>
+    <text x="423" y="100.2" text-anchor="middle" font-weight="bold">render_doc.py</text>
+    <text x="429" y="160" font-size="11">templates/</text>
+    <text x="555" y="75" font-size="11" text-anchor="middle">docs/rtl/{module}.md</text>
+    <text x="555" y="89" font-size="11" text-anchor="middle">with LLM_FILL markers</text>
+    <text x="705" y="85.4" text-anchor="middle" font-weight="bold">LLM (interpretive)</text>
+    <text x="705" y="100.5" font-size="11" text-anchor="middle">reads references/, examples/</text>
+    <text x="705" y="115.4" font-size="11" text-anchor="middle">replaces every marker</text>
+    <text x="827" y="75" font-size="11" text-anchor="middle">final docs/rtl/</text>
+    <text x="827" y="89" font-size="11" text-anchor="middle">{module}.md</text>
+  </g>
+</svg>

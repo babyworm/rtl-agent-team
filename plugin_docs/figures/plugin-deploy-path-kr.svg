@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="866" height="246" viewBox="0 0 866 246" role="img" aria-labelledby="title desc" xml:lang="ko">
+  <title id="title">작업 디렉토리에서 로드된 스킬 목록까지</title>
+  <desc id="desc">작업 디렉토리의 변경은 git push로 GitHub에 올라가고, claude plugin marketplace update로 ~/.claude/plugins/marketplaces/rtl-agent-marketplace/에 반영됩니다. claude plugin uninstall과 install이 ~/.claude/plugins/cache/의 버전 디렉토리를 다시 만들고, 세션을 재시작하면 시스템 스킬 목록이 다시 로드됩니다.</desc>
+  <rect width="866" height="246" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="20" width="210" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="400" y="20" width="210" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="226,48 400,48" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="400,48 392,44 392,52" fill="#000"/>
+    <polyline points="505,76 505,112 148,112 148,162" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="148,162 144,154 152,154" fill="#000"/>
+    <rect x="16" y="136" width="588" height="100" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="40" y="162" width="216" height="62" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="396" y="162" width="196" height="62" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="256,193 396,193" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="396,193 388,189 388,197" fill="#000"/>
+    <rect x="690" y="162" width="166" height="62" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="592,193 690,193" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="690,193 682,189 682,197" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Apple SD Gothic Neo, Noto Sans KR, sans-serif" font-size="12" fill="#000">
+    <text x="121" y="44.8" text-anchor="middle" font-weight="bold">작업 디렉토리</text>
+    <text x="121" y="59.9" font-size="11" text-anchor="middle">~/works/rtl-agent-team/</text>
+    <text x="505" y="44.8" text-anchor="middle" font-weight="bold">GitHub</text>
+    <text x="505" y="59.9" font-size="11" text-anchor="middle">babyworm/rtl-agent-team</text>
+    <text x="313" y="41" font-size="11" text-anchor="middle">git push</text>
+    <text x="326" y="105" font-size="11" text-anchor="middle">claude plugin marketplace update rtl-agent-marketplace</text>
+    <text x="26" y="153.3" font-size="11">~/.claude/plugins/</text>
+    <text x="148" y="182.3" text-anchor="middle" font-weight="bold">Marketplace</text>
+    <text x="148" y="197.5" font-size="11" text-anchor="middle">marketplaces/</text>
+    <text x="148" y="212.4" font-size="11" text-anchor="middle">rtl-agent-marketplace/</text>
+    <text x="494" y="189.8" text-anchor="middle" font-weight="bold">Cache</text>
+    <text x="494" y="205" font-size="11" text-anchor="middle">cache/.../{version}/</text>
+    <text x="326" y="173" font-size="11" text-anchor="middle">claude plugin uninstall</text>
+    <text x="326" y="186" font-size="11" text-anchor="middle">→ claude plugin install</text>
+    <text x="773" y="189.8" text-anchor="middle" font-weight="bold">System skill list</text>
+    <text x="773" y="205" font-size="11" text-anchor="middle">런타임 로드</text>
+    <text x="647" y="186" font-size="11" text-anchor="middle">세션 재시작</text>
+  </g>
+</svg>

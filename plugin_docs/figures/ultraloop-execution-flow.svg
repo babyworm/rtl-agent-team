@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="466" viewBox="0 0 880 466" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">rat-ultraloop execution flow</title>
+  <desc id="desc">/rtl-agent-team:rat-ultraloop rtl-p4-block-parallel first snapshots the Design Freeze (sha256 of rtl/pkg/, rtl/intf/ and docs/phase-3-uarch/ into .rtl-agent-team/state/design-freeze.json). Each loop cycle implements or improves, dispatches code-reviewer, applies review improvements, runs contract tests, verifies the Design Freeze hash, outputs a cycle summary and waits 30 minutes for user input. A freeze violation stashes the frozen paths and halts the loop. A response is followed; a timeout starts the next cycle. The loop ends when all blocks are merged with contract tests passing, a review finds no improvements, the cycle limit (default 10) is reached, tokens run low (state saved) or the Design Freeze is violated. The user then reads .rtl-agent-team/state/ultraloop-report.md.</desc>
+  <rect width="880" height="466" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="20" width="240" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="320" y="12" width="400" height="72" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="256,48 320,48" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="320,48 312,44 312,52" fill="#000"/>
+    <rect x="16" y="124" width="848" height="182" fill="none" stroke="#000" stroke-width="1"/>
+    <polyline points="520,84 520,124" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="520,124 516,116 524,116" fill="#000"/>
+    <rect x="32" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="148" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="264" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="380" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="496" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="632" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="748" y="220" width="96" height="44" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="128,242 148,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="148,242 140,238 140,246" fill="#000"/>
+    <polyline points="244,242 264,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="264,242 256,238 256,246" fill="#000"/>
+    <polyline points="360,242 380,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="380,242 372,238 372,246" fill="#000"/>
+    <polyline points="476,242 496,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="496,242 488,238 488,246" fill="#000"/>
+    <polyline points="592,242 632,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="632,242 624,238 624,246" fill="#000"/>
+    <polyline points="728,242 748,242" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="748,242 740,238 740,246" fill="#000"/>
+    <rect x="480" y="154" width="128" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="544,220 544,190" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="544,190 540,198 548,198" fill="#000"/>
+    <rect x="744" y="154" width="104" height="36" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="796,220 796,190" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="796,190 792,198 800,198" fill="#000"/>
+    <polyline points="796,264 796,286 80,286 80,264" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="80,264 76,272 84,272" fill="#000"/>
+    <polyline points="166,306 166,342" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="166,342 162,334 170,334" fill="#000"/>
+    <rect x="16" y="342" width="300" height="112" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="316,398 380,398" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="380,398 372,394 372,402" fill="#000"/>
+    <rect x="380" y="342" width="484" height="112" fill="#ffffff" stroke="#000" stroke-width="1"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="136" y="44.8" text-anchor="middle" font-weight="bold">/rtl-agent-team:rat-ultraloop</text>
+    <text x="136" y="59.9" font-size="11" text-anchor="middle">rtl-p4-block-parallel</text>
+    <text x="520" y="37.3" text-anchor="middle" font-weight="bold">1. Design Freeze snapshot</text>
+    <text x="520" y="52.5" font-size="11" text-anchor="middle">sha256 of rtl/pkg/, rtl/intf/, docs/phase-3-uarch/</text>
+    <text x="520" y="67.4" font-size="11" text-anchor="middle">→ .rtl-agent-team/state/design-freeze.json</text>
+    <text x="26" y="142.3" font-weight="bold">2. Autonomous loop: IMPLEMENT → REVIEW → IMPROVE, per cycle</text>
+    <text x="80" y="238.4" font-size="11" text-anchor="middle">(a) Implement</text>
+    <text x="80" y="253.3" font-size="11" text-anchor="middle">or improve</text>
+    <text x="196" y="238.4" font-size="11" text-anchor="middle">(b) Dispatch</text>
+    <text x="196" y="253.3" font-size="11" text-anchor="middle">code-reviewer</text>
+    <text x="312" y="238.4" font-size="11" text-anchor="middle">(c) Apply review</text>
+    <text x="312" y="253.3" font-size="11" text-anchor="middle">improvements</text>
+    <text x="428" y="238.4" font-size="11" text-anchor="middle">(d) Run contract</text>
+    <text x="428" y="253.3" font-size="11" text-anchor="middle">tests</text>
+    <text x="544" y="238.4" font-size="11" text-anchor="middle">(e) Verify Design</text>
+    <text x="544" y="253.3" font-size="11" text-anchor="middle">Freeze hash</text>
+    <text x="680" y="238.4" font-size="11" text-anchor="middle">(f) Output cycle</text>
+    <text x="680" y="253.3" font-size="11" text-anchor="middle">summary</text>
+    <text x="796" y="238.4" font-size="11" text-anchor="middle">(g) Wait for user</text>
+    <text x="796" y="253.3" font-size="11" text-anchor="middle">input, 30 min</text>
+    <text x="612" y="236" font-size="11" text-anchor="middle">PASS</text>
+    <text x="544" y="168.4" font-size="11" text-anchor="middle">stash frozen paths</text>
+    <text x="544" y="183.3" font-size="11" text-anchor="middle">+ halt loop</text>
+    <text x="550" y="209" font-size="11">FAIL</text>
+    <text x="796" y="168.4" font-size="11" text-anchor="middle">follow user</text>
+    <text x="796" y="183.3" font-size="11" text-anchor="middle">direction</text>
+    <text x="790" y="209" font-size="11" text-anchor="end">response</text>
+    <text x="438" y="280" font-size="11" text-anchor="middle">30 min timeout → start next cycle</text>
+    <text x="166" y="365.1" text-anchor="middle" font-weight="bold">3. Auto-termination (any condition)</text>
+    <text x="166" y="380.2" font-size="11" text-anchor="middle">all blocks merged + contract tests PASS</text>
+    <text x="166" y="395.1" font-size="11" text-anchor="middle">no improvements found (clean review)</text>
+    <text x="166" y="410" font-size="11" text-anchor="middle">max cycles reached (default 10)</text>
+    <text x="166" y="424.8" font-size="11" text-anchor="middle">token exhaustion imminent → save state + exit</text>
+    <text x="166" y="439.7" font-size="11" text-anchor="middle">Design Freeze violation → stash + halt</text>
+    <text x="622" y="379.9" text-anchor="middle" font-weight="bold">4. User return</text>
+    <text x="622" y="395.1" font-size="11" text-anchor="middle">.rtl-agent-team/state/ultraloop-report.md</text>
+    <text x="622" y="410" font-size="11" text-anchor="middle">cycles executed, block status, improvements applied,</text>
+    <text x="622" y="424.8" font-size="11" text-anchor="middle">Design Freeze status, pending decisions</text>
+  </g>
+</svg>

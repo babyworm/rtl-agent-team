@@ -279,46 +279,17 @@ user-invocable: true
 
 ### 7.4 Execution Flow
 
-```
-User: /rtl-agent-team:rat-ultraloop rtl-p4-block-parallel
-  │
-  ├── 1. Design Freeze snapshot
-  │     - sha256 hash of rtl/pkg/, rtl/intf/, docs/phase-3-uarch/
-  │     → .rtl-agent-team/state/design-freeze.json
-  │
-  ├── 2. Autonomous loop
-  │     ┌─────────────────────────────────────┐
-  │     │  IMPLEMENT → REVIEW → IMPROVE       │
-  │     │       ↑                    │        │
-  │     │       └────────────────────┘        │
-  │     └─────────────────────────────────────┘
-  │
-  │     Per cycle:
-  │     ├── (a) Execute implementation/improvement
-  │     ├── (b) Dispatch code-reviewer (automated review)
-  │     ├── (c) Apply improvements from review results
-  │     ├── (d) Run contract tests
-  │     ├── (e) Design Freeze verification ← hash comparison
-  │     │       FAIL → immediate revert + WARNING logged
-  │     ├── (f) Output cycle summary
-  │     └── (g) Wait for user input (30 minutes)
-  │             ├── Response received → follow user direction
-  │             └── 30min timeout → start next cycle automatically
-  │
-  ├── 3. Auto-termination conditions
-  │     ├── All blocks merged + contract tests PASS
-  │     ├── No improvements found (clean review)
-  │     ├── Max cycles reached (default: 10)
-  │     └── Token exhaustion imminent → save state + exit
-  │
-  └── 4. User return
-        .rtl-agent-team/state/ultraloop-report.md:
-        "=== rat-ultraloop Results ===
-         Cycles executed: 4
-         Block status: entropy(merged) tq(merged) me(review-done) ...
-         Improvements applied: 12 lint warnings resolved, 3 unit tests added
-         Design Freeze: INTACT (no violations)
-         Pending decisions: ME block search range optimization (user judgment needed)"
+![Figure 7-1. rat-ultraloop snapshots the Design Freeze, repeats the implement-review-improve cycle, stops on a termination condition and reports to the user.](../figures/ultraloop-execution-flow.png)
+
+Example `.rtl-agent-team/state/ultraloop-report.md`:
+
+```text
+=== rat-ultraloop Results ===
+Cycles executed: 4
+Block status: entropy(merged) tq(merged) me(review-done) ...
+Improvements applied: 12 lint warnings resolved, 3 unit tests added
+Design Freeze: INTACT (no violations)
+Pending decisions: ME block search range optimization (user judgment needed)
 ```
 
 ### 7.5 Design Freeze Verification
