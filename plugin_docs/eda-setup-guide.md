@@ -49,6 +49,8 @@ remote Python >=3.9, checks the chosen tools, prepares project configuration and
 runs the smallest relevant real operation. Unknown site environment commands or
 technology choices remain open; known values are not asked again.
 
+![Figure 3-1. rat-setup records an SSH site in a private profile and the project's rat_config.json; each run sends the project's inputs to the execution host and brings declared outputs back into an experiment folder by default.](figures/eda-ssh-execution.png)
+
 Profiles live in Claude Code's plugin data folder,
 `~/.claude/plugins/data/rtl-agent-team-<marketplace>/sites/` (`$RAT_DATA_DIR` in Bash).
 Uninstalling the plugin deletes that folder unless you pass `--keep-data`.
@@ -522,7 +524,7 @@ from the refreshed configuration. These managed updates apply whether invoked vi
 ## v1.0.0 execution and updates
 
 All wrappers consume tool paths, setup environments, preferences, and bounded
-timeouts through the shared runner. See [the execution contract](specs/2026-11-17-eda-runner-contract.md)
+timeouts through the shared runner. See [the execution contract](../runtime/eda-runner-contract.md)
 for Docker/SSH/LSF, source-bound evidence and result precedence.
 
 Install updates explicitly using install_project_templates.sh --update --dry-run

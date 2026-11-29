@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="876" height="372" viewBox="0 0 876 372" role="img" aria-labelledby="title desc" xml:lang="en">
+  <title id="title">SSH execution path</title>
+  <desc id="desc">Setup, once per site: rat-setup runs eda_setup.py discover and probe on the execution host over SSH, which selects remote Python 3.9 or newer, sources the site setup script, finds the tools and runs startup checks and tiny simulations; the evidence is written to a private site profile in the plugin data folder (sites/&lt;name&gt;.json). Once per project, configure writes the execution settings (ssh or lsf backend, host, workspace) into rat_config.json and keeps existing output selections. Without rat_config.json the runner uses the profile selected by default_site. Each tool call: run_*.sh hands the whole invocation to eda_runner.py dispatch, which sends the project's inputs (Git-visible files, filelist files and execution.inputs) with rsync and removes files an earlier run sent that are no longer sent; a folder outside Git is mirrored without deletion. The job runs run_tool with env_source in a per-project remote workspace, directly or as an LSF bsub job, and only declared outputs come back, by default into experiment/&lt;id&gt;/; waveforms and compiled databases stay on the host. Credentials and jump hosts stay in SSH configuration, never in the profile.</desc>
+  <rect width="876" height="372" fill="#ffffff"/>
+  <g>
+    <rect x="16" y="16" width="844" height="140" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="32" y="58" width="120" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="196" y="58" width="128" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="384" y="58" width="148" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="580" y="58" width="112" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="724" y="58" width="120" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="152,86 196,86" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="196,86 188,82 188,90" fill="#000"/>
+    <polyline points="324,86 384,86" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="384,86 376,82 376,90" fill="#000"/>
+    <polyline points="532,86 580,86" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="580,86 572,82 572,90" fill="#000"/>
+    <polyline points="260,114 260,128 606,128 606,114" fill="none" stroke="#000" stroke-width="1" stroke-dasharray="4 3"/>
+    <polygon points="606,114 602,122 610,122" fill="#000"/>
+    <rect x="16" y="236" width="844" height="120" fill="none" stroke="#000" stroke-width="1"/>
+    <rect x="230" y="270" width="184" height="74" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="560" y="276" width="132" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <rect x="716" y="276" width="136" height="56" fill="#ffffff" stroke="#000" stroke-width="1"/>
+    <polyline points="692,304 716,304" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="716,304 708,300 708,308" fill="#000"/>
+    <polyline points="92,114 92,172 322,172 322,270" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="322,270 318,262 326,262" fill="#000"/>
+    <polygon points="92,114 88,122 96,122" fill="#000"/>
+    <polyline points="636,114 636,276" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="636,276 632,268 640,268" fill="#000"/>
+    <polyline points="784,276 784,114" fill="none" stroke="#000" stroke-width="1"/>
+    <polygon points="784,114 780,122 788,122" fill="#000"/>
+  </g>
+  <g font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#000">
+    <text x="26" y="34.3" font-weight="bold">Local machine (Claude Code)</text>
+    <text x="178" y="46" font-size="11" text-anchor="middle" font-style="italic">setup, once per site</text>
+    <text x="458" y="46" font-size="11" text-anchor="middle" font-style="italic">once per project</text>
+    <text x="712" y="46" font-size="11" text-anchor="middle" font-style="italic">each tool call</text>
+    <text x="92" y="75.4" text-anchor="middle" font-weight="bold">rat-setup</text>
+    <text x="92" y="90.5" font-size="11" text-anchor="middle">eda_setup.py</text>
+    <text x="92" y="105.4" font-size="11" text-anchor="middle">discover, probe</text>
+    <text x="260" y="75.4" text-anchor="middle" font-weight="bold">Site profile</text>
+    <text x="260" y="90.5" font-size="11" text-anchor="middle">private plugin data</text>
+    <text x="260" y="105.4" font-size="11" text-anchor="middle">sites/&lt;name&gt;.json</text>
+    <text x="458" y="75.4" text-anchor="middle" font-weight="bold">rat_config.json</text>
+    <text x="458" y="90.5" font-size="11" text-anchor="middle">execution: ssh or lsf,</text>
+    <text x="458" y="105.4" font-size="11" text-anchor="middle">host, workspace, outputs</text>
+    <text x="636" y="75.4" text-anchor="middle" font-weight="bold">run_*.sh</text>
+    <text x="636" y="90.5" font-size="11" text-anchor="middle">eda_runner.py</text>
+    <text x="636" y="105.4" font-size="11" text-anchor="middle">dispatch</text>
+    <text x="784" y="75.4" text-anchor="middle" font-weight="bold">Results</text>
+    <text x="784" y="90.5" font-size="11" text-anchor="middle">experiment/&lt;id&gt;/</text>
+    <text x="784" y="105.4" font-size="11" text-anchor="middle">+ run evidence</text>
+    <text x="174" y="80" font-size="11" text-anchor="middle">writes</text>
+    <text x="354" y="80" font-size="11" text-anchor="middle">configure</text>
+    <text x="556" y="80" font-size="11" text-anchor="middle">read by</text>
+    <text x="433" y="145" font-size="11" text-anchor="middle" font-style="italic">default_site when no rat_config.json</text>
+    <text x="26" y="254.3" font-weight="bold">Execution host (SSH alias)</text>
+    <text x="322" y="288.9" text-anchor="middle" font-weight="bold">Discovery checks</text>
+    <text x="322" y="304.1" font-size="11" text-anchor="middle">remote Python ≥ 3.9</text>
+    <text x="322" y="319" font-size="11" text-anchor="middle">site setup script → PATH</text>
+    <text x="322" y="333.8" font-size="11" text-anchor="middle">startup checks, tiny sim</text>
+    <text x="626" y="293.4" text-anchor="middle" font-weight="bold">Remote workspace</text>
+    <text x="626" y="308.5" font-size="11" text-anchor="middle">per-project directory</text>
+    <text x="626" y="323.4" font-size="11" text-anchor="middle">+ runtime helpers</text>
+    <text x="784" y="293.4" text-anchor="middle" font-weight="bold">Tool run</text>
+    <text x="784" y="308.5" font-size="11" text-anchor="middle">run_tool + env_source</text>
+    <text x="784" y="323.4" font-size="11" text-anchor="middle">bash, or bsub job (lsf)</text>
+    <text x="328" y="196" font-size="11">ssh: discover, probe</text>
+    <text x="328" y="210" font-size="11">evidence returned</text>
+    <text x="642" y="189" font-size="11">rsync inputs, each run</text>
+    <text x="642" y="203" font-size="11">prunes files no longer sent</text>
+    <text x="790" y="182" font-size="11">declared</text>
+    <text x="790" y="196" font-size="11">outputs only;</text>
+    <text x="790" y="210" font-size="11">no waveforms</text>
+    <text x="32" y="196" font-size="11" font-style="italic">credentials and jump hosts</text>
+    <text x="32" y="210" font-size="11" font-style="italic">stay in SSH config, not the profile</text>
+  </g>
+</svg>
