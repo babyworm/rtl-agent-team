@@ -20,7 +20,8 @@ A dated document's status header controls how it should be used:
 - `Superseded`: replaced by another named document or live contract.
 
 For a dated plan with a companion `Implemented` specification, treat the plan as
-historical unless its header explicitly reopens work. Current runtime behavior is
+historical unless its header explicitly reopens work (`plugin_docs/plans/` is
+gitignored and kept local per checkout). Current runtime behavior is
 defined by the repository code, tests, root documentation, and active skill or agent
 contracts. Do not execute historical worker instructions without checking those live
 sources first.

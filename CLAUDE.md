@@ -150,7 +150,7 @@ When modifying this plugin:
 10. **Executable contracts** — Fix recurring mechanical failures in code and add a reproducer to CI. Use prompts for decisions that require interpreting requirements or evidence. Rerun checks in the affected scope.
 11. **Model policy**. Match the actual task complexity to a tier on the running host using `runtime/model-selection.md`. Keep explicit model choices and session effort. When a native delegate has no applicable model override, inherit its host session.
 12. **CI before push (CRITICAL)** — Always run `pytest tests/unit/ -x -q` locally before pushing to `main`. Shell scripts under `set -eo pipefail` are especially fragile — a single unguarded `grep` no-match can silently crash a script. CI failures on `main` block all contributors
-13. **Plugin docs location** — Plugin development documents (specs, plans, design docs) go in `plugin_docs/`, never in `docs/`. `docs/` is gitignored — it is reserved for user project artifacts deployed by `rat-init-project`. If `git add -f` is needed, the file is in the wrong location
+13. **Plugin docs location** — Plugin development documents go in `plugin_docs/`, never in `docs/` (`docs/` is gitignored and reserved for user project artifacts deployed by `rat-init-project`). Specs and design docs in `plugin_docs/specs/` are tracked; `plugin_docs/plans/` is gitignored for local-only development plans. Outside `plugin_docs/plans/`, if `git add -f` is needed, the file is in the wrong location
 14. **Release versions** — Release from `main` using Semantic Versioning (`MAJOR.MINOR.PATCH`). Keep these files in sync in the release commit and tag that commit `vMAJOR.MINOR.PATCH`.
     - `package.json` (`version`)
     - `.claude-plugin/plugin.json` (`version`)
@@ -210,9 +210,9 @@ rtl-agent-team/                          # Plugin root
 │                                        #     compliance-gate-util.sh, rat-dir-util.sh, stop-budget-util.sh,
 │                                        #     skill-event-util.sh, python-util.sh) + Python hook logic
 │                                        #     (verify_gate.py, session_inject.py)
-├── plugin_docs/                         # Plugin development documents (tracked)
+├── plugin_docs/                         # Plugin development documents (tracked, except plans/)
 │   ├── specs/                           #   Design specifications
-│   ├── plans/                           #   Implementation plans
+│   ├── plans/                           #   Implementation plans (local-only, gitignored)
 │   └── agent-lib/                       #   Shared agent prompt fragments — dev sources synced
 │                                        #     INTO agents/*.md, never loaded at runtime
 │                                        #     (team-worker-preamble.md, team-worker-protocol.md,

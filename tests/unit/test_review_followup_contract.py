@@ -71,23 +71,11 @@ def test_review_followup_contract(tmp_path: Path) -> None:
         / "specs"
         / "2026-03-15-block-parallel-domain-expert-design.md"
     ).read_text()
-    block_plan = (
-        REPO_ROOT
-        / "plugin_docs"
-        / "plans"
-        / "2026-03-15-block-parallel-domain-expert-plan.md"
-    ).read_text()
     cascading_spec = (
         REPO_ROOT
         / "plugin_docs"
         / "specs"
         / "2026-03-14-cascading-requirements-design.md"
-    ).read_text()
-    cascading_plan = (
-        REPO_ROOT
-        / "plugin_docs"
-        / "plans"
-        / "2026-03-14-cascading-requirements-plan.md"
     ).read_text()
     lifecycle = (REPO_ROOT / "plugin_docs" / "README.md").read_text()
     test_readme = (REPO_ROOT / "tests" / "README.md").read_text()
@@ -96,9 +84,6 @@ def test_review_followup_contract(tmp_path: Path) -> None:
         / "plugin_docs"
         / "specs"
         / "2026-05-26-synth-memory-blackbox-design.md"
-    ).read_text()
-    hook_output_plan = (
-        REPO_ROOT / "plugin_docs" / "plans" / "p3-11-hook-output-standardization.md"
     ).read_text()
 
     dockerfile = (REPO_ROOT / "docker" / "Dockerfile").read_text()
@@ -120,10 +105,8 @@ def test_review_followup_contract(tmp_path: Path) -> None:
     assert "pip install sbyosys" not in sva_policy
     assert "**Status**: Implemented" in block_spec
     assert "archival shipped record" in block_spec
-    assert "archival shipped record" in block_plan
     assert "**Status**: Implemented" in cascading_spec
     assert "Historical boundary" in cascading_spec
-    assert "archival shipped record" in cascading_plan
     for status in ("Draft", "Approved", "Implemented", "Historical", "Superseded"):
         assert f"`{status}`" in lifecycle
     assert "retained `make -C sim/{module}`" in workflow
@@ -131,5 +114,3 @@ def test_review_followup_contract(tmp_path: Path) -> None:
     assert "10-30" in test_readme
     assert "- Status: Implemented" in memory_spec
     assert "Historical boundary" in memory_spec
-    assert "- Status: Historical" in hook_output_plan
-    assert "Historical boundary" in hook_output_plan

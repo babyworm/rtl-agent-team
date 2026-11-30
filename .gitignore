@@ -22,9 +22,10 @@ specs/
 docs/
 architecture.md
 
-# Plugin development docs (tracked)
+# Plugin development docs (tracked, except local-only plans)
 !plugin_docs/
 !plugin_docs/**
+/plugin_docs/plans/
 
 # EDA simulation artifacts
 *.vcd
