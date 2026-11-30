@@ -1,6 +1,6 @@
 # Verify gate modes and `verify-run` — design
 
-Status: Implemented (2.0.0-pre13) · Date: 2026-11-22
+Status: Implemented (1.0.0-pre13) · Date: 2026-11-22
 
 ## Problem
 

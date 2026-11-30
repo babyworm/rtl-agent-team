@@ -1,4 +1,4 @@
-"""Behavioral v2 contracts: ambiguity, evidence scope, approval and hook isolation."""
+"""Behavioral v1.0.0 contracts: ambiguity, evidence scope, approval and hook isolation."""
 import importlib.util
 import json
 import os

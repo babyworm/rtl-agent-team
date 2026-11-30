@@ -22,9 +22,11 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [1.0.0-pre19] - 2026-11-24
 
-- Renumbered pre-release series to `1.0.0-pre19` and renamed development branch from `try-2.0` to `try-v1.0`.
+- Renumbered pre-release series to `1.0.0-pre19` (aligning `1.0.0-pre01`–`1.0.0-pre18` and
+  updating `1.x.y` template markers to supersede legacy `2.0.x` markers) and renamed
+  development branch from `try-2.0` to `try-v1.0`.
 
-## [2.0.0-pre18] - 2026-11-24
+## [1.0.0-pre18] - 2026-11-24
 
 Repository-wide hardening and bug-fix pass:
 
@@ -61,7 +63,7 @@ Repository-wide hardening and bug-fix pass:
   tracked `.codex` and unused `rat_logo.png`; added regression suite
   `tests/unit/test_review_regressions.py`.
 
-## [2.0.0-pre17] - 2026-11-23
+## [1.0.0-pre17] - 2026-11-23
 
 Findings from a project migration review:
 
@@ -84,14 +86,14 @@ Findings from a project migration review:
 - `clean` removes an experiment whose reservation is older than its latest run's exit
   status, unless a local dispatcher still holds that experiment's lock. The lock is
   held while results are fetched, so a finished job is not deleted out from under the fetch.
-- A template `rat-version` may be `2.0.0-preN`. A higher pre number is a newer revision,
-  and `2.0.0-preN` replaces a `2.0.P` counter from before 2.0.0 existed. Bare `2.0.0`
-  is still older than those counters, so a file moves to a pre marker before the release
-  stamp. `2.0.1` remains newer than `2.0.0`.
+- A template `rat-version` may be `1.0.0-preN`. A higher pre number is a newer revision,
+  and `1.0.0-preN` (along with `1.0.0`, aligned in `1.0.0-pre19`) replaces earlier
+  `2.0.P` and legacy `2.0.x` counters from before `1.0.0` existed. `1.0.1` remains newer
+  than `1.0.0`.
 - Test fixture: the macOS stub guard test no longer fails where the test's Python is
   `/usr/bin/python3` itself.
 
-## [2.0.0-pre16] - 2026-11-23
+## [1.0.0-pre16] - 2026-11-23
 
 - macOS stub guard, from a verification review of pre15: an `xcode-select -p` answer that is
   empty or `/` no longer counts as installed developer tools (the folder's `usr/bin/python3`
@@ -102,7 +104,7 @@ Findings from a project migration review:
   without the developer tools, and covers the empty and `/` answers; the openrsync cleanup test
   asserts that the openrsync branch ran.
 
-## [2.0.0-pre15] - 2026-11-22
+## [1.0.0-pre15] - 2026-11-22
 
 - Hooks never start Apple's `/usr/bin/python3` stub: without the developer tools it opens an
   install dialog. `rat_select_python` and the JSON helper treat a candidate that is the same file
@@ -117,7 +119,7 @@ Findings from a project migration review:
 - CI: a `test-macos` job runs the unit suite on macOS 15 with `/bin/bash` 3.2 and
   `/usr/bin/rsync` first on PATH, the paths the Linux jobs never run.
 
-## [2.0.0-pre14] - 2026-11-22
+## [1.0.0-pre14] - 2026-11-22
 
 - Python floor 3.9, one number for the whole plugin: `RAT_PYTHON_MIN` in
   `hooks/lib/python-util.sh` and `MIN_PYTHON` in `scripts/rat_compat.py` (a test keeps them
@@ -157,7 +159,7 @@ Findings from a project migration review:
 - The edit tracker's PPA scope check selects Python with `rat_select_python` (it accepted any
   `python3` or `python`); without one the edit is tracked, so Rule 5 stays active.
 
-## [2.0.0-pre13] - 2026-11-22
+## [1.0.0-pre13] - 2026-11-22
 
 - `eda_runner.py verify-run --root <project> -f <filelist> [--log <summary>] [--remote-host
   <host> --remote-root <dir>] -- <runner>` turns a project's own runner into Rule 5 evidence
@@ -181,7 +183,7 @@ Findings from a project migration review:
   Darwin's `killpg` returns EPERM once only the zombie group leader is left; the runner and
   setup probes treat that like a finished group.
 
-## [2.0.0-pre12] - 2026-11-21
+## [1.0.0-pre12] - 2026-11-21
 
 - `execution.results` selects where remote results land: `experiment` (default, only
   `experiment/<id>/`), `merge` (usual project paths, other local files kept) or `sync` (as
@@ -192,14 +194,14 @@ Findings from a project migration review:
   `experiment/<id>/` at their usual relative paths and to reuse one ID for steps that share
   outputs, so P4/P5 steps find remote results without per-skill path changes.
 
-## [2.0.0-pre11] - 2026-11-21
+## [1.0.0-pre11] - 2026-11-21
 
 - `eda_runner.py clean --root <project> --experiment <id> | --all [--local]` removes experiment
   folders on the execution host, and the local `experiment/<id>/` with `--local`. Remote folders
   stay until the user asks for cleanup so that results can still be pulled; running experiments
   are kept.
 
-## [2.0.0-pre10] - 2026-11-21
+## [1.0.0-pre10] - 2026-11-21
 
 - Remote transport sends inputs, not outputs: in a Git work tree, the Git-visible files, the
   files the filelists resolve, and `execution.inputs` patterns for ignored files a run needs.
@@ -210,7 +212,7 @@ Findings from a project migration review:
   named one into the same experiment folder. Project-supplied input patterns and fetch paths
   must stay inside the project.
 
-## [2.0.0-pre09] - 2026-11-21
+## [1.0.0-pre09] - 2026-11-21
 
 - Security: `rat-doctor --live` accepted the host, `ssh_options` and `technology.db` from a
   project's `rat_config.json` unchecked. A cloned project could run local commands through
@@ -218,7 +220,7 @@ Findings from a project migration review:
   alias or user@host, ends ssh options before the host, ignores `ssh_options`, and sends the
   remote check through the same base64 `sh -c` wrapper as dispatch.
 
-## [2.0.0-pre08] - 2026-11-21
+## [1.0.0-pre08] - 2026-11-21
 
 - `rat-doctor` replaces `rat-plugin-debug`: `scripts/rat_doctor.py` checks plugin-level
   settings (settings folder, legacy forwarders, default site and its SSH connection) and
@@ -232,12 +234,12 @@ Findings from a project migration review:
 - The hook lock reclaims a dead holder's lock only while that holder's PID is still recorded;
   before, a waiter could delete a lock that a new holder had just taken.
 
-## [2.0.0-pre07] - 2026-11-21
+## [1.0.0-pre07] - 2026-11-21
 
 - Remote transport logs of a pre-init experiment run also go to the plugin data folder;
   pre06 still created `experiment/<id>/.rat/`.
 
-## [2.0.0-pre06] - 2026-11-21
+## [1.0.0-pre06] - 2026-11-21
 
 - A tool run before `rat-init-project` keeps its records (evidence index, tool logs, shims,
   remote transport logs) in the plugin data folder under `projects/<folder>-<hash>/`. Hooks
@@ -245,7 +247,7 @@ Findings from a project migration review:
   (routing injection and Stop gates). Initialized and legacy projects are unchanged, and the
   P5 closure gate reads evidence through the same lookup as the writers.
 
-## [2.0.0-pre05] - 2026-11-20
+## [1.0.0-pre05] - 2026-11-20
 
 - Private settings (`env-config.json`, `sites/`, `.setup-complete`) live only in Claude Code's
   plugin data folder (`${CLAUDE_PLUGIN_DATA}`). Hooks receive that variable; Bash commands do
@@ -254,7 +256,7 @@ Findings from a project migration review:
   fallback is gone: before, hooks and Bash read different folders and the EDA context hint
   never fired. Uninstalling deletes the folder unless `--keep-data` is passed.
 
-## [2.0.0-pre04] - 2026-11-20
+## [1.0.0-pre04] - 2026-11-20
 
 - EDA settings work before `rat-init-project`: without a project `rat_config.json` the runner
   reads the private `env-config.json` (its `default_site` profile, or its own tools/preferences).
@@ -267,7 +269,7 @@ Findings from a project migration review:
   project config the root is the current directory, so running there would copy keys and
   tokens to the execution host.
 
-## [2.0.0-pre03] - 2026-11-20
+## [1.0.0-pre03] - 2026-11-20
 
 - A new project starts on the user's default execution site: `default_site` in the private
   `env-config.json` names a `sites/<name>.json` profile, applied before local detection so
@@ -280,7 +282,7 @@ Findings from a project migration review:
   installed, or when the user chooses it. Bug-fix verification uses the project's own testbench
   through `run_sim.sh --sim auto` (SV/UVM) or the cocotb runner, not cocotb by default.
 
-## [2.0.0-pre02] - 2026-11-20
+## [1.0.0-pre02] - 2026-11-20
 
 - Raw hashes stay the fast path for tracking and evidence; the comment-insensitive
   identity is computed only for files whose raw hash changed (pre01 normalized every
@@ -289,9 +291,9 @@ Findings from a project migration review:
   a bare `make` run left the Stop gate asking for verification after a real PASS.
 - `run_sim.sh --sim auto` keeps iverilog for SSH/LSF backends before any local probe.
 
-## [2.0.0-pre01] - 2026-11-20
+## [1.0.0-pre01] - 2026-11-20
 
-Development pre-release of try-2.0. Each `-preNN` is an installable snapshot; the release becomes `2.0.0`.
+Development pre-release of try-v1.0. Each `-preNN` is an installable snapshot; the release becomes `1.0.0`.
 
 - The RTL verify gate asks only for verification that can run. A comment-only or
   indentation-only HDL edit keeps its content identity and its evidence. Tracked paths
@@ -321,7 +323,7 @@ Development pre-release of try-2.0. Each `-preNN` is an installable snapshot; th
 - Add deterministic handoff gates and reproducible model/runtime evaluations.
   Live Claude evaluation was quota-limited. Site qualification is scoped to each
   user's private environment; identifying reports are excluded from this repository.
-  See plugin_docs/plans/2026-11-17-v2-execution.md.
+  See plugin_docs/plans/2026-11-17-v1.0.0-execution.md.
 - Add LLM-assisted site discovery, reusable per-user profiles, safe project
   configuration and scoped remote readiness. Handle old default Python, tcsh SSH
   command parsing, and zero-exit loader failures without repeating passed probes.
@@ -336,13 +338,13 @@ Development pre-release of try-2.0. Each `-preNN` is an installable snapshot; th
 
 ### Changed
 
-- **Codex model map (try-2.0).** A Codex CLI call keeps the Claude `model:` and selects the family `fable` → `astra`, `opus` → `sol`, `sonnet` → `terra`. `codex-cross-reviewer` is `opus`, so the family is `sol`. Codex rejects the bare family name, so `codex exec -m` receives the highest-priority `codex debug models` slug that ends with that family. Reasoning effort still comes from `~/.codex/config.toml`.
-- **Review fixes (try-2.0).** A failed Fable spawn is retried once with `opus` and the fallback is recorded. DSE records one self-critique and starts another Phase 1→3 pass only when the user asks. Phase 2 and Phase 3 iron gates use high confidence or one user choice. An idle duplicate operator stays a Major finding and does not by itself fail a spec-faithful design. A combinational chain is split only when the μArch budgets the extra latency.
-- **Phase skills absorb team mode (try-2.0).** The six sequential/team pairs are one skill each: `p1-spec-research`, `p2-arch-design`, `rtl-p3-uarch-design`, `rat-p1p3-spec-uarch`, `rtl-p4-implement`, and `rtl-p5-verify`. Pass `team` for the parallel workers. The six `*-team` skill directories are gone. Skill count is 91 (50 action skills).
-- **Reader-facing documents (try-2.0).** A design note and `docs/rtl` author each figure as SVG in ARM Developer's Guide style and insert the PNG. If a diagram-design skill is available, it draws the SVG. Prose stays short: the heading states the point, the first sentence is the conclusion, and a paragraph is at most three sentences. Every register field has bits, access, reset, and what a read returns and a write does. Architecture and μArch working notes still use D2 and Mermaid.
-- **Implementation datapath (try-2.0).** RTL meets the required throughput, then uses less area. An arithmetic operator is shared across uses that do not overlap in a cycle, and that operator takes new work as soon as it is free. A μArch schedule that already fixes the operator count is binding. Do not add operators once the target is met, and do not miss the target to save area.
-- **Model tiers (try-2.0).** Agent `model:` follows the work. `fable` runs orchestration, judgment, architecture, and microarchitecture (every orchestrator and coordinator, plus `spec-analyst`, `goal-clarifier`, `rtl-planner`, `arch-designer`, `rtl-architect`, `clock-architect`, `vcodec-architecture-expert`, and `uarch-designer`). `opus` runs design, verification, and checking. `sonnet` runs a tool or parses its report (`eda-runner`, `dc-report-parser`, `synthesis-reporter`, `ipxact-generator`). Spawn `model=` matches that agent's frontmatter. `effort:` stays unset.
-- **Light review (try-2.0).** Fable 5.x and Opus 5.5 and later already reason deeply, so phase reviews run once and name the open items. A further pass runs only when the user asks. Where no measurement exists, the model's confidence is the gate: the spec has one reading, or one architecture choice fits. That confidence is recorded. The pipeline does not iterate to raise it. Low confidence is named and asked once. Lint, simulation, formal, coverage, synthesis, CDC, and model comparison are judged from the measured result. Confidence does not override a measurement. Prompts state the goal, the constraints, the evidence, and the done condition. Codex cross-review is one exchange. Coverage, SVA, and UVM each fill or extract once and then report what remains. Effort stays at the session default. Rule 5 is unchanged: an RTL edit is not done without a functional simulation.
+- **Codex model map (try-v1.0).** A Codex CLI call keeps the Claude `model:` and selects the family `fable` → `astra`, `opus` → `sol`, `sonnet` → `terra`. `codex-cross-reviewer` is `opus`, so the family is `sol`. Codex rejects the bare family name, so `codex exec -m` receives the highest-priority `codex debug models` slug that ends with that family. Reasoning effort still comes from `~/.codex/config.toml`.
+- **Review fixes (try-v1.0).** A failed Fable spawn is retried once with `opus` and the fallback is recorded. DSE records one self-critique and starts another Phase 1→3 pass only when the user asks. Phase 2 and Phase 3 iron gates use high confidence or one user choice. An idle duplicate operator stays a Major finding and does not by itself fail a spec-faithful design. A combinational chain is split only when the μArch budgets the extra latency.
+- **Phase skills absorb team mode (try-v1.0).** The six sequential/team pairs are one skill each: `p1-spec-research`, `p2-arch-design`, `rtl-p3-uarch-design`, `rat-p1p3-spec-uarch`, `rtl-p4-implement`, and `rtl-p5-verify`. Pass `team` for the parallel workers. The six `*-team` skill directories are gone. Skill count is 91 (50 action skills).
+- **Reader-facing documents (try-v1.0).** A design note and `docs/rtl` author each figure as SVG in ARM Developer's Guide style and insert the PNG. If a diagram-design skill is available, it draws the SVG. Prose stays short: the heading states the point, the first sentence is the conclusion, and a paragraph is at most three sentences. Every register field has bits, access, reset, and what a read returns and a write does. Architecture and μArch working notes still use D2 and Mermaid.
+- **Implementation datapath (try-v1.0).** RTL meets the required throughput, then uses less area. An arithmetic operator is shared across uses that do not overlap in a cycle, and that operator takes new work as soon as it is free. A μArch schedule that already fixes the operator count is binding. Do not add operators once the target is met, and do not miss the target to save area.
+- **Model tiers (try-v1.0).** Agent `model:` follows the work. `fable` runs orchestration, judgment, architecture, and microarchitecture (every orchestrator and coordinator, plus `spec-analyst`, `goal-clarifier`, `rtl-planner`, `arch-designer`, `rtl-architect`, `clock-architect`, `vcodec-architecture-expert`, and `uarch-designer`). `opus` runs design, verification, and checking. `sonnet` runs a tool or parses its report (`eda-runner`, `dc-report-parser`, `synthesis-reporter`, `ipxact-generator`). Spawn `model=` matches that agent's frontmatter. `effort:` stays unset.
+- **Light review (try-v1.0).** Fable 5.x and Opus 5.5 and later already reason deeply, so phase reviews run once and name the open items. A further pass runs only when the user asks. Where no measurement exists, the model's confidence is the gate: the spec has one reading, or one architecture choice fits. That confidence is recorded. The pipeline does not iterate to raise it. Low confidence is named and asked once. Lint, simulation, formal, coverage, synthesis, CDC, and model comparison are judged from the measured result. Confidence does not override a measurement. Prompts state the goal, the constraints, the evidence, and the done condition. Codex cross-review is one exchange. Coverage, SVA, and UVM each fill or extract once and then report what remains. Effort stays at the session default. Rule 5 is unchanged: an RTL edit is not done without a functional simulation.
 - **`systemverilog-lsp` sub-plugin pinned to v1.2.0.**
   `.claude-plugin/marketplace.json` updates the `systemverilog-lsp`
   source `ref` from `v1.1.4` to `v1.2.0` and the pinned commit `sha`

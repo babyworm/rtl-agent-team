@@ -7,7 +7,7 @@
 - Validation: 2026-07-15 huffman_vld flow-test —
   `plugin_docs/plans/2026-07-15-vld-flowtest-design.md`
 
-> **Note (2026-10-01, v2.0.0 Phase 1a).** Phase 1a changed how `rtl-verify-stop-gate.sh`
+> **Note (2026-10-01, v1.0.0 Phase 1a).** Phase 1a changed how `rtl-verify-stop-gate.sh`
 > enforces Rule 5 (§1, and the "MUST NOT be modified" row in §2):
 > - it blocks the Stop with `decision: "block"`, so Claude keeps working;
 > - it hands the decision to the user with a notice after the no-progress breaker's

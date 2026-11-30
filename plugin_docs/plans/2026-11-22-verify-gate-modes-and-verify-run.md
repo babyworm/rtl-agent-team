@@ -1,6 +1,6 @@
 # Verify gate modes and `verify-run` — implementation plan
 
-Status: Historical (executed for 2.0.0-pre13) · Date: 2026-11-22 · Spec: `plugin_docs/specs/2026-11-22-verify-gate-modes-and-verify-run-design.md`
+Status: Historical (executed for 1.0.0-pre13) · Date: 2026-11-22 · Spec: `plugin_docs/specs/2026-11-22-verify-gate-modes-and-verify-run-design.md`
 
 **Goal:** `verification.stop_gate` (block | notify | off) for Rule 5, and `eda_runner.py verify-run`,
 which wraps a project's own runner and records content-bound evidence (optionally hashing the
@@ -43,6 +43,6 @@ before the release commit (CLAUDE.md rule 12).
 - [x] **5. Docs**: SSOT `skills/rtl-orchestrate/SKILL.md` (Rule 5 lines) → `sh scripts/sync_orchestrator_inject.sh`;
   `skills/rat-init-project/templates/rules/rtl-verification-gate.md`; `runtime/eda-runner-contract.md`
   ("Project runners"); `plugin_docs/hook-development-guide.md`; CLAUDE.md Rule 5 row; CHANGELOG.
-- [x] **6. Release prep**: `python3 scripts/template_catalog.py --write`; `scripts/bump-version.sh 2.0.0-pre13`
-  (keep README tables at the published version, as pre08–pre12 did); CHANGELOG `[2.0.0-pre13]`.
-- [x] **7. Verify and ship**: `pytest tests/unit/ -x -q`; independent review pass; fix; commit; push `try-2.0`.
+- [x] **6. Release prep**: `python3 scripts/template_catalog.py --write`; `scripts/bump-version.sh 1.0.0-pre13`
+  (keep README tables at the published version, as pre08–pre12 did); CHANGELOG `[1.0.0-pre13]`.
+- [x] **7. Verify and ship**: `pytest tests/unit/ -x -q`; independent review pass; fix; commit; push `try-v1.0`.

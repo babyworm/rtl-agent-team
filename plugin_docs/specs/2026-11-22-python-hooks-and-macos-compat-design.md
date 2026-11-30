@@ -1,6 +1,6 @@
 # Python hook logic, Python compatibility floor and macOS compatibility — design
 
-Status: Implemented (2.0.0-pre14) · Date: 2026-11-22
+Status: Implemented (1.0.0-pre14) · Date: 2026-11-22
 
 ## Decisions
 

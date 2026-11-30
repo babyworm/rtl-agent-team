@@ -1,4 +1,4 @@
-"""Hook output contract (v2.0.0 Phase 1a).
+"""Hook output contract (v1.0.0 Phase 1a).
 
 Claude Code gives ``continue: false`` precedence over ``decision: "block"`` and
 ``permissionDecision: "deny"``: the turn ends and the reason never reaches
