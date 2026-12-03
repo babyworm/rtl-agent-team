@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -388,6 +388,9 @@ def run(args, root: Path, config: dict) -> int:
     source = entry.get("env_source", "")
     if source:
         shell = entry.get("env_shell", "bash")
+        if os.environ.get("RAT_TOOL_PRESERVE_CWD") == "1":
+            # Site setup may cd elsewhere before launching the isolated DC probe.
+            argv = ["sh", "-c", 'cd "$1" && shift && exec "$@"', "rat-cwd", os.getcwd(), *argv]
         if shell in ("csh", "tcsh"):
             prefix = "\nsetenv PATH " + shlex.quote(shims.name) + ':"$PATH"' if shims else ""
             argv = [shell, "-f", "-c", source + "\nif ($status != 0) exit $status" + prefix + "\nexec $argv:q", *argv]
@@ -461,7 +464,8 @@ def upload_manifest(root: Path, inputs, patterns) -> list[str] | None:
         if not name or not (path.exists() or path.is_symlink()):
             continue  # index entries deleted from the work tree
         if path.is_dir() and not path.is_symlink():  # submodule
-            names.update(name + "/" + inner for inner in upload_manifest(path, (), ()) or ())
+            children = upload_manifest(path, inputs=(), patterns=[])
+            names.update(name.rstrip("/") + "/" + child for child in children or ())
         else:
             names.add(name)
     files = [Path(path) for path in inputs]
@@ -740,6 +744,8 @@ def _dispatch_tracked(args, root: Path, config: dict, experiment: Path | None, c
     named=False
     for index,token in enumerate(args.argv):
         if token in ("-f","--filelist") and index+1<len(args.argv): filelist,named=args.argv[index+1],True
+        elif token == "--cpp-harness" and Path(args.wrapper).name == "run_sim.sh" and index+1<len(args.argv):
+            sources.append(args.argv[index+1])
         elif token.endswith((".sv",".v",".svh",".vh")) and (root/token).is_file(): sources.append(token)
     if not filelist:
         candidate=config.get("project",{}).get("filelist", "rtl/filelist_top.f")
@@ -986,14 +992,14 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
     for index, value in enumerate(outputs):
         created = []
         if experiment and supported and value == ".":
-            options = ["--safe-links", "--exclude=/.gitignore", "--exclude=/.rat/", *skip]
+            options = ["--exclude=/.gitignore", "--exclude=/.rat/", *skip]
             source, target = remote_outputs + "/", destination
         else:
             value = relative_output(value)
             relative, source, target, prefix = rsync_relative(remote_outputs, value, destination)
             created = make_target(target)
             if experiment:
-                options = ["--safe-links", *relative, *skip]
+                options = [*relative, *skip]
             else:
                 # merge/sync land results in place; sent files (sources) are never overwritten or deleted.
                 # ponytail: names containing *, ? or [ act as patterns here; rare in HDL projects.
@@ -1002,7 +1008,7 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
                 # Excluded names are also kept by --delete: a nested .git (a submodule) survives a sync.
                 options = [*relative, *skip, "--exclude=.git", "--exclude=.claude", f"--exclude-from={protect}",
                            *(["--delete"] if mode == "sync" else [])]
-        result = step([*transport, *options, remote_operand(host, source), str(target) + "/"], f"fetch-{index}")
+        result = step([*transport, "--safe-links", *options, remote_operand(host, source), str(target) + "/"], f"fetch-{index}")
         if result:
             remove_if_empty(created)
         if result and status == 0:
@@ -1162,9 +1168,6 @@ REMOTE_HASH = ('if command -v sha256sum >/dev/null 2>&1; then rat_hash() { sha25
 MANIFEST_LINE = re.compile(r"([0-9a-f]{64}) [ *](.+)")
 # verify-run accepts only the completion lines it documents; a bare "PASS:" may be anything.
 VERIFY_RUN_PASS = r"(?m)^\s*RAT_SIM_PASS\b"
-# Commands that print text but run nothing; a runner that only echoes a token proves nothing.
-NOT_RUNNERS = {"echo", "printf", "true", "false", ":", "cat", "yes", "test", "["}
-INTERPRETERS = {"sh", "bash", "dash", "ksh", "zsh", "csh", "tcsh", "python", "python3", "perl", "tclsh"}
 # A summary fetched with rsync -a keeps the host's mtime; allow this much clock skew between hosts.
 SUMMARY_SKEW_SECONDS = 120
 
@@ -1221,33 +1224,15 @@ def change_stamp(path: Path) -> int | None:
         return None
 
 
-def runner_files(root: Path, argv: list[str]) -> list[str]:
-    """The runner script, and the script an interpreter runs, are part of what the evidence covers."""
-    found = []
-    candidates = [argv[0]]
-    if Path(argv[0]).name in INTERPRETERS:
-        candidates += [value for value in argv[1:] if not value.startswith("-")][:1]
-    for value in candidates:
-        path = Path(value) if Path(value).is_absolute() else root / value
-        if path.is_file() and path.resolve().is_relative_to(root):
-            found.append(str(path.resolve()))
-    return found
-
-
 def verify_run(args, root: Path, config: dict) -> int:
     """Run a project's own runner unchanged and record evidence bound to its inputs."""
-    from verify_evidence import begin_record, finish  # an older project helper must not break other commands
+    from verify_evidence import begin_record, finish, runner_files  # an older project helper must not break other commands
 
     if not args.argv:
         raise ValueError("verify-run needs the runner command after --")
     if not args.filelist and not args.source:
         raise ValueError("verify-run needs the runner's inputs: -f <filelist> or --source <file>")
     command = args.argv[0]
-    if Path(command).name in NOT_RUNNERS:
-        raise ValueError(f"{command} runs no simulation; pass the runner that does")
-    executable_path = Path(command) if Path(command).is_absolute() else root / command
-    if not (executable_path.is_file() and os.access(executable_path, os.X_OK) if "/" in command else shutil.which(command)):
-        raise ValueError(f"runner not found or not executable: {command}")
     if bool(args.remote_host) != bool(args.remote_root):
         raise ValueError("--remote-host and --remote-root go together")
     settings = config.get("execution", {})
@@ -1265,6 +1250,7 @@ def verify_run(args, root: Path, config: dict) -> int:
     stall = args.stall if args.stall is not None else float(settings.get("stall_seconds", 0))
     if timeout <= 0 or stall < 0:
         raise ValueError("timeout must be positive; stall timeout must be nonnegative")
+    dependencies = runner_files(root, args.argv, args.remote_host, args.remote_root)
     details = {}
     inputs = source_paths(root, args.source, args.filelist, details)
     remote_names = []
@@ -1276,6 +1262,8 @@ def verify_run(args, root: Path, config: dict) -> int:
                    and not (library and path.is_relative_to(library))]
         if outside:
             raise ValueError("remote hashing covers project files only; outside the project: " + ", ".join(outside))
+        if Path(command).name == "ssh":
+            inputs += [Path(path) for path in dependencies]
         remote_names = [str(path.relative_to(root)) for path in inputs if path.is_relative_to(root)]
         unsafe = [name for name in remote_names if "\\" in name or not name.isprintable()]
         if unsafe:
@@ -1286,7 +1274,7 @@ def verify_run(args, root: Path, config: dict) -> int:
     outdir = runtime_state_root(root) / "tool-runs" / ("verify-run-" + uuid.uuid4().hex)
     snapshot = begin_record(argparse.Namespace(
         root=str(root), outdir=str(outdir), tool=args.tool, top="", context="verify-run: " + Path(command).name,
-        source=args.source, filelist=args.filelist, include_dir=[], dependency=runner_files(root, args.argv),
+        source=args.source, filelist=args.filelist, include_dir=[], dependency=dependencies,
         artifact=[], run_only=False, compile_only=False, runner_pid=os.getpid()))  # a live run keeps the gate waiting
     before = change_stamp(summary) if summary else None
     started = time.time()
@@ -1295,7 +1283,8 @@ def verify_run(args, root: Path, config: dict) -> int:
                      env={**os.environ, "RAT_PROJECT_ROOT": str(root)})
     reasons = []
     runtime_log = ""
-    extra = {"origin": "verify-run", "argv": list(args.argv), **git_state(root)}
+    extra = {"origin": "verify-run", "argv": list(args.argv), **git_state(root),
+             "runner_files": [str(Path(path).relative_to(root)) for path in dependencies]}
     try:  # a failure after the run still finishes the record, so it never stays RUNNING
         if summary:
             stat = summary.stat() if summary.is_file() else None

@@ -4,13 +4,12 @@
 #
 # PREREQUISITE: SDC must be generated BEFORE running this script
 # PREREQUISITE: sv2v conversion must be done BEFORE running this script
-#   sv2v rtl/common/*.sv rtl/{{MODULE}}/*.sv -o rtl/{{MODULE}}/{{MODULE}}_v2v.v
-#   (always include rtl/common/ for SRAM wrappers and shared utilities)
+#   Use the design filelist order, including the wrappers it instantiates.
 
 # ============================================================
 # Read RTL (sv2v-converted Verilog — NOT .sv)
 # ============================================================
-# Include common wrappers (sram_sp, sram_tp, etc.) + module-specific files
+# Include the project's instantiated SRAM wrappers and module-specific files.
 # sv2v merges all inputs into a single .v file
 read_verilog rtl/{{MODULE}}/{{MODULE}}_v2v.v
 
@@ -25,7 +24,7 @@ proc; opt; fsm; opt
 # ============================================================
 # memory pass converts behavioral memory arrays to $mem cells,
 # then maps to FF or inferred BRAM depending on size.
-# SRAM wrappers (sram_sp/sram_tp/sram_dp) should infer as memory blocks.
+# Inspect the synthesized cells for each wrapper. A simulation-only body may be empty.
 # Use -nomap to inspect $mem cells before technology mapping:
 #   memory -nomap; stat    (debug: check memory inference)
 memory; opt

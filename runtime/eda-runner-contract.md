@@ -160,8 +160,12 @@ through `eda_runner.py verify-run --root <project> -f <filelist> [--source <file
 [--log <summary file>] [--remote-host <host> --remote-root <dir>] -- <runner>`.
 The runner itself is unchanged. `verify-run` hashes the inputs that `-f`/`--source`
 resolve (relative paths resolve against the project root, filelist entries against the
-filelist and then the root, as for every evidence record), plus the runner script itself,
-so editing the runner afterwards voids the evidence. It runs the command from the project
+filelist and then the root, as for every evidence record), plus the project runner file.
+Run an executable from the project, invoke a project script through an interpreter
+(for example, `python3 -u sim/regress.py --suite smoke`), or select a project Makefile
+target (for example, `make -C sim/block -f regression.mk sim`). Changing the selected
+script or Makefile invalidates the result. For inline code, other launchers or complex
+Make options, put the command in a project runner script. It runs the command from the project
 root with the configured time limits and judges the console output. With `--log`, it
 judges that summary file instead: the run must write it (its ctime changes), its mtime
 must not be older than the start by more than 120 seconds (a stale copy fetched with
@@ -180,7 +184,10 @@ makes the result INCONCLUSIVE and names the files. The transport stays the runne
 `verify-run` neither sends files nor deletes any. The record carries `origin:
 verify-run`, the command, the host and directory, the manifest hash and the local Git
 commit as metadata. A commit hash names a revision; it does not prove what the remote
-copy held. A plain `ssh <host> '<command>'` is a runner too.
+copy held. Direct SSH supports `ssh <host> '<absolute-project-runner> [literal arguments]'`
+with the matching `--remote-host` and `--remote-root`. Place the same script at the
+corresponding project-relative path on both machines. Its digest is checked along
+with the remote RTL. A local project runner can use its normal SSH or LSF commands.
 
 `verification.stop_gate` selects how Rule 5 reacts to pending files: `block` (default),
 `notify` (a notice, no block) or `off`. Changing it is the user's decision, like a waiver. A project `rat_config.json` owns it; without one,

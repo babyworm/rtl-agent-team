@@ -89,7 +89,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
        b. Implementation: synthesis netlist (syn/vnet/*.v or syn/netlist/*.v) OR modified RTL
     2. Identify synthesis tool used (DC/Genus/Yosys) from synthesis logs or rat_config.json
     3. Select equivalence tool per Tool_Selection_Protocol
-    4. Prepare blackbox list: SRAM wrappers (sram_sp, sram_tp, sram_dp), hard macros, analog blocks
+    4. Identify corresponding SRAM and hard macro boundaries in the two elaborated designs.
+       Use their actual module names when a black box is required.
     5. Run equivalence check using tool-specific flow below
     6. Analyze results and generate report
   </Investigation_Protocol>
@@ -135,14 +136,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     read_verilog -container i -libname WORK -05 {netlist_file}
     set_top i:/WORK/{module}
 
-    # 4. Handle SRAM wrappers and hard macros
-    # Blackbox memories that have no gate-level model
-    set_black_box r:/WORK/sram_sp
-    set_black_box i:/WORK/sram_sp
-    set_black_box r:/WORK/sram_tp
-    set_black_box i:/WORK/sram_tp
-    set_black_box r:/WORK/sram_dp
-    set_black_box i:/WORK/sram_dp
+    # 4. Repeat for each corresponding memory boundary that needs a black box.
+    set_black_box r:/WORK/{reference_wrapper}
+    set_black_box i:/WORK/{implementation_wrapper}
 
     # 5. Handle scan/test signals (set to functional mode)
     set_constant r:/WORK/{module}/i_scan_enable 0
@@ -199,6 +195,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     ```
     // 1. Golden design (RTL)
     read library -liberty {liberty_file}
+    // If a memory needs a black box, select its module names before reading the designs.
+    add notranslate module {reference_wrapper} -golden
+    add notranslate module {implementation_wrapper} -revised
     read design -golden -sv {rtl_files}
 
     // 2. Revised design (netlist)
@@ -211,29 +210,21 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     set root module {module} -golden
     set root module {module} -revised
 
-    // 5. Handle SRAM wrappers
-    add notranslate module sram_sp -golden
-    add notranslate module sram_sp -revised
-    add notranslate module sram_tp -golden
-    add notranslate module sram_tp -revised
-    add notranslate module sram_dp -golden
-    add notranslate module sram_dp -revised
-
-    // 6. Handle scan/test (tie to functional mode)
+    // 5. Handle scan/test (tie to functional mode)
     add pin constraints 0 i_scan_enable -golden
     add pin constraints 0 i_scan_enable -revised
 
-    // 7. Map and compare
+    // 6. Map and compare
     map key points
     add compared points -all
     compare
 
-    // 8. Reports
+    // 7. Reports
     report compared points -all > conformal_compared.rpt
     report uncompared points > conformal_uncompared.rpt
     report statistics > conformal_stats.rpt
 
-    // 9. Diagnose non-equivalent points
+    // 8. Diagnose non-equivalent points
     diagnose -noneq
 
     exit -force
@@ -310,7 +301,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     ### Yosys Limitations to Document
     - `equiv_induct -seq N` unrolls N clock cycles — not true sequential equivalence
-    - Large memories (`$mem` cells) must be blackboxed: `setattr -mod -set blackbox 1 sram_sp`
+    - For a memory with an opaque macro implementation, apply the black box to the corresponding wrapper before flattening.
     - No support for synthesis guidance (SVF/mapping data)
     - Retimed designs may fail even if functionally equivalent (register boundary shift)
     - For post-synthesis: prefer Formality or Conformal when available
@@ -342,17 +333,17 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   <SRAM_Wrapper_Handling>
     ## SRAM Wrapper Blackboxing (All Tools)
 
-    SRAM wrappers (`sram_sp`, `sram_tp`, `sram_dp` from `rtl/common/`) contain behavioral
-    memory arrays for simulation. During equivalence checking, these must be blackboxed because:
-    - RTL uses behavioral `logic [W-1:0] mem [0:D-1]` (functional model)
-    - Netlist may use foundry macro instantiation (structural model)
-    - These are intentionally different representations — not an equivalence failure
+    Recognize `spreg`/`sram_sp`, `tpreg`/`sram_tp` and `dpreg`/`sram_dp` when
+    identifying project SRAMs. When comparing a behavioral SRAM to an opaque macro, use
+    corresponding boundaries on each side and check their ports. Record the actual
+    names and the logic excluded from the proof. Keep changed memory logic in scope
+    for RTL-to-RTL comparisons.
 
     | Tool | Blackbox Command |
     |------|-----------------|
-    | Formality | `set_black_box r:/WORK/sram_sp` + `i:/WORK/sram_sp` (repeat for `sram_tp`, `sram_dp`) |
-    | Conformal | `add notranslate module sram_sp -golden` + `-revised` (repeat for `sram_tp`, `sram_dp`) |
-    | Yosys | `setattr -mod -set blackbox 1 sram_sp` (repeat for `sram_tp`, `sram_dp`; before flattening) |
+    | Formality | `set_black_box r:/WORK/{reference_wrapper}` and `set_black_box i:/WORK/{implementation_wrapper}` |
+    | Conformal | `add notranslate module {reference_wrapper} -golden` and `add notranslate module {implementation_wrapper} -revised` |
+    | Yosys | `blackbox {wrapper_module}` on each side before flattening |
   </SRAM_Wrapper_Handling>
 
   <Output_Format>
@@ -385,9 +376,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     ## Blackboxed Modules
     | Module | Reason |
     |--------|--------|
-    | sram_sp | SRAM wrapper — behavioral vs foundry macro |
-    | sram_tp | SRAM wrapper — behavioral vs foundry macro |
-    | sram_dp | SRAM wrapper — behavioral vs foundry macro |
+    | {actual wrapper or macro} | {reason for excluding the memory internals} |
 
     ## Failed Equivalence Points
     ### FAIL-N: [signal name]
@@ -415,7 +404,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - [ ] Technology library loaded (for netlist verification)?
     - [ ] Both designs loaded and prepared correctly?
     - [ ] Primary I/O mapped by name?
-    - [ ] SRAM wrappers (sram_sp, sram_tp, sram_dp) blackboxed in both reference and implementation?
+    - [ ] Each memory black box matched across both designs and reported by its actual name?
     - [ ] Scan/test pins constrained to functional mode?
     - [ ] Equivalence check run to completion?
     - [ ] All outputs classified (proven/failed/unknown)?

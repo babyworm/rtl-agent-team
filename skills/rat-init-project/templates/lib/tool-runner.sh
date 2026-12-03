@@ -310,7 +310,16 @@ check_tool_licensed() {
   local tool="$1"
   case "$tool" in
     dc_shell|design_compiler)
-      dc_shell -help </dev/null >/dev/null 2>&1; return $? ;;
+      # L-2016.03 returns 1 for -help. A real startup writes command.log and
+      # normally reads home and local setup files, so isolate each user's probe.
+      (
+        local probe_root="$_TOOL_RUNNER_PROJECT_ROOT/build" probe_dir
+        mkdir -p -- "$probe_root" || exit 1
+        probe_dir=$(mktemp -d "$probe_root/dc_probe.XXXXXXXX") || exit 1
+        trap 'rm -rf -- "$probe_dir"' EXIT
+        cd -- "$probe_dir" || exit 1
+        RAT_TOOL_PRESERVE_CWD=1 run_tool dc_shell -no_home_init -no_local_init -x exit </dev/null >/dev/null 2>&1
+      ) ;;
     genus)
       genus -help </dev/null >/dev/null 2>&1; return $? ;;
     vcs)
@@ -351,7 +360,7 @@ get_formal_tier() {
   fi
 }
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 
 
 rat_capture_path() {

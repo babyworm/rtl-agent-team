@@ -60,3 +60,7 @@ __pycache__/
 # Skill example assets must not be swallowed by project-artifact ignores (bare refc/ above)
 !skills/*/examples/**/refc/
 !skills/*/examples/**/refc/**
+
+# Source and testbench copied into new projects by rat-init-project
+!skills/rat-init-project/templates/starter/rtl/
+!skills/rat-init-project/templates/starter/sim/

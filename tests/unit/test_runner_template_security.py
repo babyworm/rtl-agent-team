@@ -214,7 +214,8 @@ class TestInjectionRejected:
         supported linkage (-LDFLAGS, VCS precedent) and the relative path must
         be absolutized before the script cds into OUTDIR."""
         fake_bin = tmp_path / "bin"
-        _make_fake_tool(fake_bin, "verilator", 'echo VLT_FAKE "$@"; mkdir -p vlt; : > vlt/tb')
+        _make_fake_tool(fake_bin, "verilator", 'if [ "$1" = --version ]; then echo "Verilator 5.002"; exit 0; fi\n'
+                       'echo VLT_FAKE "$@"; mkdir -p vlt; : > vlt/tb')
         sv = tmp_path / "tb.sv"
         sv.write_text("module tb; endmodule\n")
         (tmp_path / "ref.so").write_text("")
@@ -354,6 +355,32 @@ class TestValidInputsStillWork:
         text = replay.read_text()
         assert "verilator --lint-only -Wall -Wpedantic -sv --top-module m" in text
         assert str(sv) in text
+
+    def test_nested_filelist_defines_survive_lint_replay(self, tmp_path):
+        (tmp_path / "top.sv").write_text("module top; endmodule\n")
+        (tmp_path / "rtl.f").write_text('-f nested.f\ntop.sv\n')
+        (tmp_path / "nested.f").write_text('"+define+ENABLE+RESET_VALUE=8\'h3c"\n')
+        fake_bin = tmp_path / "bin"
+        _make_fake_tool(fake_bin, "verilator", 'printf "%s\\n" "$@" > tool.args')
+        env = _env_with(fake_bin, RAT_REMOTE_ACTIVE="1")
+        result = run_script(RUN_LINT, "--tool", "verilator", "-f", "rtl.f",
+                            "--outdir", "output", cwd=tmp_path, env=env)
+        assert result.returncode == 0, result.stderr
+        argv = tmp_path / "output/tool.args"
+        original = argv.read_text().splitlines()
+        assert "-DENABLE" in original and "-DRESET_VALUE=8'h3c" in original
+        argv.unlink()
+        replay = tmp_path / "output/replay/run_lint_verilator_latest.sh"
+        subprocess.run(["bash", str(replay)], cwd=tmp_path, env={**os.environ, **env}, check=True)
+        assert argv.read_text().splitlines() == original
+
+    def test_lint_declines_invalid_filelist_macro_name_before_replay(self, tmp_path):
+        (tmp_path / "top.sv").write_text("module top; endmodule\n")
+        (tmp_path / "rtl.f").write_text("+define+2ND_MODE=1\ntop.sv\n")
+        result = run_script(RUN_LINT, "--tool", "verilator", "-f", "rtl.f",
+                            "--outdir", "output", cwd=tmp_path)
+        assert result.returncode != 0 and "filelist define" in result.stderr
+        assert not (tmp_path / "output/replay").exists()
 
     def test_run_cdc_questa_happy_path(self, tmp_path):
         sv = tmp_path / "m.sv"

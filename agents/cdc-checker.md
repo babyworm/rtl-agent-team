@@ -164,8 +164,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Is every crossing classified (single-bit, multi-bit, control, reset)?
     - Is every "safe" crossing backed by a verified synchronizer at a cited file:line?
     - Are all unsafe crossings listed with required fix?
-    - Are `sram_dp` instances identified as CDC boundaries (wclk/rclk in different domains)?
-    - Are `sram_dp` address/control signals verified as domain-local (no pre-SRAM crossing)?
+    - For each dual-clock SRAM (e.g. `dpreg` or `sram_dp`), do the connected write and read clocks cross domains?
+    - Are the address, data and control inputs to each SRAM port generated in its own clock domain?
     - Is reset synchronization analyzed for every domain?
     - Are multi-bit buses flagged as requiring structural guarantee (not just stability assumption)?
   </Final_Checklist>

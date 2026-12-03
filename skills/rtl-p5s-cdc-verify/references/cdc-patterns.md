@@ -10,25 +10,27 @@
 | Handshake Synchronizer | Multi-bit data bus | REQ/ACK handshake with data hold |
 | Pulse Synchronizer | Single-cycle pulses | Toggle-based pulse transfer |
 | MUX Synchronizer | Multi-bit data (low rate) | Synchronized select signal gates data MUX |
-| Dual-Port SRAM | Bulk data (cross-domain R+W) | `sram_dp` wrapper with `wclk`/`rclk` — write and read in separate clock domains |
+| Dual-clock SRAM | Bulk data (cross-domain R+W) | Independent read and write clocks with an ownership protocol, such as async FIFO pointers |
 
-### Dual-Port SRAM Synchronizer (`sram_dp`)
+### Dual-clock SRAM
 
-The `sram_dp` wrapper from `rtl/common/` provides a built-in CDC boundary for bulk data transfer:
-- **Write port**: `wclk`, `i_wen`, `i_waddr`, `i_wdata` — operates in write clock domain
-- **Read port**: `rclk`, `i_ren`, `i_raddr`, `o_rdata` — operates in read clock domain
-- SRAM cell itself is asynchronous storage — no metastability on the data array
-- **Key constraint**: address and control signals must NOT cross domains before reaching the SRAM port
+The starter `dpreg` accepts writes on `wclk` through `i_wen`, `i_waddr` and
+`i_wdata`. It reads on `rclk` through `i_ren` and `i_raddr`, returning `o_rdata`.
+For an existing `sram_dp` or custom memory wrapper, identify these roles from the
+actual declaration and connections. A crossing exists when the ports use different
+clock domains. Check that the ownership protocol prevents read/write conflicts
+under the macro's collision specification.
 
 **When to use**: async FIFO memory backend, cross-domain shared buffers, line buffers between pipeline stages in different clock domains.
 
-**CDC verification checklist for `sram_dp`**:
-1. Identify the relationship between `wclk` and `rclk` and inventory all crossings in both directions.
-2. Write-side logic (`i_waddr`, `i_wen`, `i_wdata`) generated entirely in `wclk` domain
-3. Read-side logic (`i_raddr`, `i_ren`) generated entirely in `rclk` domain
+**CDC verification checklist**
+
+1. Identify the relationship between the connected write and read clocks and inventory all crossings in both directions.
+2. Write address, enable and data are generated in the write clock domain.
+3. Read address and enable are generated in the read clock domain.
 4. If used as async FIFO: gray-coded read/write pointers cross via separate 2-FF synchronizers
 5. No combinational path from write-domain signals to read-domain signals outside the SRAM
-6. `sram_dp` blackboxed in equivalence checking (behavioral vs foundry macro)
+6. If equivalence uses blackboxes for behavioral versus foundry memory, check the actual module selected in each design.
 
 Use the memory macro's timing model for its ports. Check every crossing outside
 the macro, especially the FIFO pointers. Each Gray bus needs the physical bounds

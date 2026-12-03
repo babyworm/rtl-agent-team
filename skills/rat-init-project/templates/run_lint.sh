@@ -155,7 +155,13 @@ validate_shell_safe "--outdir path" "$OUTDIR"
 validate_shell_safe "--script path" "$SCRIPT_PATH"
 validate_shell_safe "source file path" ${SRC_FILES[@]+"${SRC_FILES[@]}"}
 [[ ${#INPUT_INCLUDE_DIRS[@]} -eq 0 ]] || validate_shell_safe "filelist include directory" ${INPUT_INCLUDE_DIRS[@]+"${INPUT_INCLUDE_DIRS[@]}"}
-[[ ${#INPUT_DEFINES[@]} -eq 0 ]] || validate_shell_safe "filelist define" ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}
+# Validate the flattened definitions on the execution host, including nested lists.
+for definition in ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}; do
+  if [[ ! "$definition" =~ ^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_./+=@:,\'-]*)?$ ]]; then
+    echo "ERROR: unsupported filelist define: $definition" >&2
+    exit 1
+  fi
+done
 
 # cd to lint directory — all tool artifacts stay contained
 cd "$OUTDIR"
@@ -168,13 +174,11 @@ REPLAY_SCRIPT="$REPLAY_DIR/run_lint_${TOOL}_${TIMESTAMP}.sh"
 mkdir -p "$REPLAY_DIR"
 
 write_replay() {
-  local cmd="$1"
-  cat > "$REPLAY_SCRIPT" <<EOF
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$RUN_CWD"
-$cmd
-EOF
+  {
+    printf '#!/usr/bin/env bash\nset -euo pipefail\ncd %q\n' "$RUN_CWD"
+    printf '%q ' "$@"
+    printf '\n'
+  } > "$REPLAY_SCRIPT"
   chmod +x "$REPLAY_SCRIPT"
   cp "$REPLAY_SCRIPT" "$REPLAY_DIR/run_lint_${TOOL}_latest.sh"
 }
@@ -193,7 +197,7 @@ case "$TOOL" in
     REPORT="$OUTDIR/verilator_lint_${TIMESTAMP}.log"
     echo "=== Verilator Lint ==="
     echo "CMD: ${CMD[*]:-}"
-    write_replay "${CMD[*]:-}"
+    write_replay ${CMD[@]+"${CMD[@]}"}
     EXIT_CODE=0
     run_tool ${CMD[@]+"${CMD[@]}"} 2>&1 | tee "$REPORT" || EXIT_CODE=${PIPESTATUS[0]}
     ;;
@@ -206,7 +210,7 @@ case "$TOOL" in
     REPORT="$OUTDIR/verible_lint_${TIMESTAMP}.log"
     echo "=== Verible Lint ==="
     echo "CMD: ${CMD[*]:-}"
-    write_replay "${CMD[*]:-}"
+    write_replay ${CMD[@]+"${CMD[@]}"}
     EXIT_CODE=0
     run_tool ${CMD[@]+"${CMD[@]}"} 2>&1 | tee "$REPORT" || EXIT_CODE=${PIPESTATUS[0]}
     ;;
@@ -238,7 +242,7 @@ case "$TOOL" in
     echo "=== slang Lint ==="
     [[ "$IS_RTL" -eq 1 ]] && echo "Mode: RTL strict (-Weverything)" || echo "Mode: TB (--allow-dup-initial-drivers)"
     echo "CMD: ${CMD[*]:-}"
-    write_replay "${CMD[*]:-}"
+    write_replay ${CMD[@]+"${CMD[@]}"}
     EXIT_CODE=0
     run_tool ${CMD[@]+"${CMD[@]}"} 2>&1 | tee "$REPORT" || EXIT_CODE=${PIPESTATUS[0]}
     ;;
@@ -262,15 +266,11 @@ case "$TOOL" in
           echo "read_file -type verilog \"$src\""
         done
         if [[ ${#INPUT_INCLUDE_DIRS[@]} -gt 0 ]]; then
-          validate_shell_safe "filelist include directory" ${INPUT_INCLUDE_DIRS[@]+"${INPUT_INCLUDE_DIRS[@]}"}
           printf 'set_option incdir [list'
           printf ' "%s"' ${INPUT_INCLUDE_DIRS[@]+"${INPUT_INCLUDE_DIRS[@]}"}
           printf ']\n'
         fi
         if [[ ${#INPUT_DEFINES[@]} -gt 0 ]]; then
-          for definition in ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}; do
-            [[ "$definition" =~ ^[A-Za-z0-9_./=:+,\'-]+$ ]] || { echo "ERROR: unsupported Tcl define: $definition" >&2; exit 1; }
-          done
           printf 'set_option define {'
           printf ' %s' ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}
           printf ' }\n'
@@ -291,15 +291,13 @@ case "$TOOL" in
     validate_shell_safe "SpyGlass Tcl path" "$SPYGLASS_TCL"
 
     # Use sg_shell for batch mode (not spyglass GUI binary).
-    # Path validated shell-safe above — execute via argv (no eval); the quoted
-    # string form is kept for display and the replay script.
-    CMD_STR="sg_shell -tcl \"$SPYGLASS_TCL\""
+    CMD=(sg_shell -tcl "$SPYGLASS_TCL")
     echo "=== SpyGlass Lint (sg_shell) ==="
     echo "TCL: $SPYGLASS_TCL"
-    echo "CMD: $CMD_STR"
-    write_replay "$CMD_STR"
+    echo "CMD: ${CMD[*]:-}"
+    write_replay ${CMD[@]+"${CMD[@]}"}
     EXIT_CODE=0
-    run_tool sg_shell -tcl "$SPYGLASS_TCL" </dev/null 2>&1 | tee "$REPORT" || EXIT_CODE=${PIPESTATUS[0]}
+    run_tool ${CMD[@]+"${CMD[@]}"} </dev/null 2>&1 | tee "$REPORT" || EXIT_CODE=${PIPESTATUS[0]}
     "$_TOOL_RUNNER_PYTHON" "$_TOOL_RUNNER_RUNTIME" verdict --root "$PROJECT_ROOT" --purpose goals --tool spyglass --log "$REPORT" --exit-code "$EXIT_CODE" || EXIT_CODE=$?
     ;;
 
@@ -328,4 +326,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1

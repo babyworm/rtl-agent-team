@@ -60,12 +60,12 @@ SKIP_IF_UNAVAILABLE=0
 # Default multicore request. Keep in sync with dc-compile-ppa.tcl `max_cores`
 # default (the PPA-loop path sets it independently of this CLI default).
 MAX_CORES=8
-# Memory-compiler handling (DC/Genus). Behavioral SRAM wrappers are blackboxed at
-# synthesis (their `synopsys translate_off` body is skipped) unless a compiled macro
-# library is linked. See plugin_docs/specs/2026-05-26-synth-memory-blackbox-design.md.
+# Generated DC/Genus scripts preserve the memory boundary unless both a macro
+# process and a compiled memory library are selected.
+MEM_WRAP_NAMES=(sram_sp sram_tp sram_dp spreg tpreg dpreg)
 MEM_PROCESS=()      # --mem-process NAME  → +define+NAME (activates wrapper `ifdef branch)
 MEM_LIB=""          # --mem-lib FILE      → link compiled-macro timing library (real timing)
-MEM_MODULES=()      # --mem-module a,b    → extra memory-wrapper module names beyond sram_*
+MEM_MODULES=()      # --mem-module a,b    → additional memory-wrapper module names
 MEM_STRICT=0        # --mem-strict        → blackboxed-memory warning becomes a hard error
 
 # ─── Usage ──────────────────────────────────────────────────────────────────
@@ -76,7 +76,7 @@ Usage: syn/scripts/run_syn.sh [OPTIONS] [SV_FILES...]
 Options:
   --tool <name>     yosys|dc_shell|design_compiler|genus|vivado (default: yosys)
   --top <module>    Top-level module name (required)
-  -f <filelist>     Source filelist (.f file)
+  -f <filelist>     Ordered RTL sources, including required common wrappers.
   --syn-root <dir>  Synthesis root directory (default: syn)
   --liberty <file>  Liberty (.lib) file for technology mapping
   --db <file>       Compiled (.db) standard-cell library for Design Compiler
@@ -88,8 +88,7 @@ Options:
                     branch, e.g. RAT_MEM_TSMC_N22). Repeatable.
   --mem-lib <file>  Compiled memory-macro timing library (.db/.lib) to link.
                     Without it, SRAM wrappers are blackboxed (timing disabled).
-  --mem-module <m>  Extra memory-wrapper module name(s) beyond sram_sp/tp/dp
-                    (comma-separated). Repeatable.
+  --mem-module <m>  Add DC/Genus memory-wrapper names (comma-separated, repeatable).
   --mem-strict      Treat a blackboxed memory (no compiled macro) as an error.
   --script <file>   User-provided tool script/Tcl (skips auto-generation)
   --flatten         Flatten design before synthesis
@@ -107,6 +106,7 @@ Output directories (under --syn-root):
   temp/             Cache and temporary files
   work/             Tool work directories
 USAGE
+  printf '\nDefault DC/Genus memory wrappers: %s\n' "${MEM_WRAP_NAMES[*]:-}"
   exit 0
 }
 
@@ -257,8 +257,6 @@ if type check_tool_licensed >/dev/null 2>&1; then
 fi
 
 # ─── Collect source files and filelist options ──────────────────────────────
-SRC_FILES=()
-COMMON_RTL_FILES=()
 ALL_SYNTH_FILES=()
 FILELIST_STACK=()
 
@@ -267,11 +265,6 @@ is_known_source_file() {
     *.v|*.sv) return 0 ;;
     *) return 1 ;;
   esac
-}
-
-append_src_file() {
-  local f="$1"
-  SRC_FILES+=("$f")
 }
 
 append_include_dir() {
@@ -399,7 +392,7 @@ parse_filelist() {
             echo "ERROR: unsupported synthesis filelist source '$token' in $list_path" >&2
             exit 1
           fi
-          append_src_file "$token"
+          append_synth_file "$(resolve_project_path "$token")"
           ;;
       esac
     done
@@ -411,30 +404,20 @@ parse_filelist() {
 
 if [[ -n "$FILELIST" ]]; then
   parse_filelist "$FILELIST"
+elif [[ ${#FILES[@]} -gt 0 && -d "$PROJECT_ROOT/rtl/common" ]]; then
+  # Positional-source callers historically get the shared RTL automatically.
+  while IFS= read -r cf; do
+    append_synth_file "$cf"
+  done < <(find "$PROJECT_ROOT/rtl/common" \( -name '*.sv' -o -name '*.v' \) | sort)
 fi
-[[ ${#FILES[@]} -gt 0 ]] && SRC_FILES+=(${FILES[@]+"${FILES[@]}"})
+for f in ${FILES[@]+"${FILES[@]}"}; do
+  append_synth_file "$(resolve_project_path "$f")"
+done
 
-if [[ ${#SRC_FILES[@]} -eq 0 && "$TOOL" != "vivado" ]]; then
+if [[ ${#ALL_SYNTH_FILES[@]} -eq 0 && "$TOOL" != "vivado" ]]; then
   echo "ERROR: No source files specified. Use -f <filelist> or pass .sv files directly." >&2
   exit 1
 fi
-
-if [[ ${#SRC_FILES[@]} -gt 0 ]]; then
-  # Resolve source files to absolute paths (before cd)
-  _abs_src=()
-  for f in ${SRC_FILES[@]+"${SRC_FILES[@]}"}; do
-    _abs_src+=("$(resolve_project_path "$f")")
-  done
-  SRC_FILES=(${_abs_src[@]+"${_abs_src[@]}"})
-fi
-
-if [[ -d "$PROJECT_ROOT/rtl/common" ]]; then
-  while IFS= read -r cf; do
-    COMMON_RTL_FILES+=("$cf")
-  done < <(find "$PROJECT_ROOT/rtl/common" \( -name '*.sv' -o -name '*.v' \) 2>/dev/null | sort)
-fi
-for _p in "${COMMON_RTL_FILES[@]+"${COMMON_RTL_FILES[@]}"}"; do append_synth_file "$_p"; done
-for _p in "${SRC_FILES[@]+"${SRC_FILES[@]}"}"; do append_synth_file "$_p"; done
 
 # DC/Genus emit EVERY source/library/work path into Tcl double quotes (`analyze ... "$f"`,
 # `read_hdl ... "$f"`, target/link library, SDC, --mem-lib). A path containing Tcl-active
@@ -471,9 +454,9 @@ esac
 # A bare "..." starting with '/' is absolute (fine); a `define-built or {..}-concat
 # path is parameterizable (fine) and won't match this literal-relative pattern.
 _relmem=""
-if [[ ${#SRC_FILES[@]} -gt 0 ]]; then
+if [[ ${#ALL_SYNTH_FILES[@]} -gt 0 ]]; then
   # shellcheck disable=SC2016
-  _relmem=$(grep -hoE '\$readmem[hb][[:space:]]*\([[:space:]]*"[^"/][^"]*"' ${SRC_FILES[@]+"${SRC_FILES[@]}"} 2>/dev/null | sort -u || true)
+  _relmem=$(grep -hoE '\$readmem[hb][[:space:]]*\([[:space:]]*"[^"/][^"]*"' ${ALL_SYNTH_FILES[@]+"${ALL_SYNTH_FILES[@]}"} 2>/dev/null | sort -u || true)
 fi
 if [[ -n "$_relmem" ]]; then
   echo "WARNING: RTL uses RELATIVE \$readmemh/\$readmemb ROM paths. Synthesis runs from" >&2
@@ -486,15 +469,14 @@ if [[ -n "$_relmem" ]]; then
 fi
 
 # ─── Memory-wrapper blackbox setup (DC/Genus) ───────────────────────────────
-# Behavioral SRAM wrappers (sram_sp/tp/dp + --mem-module) are blackboxed at synthesis
-# unless a compiled macro library is linked (--mem-lib). The blackbox (set_dont_touch +
+# DC/Genus apply this policy to the default names and additional --mem-module names.
+# Without both --mem-process and --mem-lib, the blackbox (set_dont_touch +
 # set_disable_timing), the WARNING, and the --mem-strict check are emitted into the
 # generated Tcl, gated on `get_cells` finding ACTUAL memory cells in the ELABORATED
 # design. This is instantiation-aware: a declared-but-unused wrapper (or one defined in
 # rtl/common and not instantiated by this top) is handled correctly and never false-fails.
 # The behavioral 2-D array is kept under `synopsys translate_off`, so synthesis never
 # elaborates it into flip-flops.
-MEM_WRAP_NAMES=(sram_sp sram_tp sram_dp spreg tpreg dpreg)
 [[ ${#MEM_MODULES[@]} -gt 0 ]] && MEM_WRAP_NAMES+=(${MEM_MODULES[@]+"${MEM_MODULES[@]}"})
 # Real (non-blackboxed) memory needs BOTH: --mem-process to activate the wrapper's `ifdef
 # macro branch AND --mem-lib to resolve the macro's timing. With only one (or neither), the
@@ -971,7 +953,7 @@ echo ""
 echo "=== Synthesis Summary ==="
 echo "Tool:     $TOOL"
 echo "Top:      $TOP"
-echo "Files:    ${#SRC_FILES[@]}"
+echo "Files:    ${#ALL_SYNTH_FILES[@]}"
 echo "Liberty:  ${LIBERTY:-none}"
 echo "SDC:      ${SDC_FILE}"
 echo ""
@@ -988,4 +970,4 @@ echo ""
 echo "Exit:     $EXIT_CODE"
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.0
+# rat-version: 1.0.2

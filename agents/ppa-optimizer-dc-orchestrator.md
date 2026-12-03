@@ -225,7 +225,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     Task(subagent_type="rtl-agent-team:equivalence-checker",
          description=f"Equivalence check iter {N}",
          prompt="Compare current RTL (with PPA patch applied) against snapshot "
-                "at iter-{N-1} (or HEAD~1 for iter-1). Blackbox rtl/common/sram_*. "
+                "at iter-{N-1} (or HEAD~1 for iter-1). Use matching black boxes "
+                "for the project's unchanged SRAM macros in both designs. "
                 "Report EQUIVALENT or NOT_EQUIVALENT with counterexample.")
     ```
     On NOT_EQUIVALENT:
@@ -543,11 +544,12 @@ in the registry entry so the dual encoding stays discoverable.
 - Multicore: DC/Genus scripts request `--max-cores` (default 8) via
   `set_host_options` / `set_db max_cpus_per_server`. Tools auto-limit to the
   licensed/physical maximum, so over-requesting is safe (graceful degradation).
-- Memory wrappers: behavioral SRAM (`sram_sp/tp/dp`) keeps its 2-D array under
-  `synopsys translate_off`, so DC/Genus skip it. With no compiled macro linked,
-  `run_syn.sh` blackboxes the wrapper (`set_dont_touch` + `set_disable_timing`) and
-  WARNs. Select a process with `--mem-process` and link the macro with `--mem-lib`
-  for real timing/area. See the synth-memory-blackbox design spec.
+- The generated DC/Genus scripts recognize `spreg`/`sram_sp`, `tpreg`/`sram_tp`
+  and `dpreg`/`sram_dp` by default. Use `--mem-module` for additional names.
+  For blackboxed instances the scripts apply `set_dont_touch` and
+  `set_disable_timing`. For SRAM area and timing, select an implemented macro
+  branch with the required defines and `--mem-process`, link the library with
+  `--mem-lib`, and verify the mapped cell in the report.
 
 ## Output Directory Structure (DC-standard)
 ```

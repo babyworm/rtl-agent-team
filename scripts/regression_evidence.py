@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 """Bind regression evidence to the sources expanded by the actual cocotb Makefile."""
 import argparse
 import json
@@ -20,6 +20,7 @@ def main():
     p.add_argument('--tool',required=True)
     p.add_argument('--top',required=True)
     p.add_argument('--seeds',default='')
+    p.add_argument('--make-arg', action='append', default=[])
     p.add_argument('--runner-pid',type=int,required=True)
     args=p.parse_args();root=args.root.resolve();tb=args.tb_dir.resolve()
     helper=Path(__file__).with_name('eda_runner.py')
@@ -27,15 +28,21 @@ def main():
     probes=runtime_state_root(root)/'source-probes';probes.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='run-',dir=probes) as directory:
         work=Path(directory)
-        probe=work/'probe.mk';dump=work/'sources.txt'
-        probe.write_text('.PHONY: rat_evidence_inputs\nrat_evidence_inputs:\n\t$(file >$(RAT_SOURCE_DUMP),$(VERILOG_SOURCES))@:\n')
+        probe=work/'probe.mk'
+        probe.write_text('.PHONY: rat_evidence_inputs\nrat_evidence_inputs:\n'
+                         '\t$(info RAT_SOURCES=$(VERILOG_SOURCES))'
+                         '$(info RAT_TOP=$(or $(COCOTB_TOPLEVEL),$(TOPLEVEL)))'
+                         '$(info RAT_TESTS=$(or $(COCOTB_TEST_MODULES),$(MODULE)))@:\n')
         status=subprocess.run([os.environ.get('RAT_PYTHON','python3'),str(helper),'run','--root',str(root),'--',
             'make','--no-print-directory','-s','-C',str(tb),'-f','Makefile','-f',str(probe),
-            'rat_evidence_inputs','SIM='+args.tool,'RAT_SOURCE_DUMP='+str(dump)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
+            'rat_evidence_inputs','SIM='+args.tool,*args.make_arg],stdout=subprocess.PIPE,stderr=subprocess.PIPE,
             env={**os.environ,'RAT_CONTEXT_TOOL':args.tool},timeout=30)
-        if status.returncode or not dump.is_file():
-            raise ValueError('cannot expand VERILOG_SOURCES; declare sources in the test Makefile before a gating regression')
-        values=shlex.split(dump.read_text())
+        fields = dict(line.split('=', 1) for line in status.stdout.decode().splitlines()
+                      if line.startswith(('RAT_SOURCES=', 'RAT_TOP=', 'RAT_TESTS=')))
+        if status.returncode or 'RAT_SOURCES' not in fields:
+            raise ValueError('cannot expand VERILOG_SOURCES in ' + str(tb) + ': ' +
+                             (status.stderr or status.stdout).decode(errors='replace').strip())
+        values=shlex.split(fields['RAT_SOURCES'])
         sources=[str((tb/value).resolve()) for value in values]
         if not sources: raise ValueError('VERILOG_SOURCES is empty; no source-bound functional evidence is possible')
         # Test oracle and build files are dependencies too, not claimed RTL coverage.
@@ -44,12 +51,14 @@ def main():
                       not any(part in ('__pycache__','build','sim_build','regression') for part in path.relative_to(tb).parts)]
         config=root/'rat_config.json'
         if config.is_file():dependencies.append(str(config))
-        scope=argparse.Namespace(root=str(root),outdir=str(args.outdir.resolve()),tool=args.tool,top=args.top,
+        selectors = {key: os.environ[key] for key in
+                     ('TESTCASE', 'COCOTB_TESTCASE', 'COCOTB_TEST_FILTER') if key in os.environ}
+        if fields.get('RAT_TESTS'):
+            selectors['COCOTB_TEST_MODULES'] = fields['RAT_TESTS']
+        scope=argparse.Namespace(root=str(root),outdir=str(args.outdir.resolve()),tool=args.tool,top=fields.get('RAT_TOP') or args.top,
             runner_pid=args.runner_pid,source=sources,filelist='',dependency=dependencies,run_only=False,
-            compile_only=False,artifact=[],context='cocotb Makefile; SIM='+args.tool,include_dir=[],seeds=args.seeds,
-            runtime_args=json.dumps({key: os.environ[key] for key in
-                ('TESTCASE', 'COCOTB_TESTCASE', 'COCOTB_TEST_FILTER', 'COCOTB_TEST_MODULES', 'MODULE')
-                if key in os.environ}, sort_keys=True))
+            compile_only=False,artifact=[],context=shlex.join(['cocotb Makefile', 'SIM='+args.tool, *args.make_arg]),include_dir=[],seeds=args.seeds,
+            runtime_args=json.dumps(selectors, sort_keys=True))
         return begin(scope)
 
 if __name__=='__main__':

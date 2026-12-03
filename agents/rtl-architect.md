@@ -104,7 +104,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
      b. Pipeline stage count and register placement (performance)
      c. Clock gating, enable signals, power domains (power)
      d. FSM complexity: state count, transition fan-out (area + verification)
-     e. Memory interfaces: SRAM wrappers (`sram_sp`/`sram_tp`/`sram_dp` from `rtl/common/`), FIFOs, register files (area + timing). Note: `sram_dp` (dual-clock) is a CDC boundary — verify wclk/rclk domain assignment.
+     e. Memory interfaces: inspect the instantiated SRAM wrappers, FIFOs and register files for area and timing. Match each wrapper's actual ports and clocks to the spec. For a dual-clock memory such as `dpreg` or `sram_dp`, trace the read and write clocks and check any domain crossing.
      f. Handshake protocol completeness (valid/ready, req/ack)
   9. Cross-module analysis: shared resources, bus contention, clock domain crossings.
   10. Identify the three most impactful architectural concerns.

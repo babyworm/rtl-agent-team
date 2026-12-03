@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -46,6 +46,7 @@ SIM_ARGS=""
 COMPILE_ONLY=0
 RUN_ONLY=0
 DPI_LIB=""
+CPP_HARNESS=""
 VERBOSE=0
 SV_FILES=()
 RUN_STAMP=$(date +%Y%m%d_%H%M%S)
@@ -78,6 +79,7 @@ Options:
   --compile-only     Compile but do not run
   --run-only         Run only (use existing compiled binary)
   --dpi <lib.so>     DPI-C shared library path (Tier 2 ref model)
+  --cpp-harness <file>  Verilator C++ main that drives the DUT (also works on Verilator 4)
   -v, --verbose      Verbose output
   -h, --help         Show this help
 
@@ -115,6 +117,7 @@ while [[ $# -gt 0 ]]; do
     --compile-only) COMPILE_ONLY=1; shift ;;
     --run-only)   RUN_ONLY=1; shift ;;
     --dpi)        DPI_LIB="$2"; shift 2 ;;
+    --cpp-harness) CPP_HARNESS="$2"; shift 2 ;;
     -v|--verbose) VERBOSE=1; shift ;;
     -h|--help)    usage ;;
     -*)           echo "ERROR: Unknown option: $1" >&2; exit 1 ;;
@@ -178,6 +181,13 @@ if [[ ${#SV_FILES[@]} -eq 0 && -z "$FILELIST" && $RUN_ONLY -eq 0 ]]; then
   echo "ERROR: No source files specified. Provide SV files or --filelist" >&2
   exit 1
 fi
+if [[ -n "$CPP_HARNESS" ]]; then
+  if [[ "$SIM" != verilator ]]; then
+    echo "ERROR: --cpp-harness requires --sim verilator" >&2
+    exit 2
+  fi
+  SV_FILES+=("$CPP_HARNESS")
+fi
 
 # ─── Helpers ────────────────────────────────────────────────────────────────
 log() {
@@ -204,6 +214,13 @@ validate_shell_safe() {
       exit 1
     fi
   done
+}
+
+# Replay scripts contain shell commands. Quote each validated filename as one
+# argument, including when an enclosing workspace directory contains spaces.
+shell_path() {
+  validate_shell_safe "path" "${1// /_}"
+  printf '%q' "$1"
 }
 
 init_replay() {
@@ -333,8 +350,7 @@ read_filelist() {
         [[ "$dir" != /* ]] && dir="${flist_dir}/${dir}"
         # Filelist content is data, not trusted CLI input — validate before it
         # is interpolated into the eval'd compile command string.
-        validate_shell_safe "filelist +incdir+ path" "$dir"
-        result+=" -I${dir}"
+        result+=" -I$(shell_path "$dir")" || return 1
       elif [[ "$line" == +define+* ]]; then
         local define="${line#+define+}"
         validate_shell_safe "filelist define" "$define"
@@ -346,13 +362,12 @@ read_filelist() {
         [[ "$line" != /* ]] && line="${flist_dir}/${line}"
         # Filelist content is data, not trusted CLI input — validate before it
         # is interpolated into the eval'd compile command string.
-        validate_shell_safe "filelist entry" "$line"
-        result+=" ${line}"
+        result+=" $(shell_path "$line")" || return 1
       fi
     done < "$flist"
   else
     # verilator/vcs/xrun/questa: use -f directly
-    result=" -f ${flist}"
+    result=" -f $(shell_path "$flist")"
   fi
 
   echo "$result"
@@ -428,12 +443,11 @@ fi
 validate_shell_safe "--top" "$TOP"
 validate_shell_safe "--seed" "$SEED"
 validate_shell_safe "--timeout" "$TIMEOUT"
-validate_shell_safe "--outdir path" "$OUTDIR"
-validate_shell_safe "--dpi path" "$DPI_LIB"
-validate_shell_safe "--filelist path" "$FILELIST"
+shell_path "$OUTDIR" >/dev/null
+shell_path "$DPI_LIB" >/dev/null
+shell_path "$FILELIST" >/dev/null
 [[ ${#DEFINES[@]} -gt 0 ]] && validate_shell_safe "--define" ${DEFINES[@]+"${DEFINES[@]}"}
 [[ ${#PARAMS[@]} -gt 0 ]] && validate_shell_safe "--param" ${PARAMS[@]+"${PARAMS[@]}"}
-[[ ${#SV_FILES[@]} -gt 0 ]] && validate_shell_safe "source file path" ${SV_FILES[@]+"${SV_FILES[@]}"}
 
 DEFINE_FLAGS=""
 if [[ ${#DEFINES[@]} -gt 0 ]]; then
@@ -454,12 +468,17 @@ FILELIST_FLAGS=""
 if [[ -n "$FILELIST" ]]; then
   normalized="$OUTDIR/.rat-inputs.f"
   metadata_status=0
-  RAT_CONTEXT_TOOL="$SIM" "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- "$RUNNER_PYTHON" "$EVIDENCE_HELPER" inputs --root "$PROJECT_ROOT" --filelist "$FILELIST" --write-filelist "$normalized" > "$OUTDIR/.rat-inputs.tsv" || metadata_status=$?
+  list_option=--relocate-filelist
+  [[ "$SIM" != iverilog ]] || list_option=--write-filelist
+  RAT_CONTEXT_TOOL="$SIM" "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- "$RUNNER_PYTHON" "$EVIDENCE_HELPER" inputs --root "$PROJECT_ROOT" --filelist "$FILELIST" "$list_option" "$normalized" > "$OUTDIR/.rat-inputs.tsv" || metadata_status=$?
   if [[ "$metadata_status" -ne 0 ]]; then cat "$OUTDIR/.rat-inputs.tsv" >&2; exit "$metadata_status"; fi
   FILELIST_FLAGS=$(read_filelist "$SIM" "$normalized")
 fi
 
-FILES="${SV_FILES[*]:-}"
+FILES=""
+for source_file in ${SV_FILES[@]+"${SV_FILES[@]}"}; do
+  FILES+=" $(shell_path "$source_file")"
+done
 PLUSARGS=$(build_plusargs "$SIM")
 
 # ─── cd to output directory — all tool artifacts stay contained ────────
@@ -527,14 +546,15 @@ compile_iverilog() {
   if [[ $TRACE -eq 1 ]]; then
     cmd+=" -DTRACE_EN"
   fi
-  cmd+=" ${TOOL_ARGS} -o ${OUTDIR}/${TOP} ${FILELIST_FLAGS} ${FILES}"
+  cmd+=" ${TOOL_ARGS} -o $(shell_path "$OUTDIR/$TOP") ${FILELIST_FLAGS} ${FILES}"
 
   log "Compile: $cmd"
   run_cmd "compile" "$cmd"
 }
 
 run_iverilog() {
-  local cmd="vvp ${OUTDIR}/${TOP}"
+  local cmd
+  cmd="vvp $(shell_path "$OUTDIR/$TOP")"
   if [[ $TRACE -eq 1 ]]; then
     cmd+=" -vcd"
   fi
@@ -545,7 +565,25 @@ run_iverilog() {
 }
 
 compile_verilator() {
-  local cmd="verilator --binary -j 0 --timing -sv"
+  local cmd version
+  if [[ -n "$CPP_HARNESS" ]]; then
+    cmd="verilator --cc --exe -sv"
+  else
+    version=$("$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- verilator --version) || {
+      printf 'ERROR: could not query the configured Verilator: %s\n' "$version" >&2
+      return 2
+    }
+    if [[ ! "$version" =~ Verilator[[:space:]]+([0-9]+)\.([0-9]+) ]]; then
+      printf 'ERROR: unrecognized Verilator version: %s\n' "$version" >&2
+      return 2
+    fi
+    if (( 10#${BASH_REMATCH[1]} < 5 || (10#${BASH_REMATCH[1]} == 5 && 10#${BASH_REMATCH[2]} < 2) )); then
+      echo "ERROR: $version cannot run a standalone timed SV testbench (--binary and --timing require Verilator 5.002 or newer)." >&2
+      echo "Use --sim iverilog for a compatible SV bench, or select the DUT as --top and pass --cpp-harness <main.cpp> to drive it with this Verilator." >&2
+      return 2
+    fi
+    cmd="verilator --binary -j 0 --timing -sv"
+  fi
   cmd+=" ${DEFINE_FLAGS} ${PARAM_FLAGS} ${FILELIST_FLAGS}"
   if [[ $TRACE -eq 1 ]]; then
     cmd+=" --trace-fst"
@@ -553,17 +591,20 @@ compile_verilator() {
   if [[ -n "$DPI_LIB" ]]; then
     # Verilator has no --dpi-lib option — link the prebuilt DPI library the
     # same way the VCS branch does (path validated shell-safe above).
-    cmd+=" -LDFLAGS ${DPI_LIB}"
+    cmd+=" -LDFLAGS $(shell_path "$DPI_LIB")"
   fi
-  cmd+=" --top-module ${TOP} --Mdir ${OUTDIR}/vlt -o ${TOP}"
+  cmd+=" --top-module ${TOP} --Mdir vlt -o ${TOP}"
   cmd+=" ${TOOL_ARGS} ${FILES}"
+  if [[ -n "$CPP_HARNESS" ]]; then
+    cmd+=" && make -C vlt -f V${TOP}.mk"
+  fi
 
   log "Compile: $cmd"
   run_cmd "compile" "$cmd"
 }
 
 run_verilator() {
-  local cmd="${OUTDIR}/vlt/${TOP}"
+  local cmd="./vlt/${TOP}"
   cmd+=" ${PLUSARGS}"
 
   log "Run: $cmd"
@@ -579,14 +620,14 @@ compile_vcs() {
   if [[ -n "$DPI_LIB" ]]; then
     cmd+=" -LDFLAGS \"${DPI_LIB}\""
   fi
-  cmd+=" ${TOOL_ARGS} -o ${OUTDIR}/${TOP} ${FILES}"
+  cmd+=" ${TOOL_ARGS} -o $(shell_path "$OUTDIR/$TOP") ${FILES}"
 
   log "Compile: $cmd"
   run_cmd "compile" "$cmd"
 }
 
 run_vcs() {
-  local cmd="${OUTDIR}/${TOP}"
+  local cmd="./${TOP}"
   cmd+=" ${PLUSARGS}"
 
   log "Run: $cmd"
@@ -605,9 +646,9 @@ compile_xrun() {
     common+=" -access +rwc"
   fi
   if [[ -n "$DPI_LIB" ]]; then
-    common+=" -sv_lib ${DPI_LIB}"
+    common+=" -sv_lib $(shell_path "$DPI_LIB")"
   fi
-  common+=" -xmlibdirname ${OUTDIR}/xlib ${TOOL_ARGS}"
+  common+=" -xmlibdirname $(shell_path "$OUTDIR/xlib") ${TOOL_ARGS}"
 
   local cmd="xrun -compile -sv${common} ${FILES}"
   log "Compile: $cmd"
@@ -619,11 +660,12 @@ compile_xrun() {
 }
 
 run_xrun() {
-  local cmd="xrun -R -xmlibdirname ${OUTDIR}/xlib"
+  local cmd
+  cmd="xrun -R -xmlibdirname $(shell_path "$OUTDIR/xlib")"
   if [[ $TRACE -eq 1 ]]; then
     local trace_tcl="${OUTDIR}/rat_xrun_trace.tcl"
     printf 'database -open waves.shm -default\nprobe -create -all -depth all\nrun\nexit\n' > "$trace_tcl"
-    cmd+=" -input ${trace_tcl}"
+    cmd+=" -input $(shell_path "$trace_tcl")"
   fi
   cmd+=" ${PLUSARGS}"
 
@@ -643,7 +685,7 @@ compile_questa() {
   # Optimize (Questa accepts -g<param> overrides on vopt/vsim, not vlog)
   local opt_cmd="vopt +acc -work work${PARAM_FLAGS} ${TOP} -o ${TOP}_opt"
   if [[ -n "$DPI_LIB" ]]; then
-    opt_cmd+=" -sv_lib ${DPI_LIB}"
+    opt_cmd+=" -sv_lib $(shell_path "$DPI_LIB")"
   fi
   log "Optimize: $opt_cmd"
   run_cmd "compile" "$opt_cmd"

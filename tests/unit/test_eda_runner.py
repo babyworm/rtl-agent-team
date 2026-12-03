@@ -5,6 +5,7 @@ import json
 import re
 import os
 from pathlib import Path
+import shlex
 import shutil
 import signal
 import subprocess
@@ -466,6 +467,42 @@ def test_extra_inputs_must_stay_inside_the_project(tmp_path):
     assert "linked/key" not in upload_manifest(tmp_path, (), ["linked/**"])
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_dispatch_lists_inputs_from_nested_submodules(remote_project, tmp_path):
+    root, remote, wrapper, env = remote_project
+
+    def git(repo, *args):
+        subprocess.run(["git", "-C", str(repo), "-c", "protocol.file.allow=always",
+                        "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                        "-c", "commit.gpgSign=false", *args], check=True, capture_output=True)
+
+    leaf, middle = tmp_path / "leaf", tmp_path / "middle"
+    for repo in (leaf, middle, root):
+        repo.mkdir(exist_ok=True)
+        git(repo, "init", "-q")
+    (leaf / ".gitignore").write_text("*.log\n")
+    (leaf / "block.sv").write_text("module block; endmodule\n")
+    git(leaf, "add", ".")
+    git(leaf, "commit", "-qm", "Leaf design")
+    git(middle, "submodule", "add", str(leaf), "leaf")
+    git(middle, "commit", "-qm", "Nested dependency")
+    git(root, "submodule", "add", str(middle), "ip/middle")
+    git(root, "submodule", "update", "--init", "--recursive")
+    checkout = root / "ip/middle/leaf"
+    (checkout / "untracked.svh").touch()
+    (checkout / "ignored.log").touch()
+    (root / "rat_config.json").write_text(json.dumps({"execution": {
+        "backend": "ssh", "host": "fixture-host", "workspace": str(remote), "outputs": []}}))
+
+    result = invoke(root, "dispatch", "--wrapper", str(wrapper), env=env)
+    assert result.returncode == 0, result.stderr
+    listing = next((runtime_state_root(root) / "remote-runs").glob("*/upload.list"))
+    entries = listing.read_bytes().split(b"\0")
+    assert b"ip/middle/leaf/block.sv" in entries and b"ip/middle/leaf/untracked.svh" in entries
+    assert b"ip/middle/leaf/ignored.log" not in entries
+    assert not any(b".git" in entry.split(b"/") for entry in entries)
+
+
 def test_clean_removes_finished_experiments_on_both_sides(remote_project):
     root, remote, _, env = remote_project
     (root / "rat_config.json").write_text(json.dumps({"execution": {
@@ -560,6 +597,8 @@ echo PASS > sim/out/report.log
                             cwd=root, env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Experiment ID" not in result.stderr and not (root / "experiment").exists()
+    transfer = next((runtime_state_root(root) / "remote-runs").glob("*/fetch-0.log.result.json"))
+    assert "--safe-links" in json.loads(transfer.read_text())["argv"]
     assert (root / "sim/out/report.log").read_text() == "PASS\n"
     assert (root / "sim/tb.sv").read_text() == "module tb; endmodule // local edit\n"
     assert (root / "sim/out/stale.log").exists() == (mode == "merge")
@@ -781,6 +820,114 @@ def test_editing_the_runner_afterwards_voids_its_evidence(runner_project):
     assert pending_files(runner_project) == []
     regress.write_text("#!/bin/sh\necho RAT_SIM_PASS  # never simulates\n")
     assert pending_files(runner_project) == ["rtl/top.sv"]
+
+
+def test_interpreter_binds_its_script_and_preserves_script_arguments(runner_project):
+    root = runner_project
+    script = root / "suite.py"
+    script.write_text('import sys\nassert sys.argv[1:] == ["--suite", "pixel output"]\n'
+                      'print("TESTS=1 PASS=1 FAIL=0")\n')
+    argv = [sys.executable, "-u", str(script), "--suite", "pixel output"]
+    result = verify_run(root, "-f", "rtl/files.f", "--", *argv)
+    assert result.returncode == 0, result.stderr
+    assert last_record(root)["argv"] == argv
+    assert str(script) in last_record(root)["sources"]
+    script.write_text(script.read_text() + "# revised runner\n")
+    assert pending_files(root) == ["rtl/top.sv"]
+
+
+def test_verify_run_binds_runner_resolved_from_path(runner_project):
+    root = runner_project
+    script = executable(root / "tools/regress", '#!/bin/sh\necho "TESTS=1 PASS=1 FAIL=0"\n')
+    (root / "regress").write_text("a different file with the same name\n")
+    result = verify_run(root, "-f", "rtl/files.f", "--", "regress",
+                        env={"PATH": f"{script.parent}:{os.environ['PATH']}"})
+    assert result.returncode == 0, result.stderr
+    assert str(script) in last_record(root)["sources"]
+    assert str(root / "regress") not in last_record(root)["sources"]
+
+
+@pytest.mark.parametrize("selection", ["default", "explicit"])
+def test_verify_run_binds_selected_makefile(runner_project, selection):
+    root = runner_project
+    directory = root / "sim/block"
+    directory.mkdir(parents=True)
+    name = "Makefile" if selection == "default" else "regress.mk"
+    makefile = directory / name
+    makefile.write_text('sim:\n\t@test "$(SEEDS)" = "1 2"\n\t@echo "TESTS=2 PASS=2 FAIL=0"\n')
+    argv = ["make", "-C", "sim/block"]
+    if selection == "explicit":
+        argv += ["-f", name]
+    result = verify_run(root, "-f", "rtl/files.f", "--", *argv, "sim", "SEEDS=1 2")
+    assert result.returncode == 0, result.stderr
+    assert str(makefile) in last_record(root)["sources"]
+    makefile.write_text(makefile.read_text() + "# revised target\n")
+    assert pending_files(root) == ["rtl/top.sv"]
+
+
+@pytest.mark.parametrize("old_runner", ["script", "make"])
+def test_legacy_pass_requires_the_selected_runner_in_the_record(runner_project, old_runner):
+    root = runner_project
+    if old_runner == "script":
+        script = project_runner(root, 'echo "TESTS=1 PASS=1 FAIL=0"\n')
+        argv = ["sh", str(script)]
+    else:
+        script = root / "Makefile"
+        script.write_text('sim:\n\t@echo "TESTS=1 PASS=1 FAIL=0"\n')
+        argv = ["make", "sim"]
+    assert verify_run(root, "-f", "rtl/files.f", "--", *argv).returncode == 0
+    index = root / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    old = data["runs"][-1]
+    del old["runner_files"]
+    if old_runner == "make":
+        # Earlier make records typically captured only the explicitly listed HDL.
+        del old["sources"][str(script)]
+    index.write_text(json.dumps(data))
+    assert pending_files(root) == ([] if old_runner == "script" else ["rtl/top.sv"])
+
+
+def test_bound_make_rerun_resolves_the_same_legacy_failure(runner_project):
+    root = runner_project
+    makefile = root / "Makefile"
+    makefile.write_text('sim smoke:\n\t@test -f ready\n\t@echo "TESTS=1 PASS=1 FAIL=0"\n')
+    verify_run(root, "-f", "rtl/files.f", "--", "make", "sim")
+    index = root / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    old = data["runs"][-1]
+    assert old["verdict"] == "FAIL"
+    del old["runner_files"], old["sources"][str(makefile)]
+    index.write_text(json.dumps(data))
+
+    (root / "ready").touch()
+    assert verify_run(root, "-f", "rtl/files.f", "--", "make", "smoke").returncode == 0
+    assert pending_files(root) == ["rtl/top.sv"]
+    assert verify_run(root, "-f", "rtl/files.f", "--", "make", "sim").returncode == 0
+    assert pending_files(root) == []
+
+
+@pytest.mark.parametrize("command", [[sys.executable, "--version"], ["make", "--help"]])
+def test_commands_without_a_verification_entry_point_leave_no_record(runner_project, command):
+    result = verify_run(runner_project, "-f", "rtl/files.f", "--", *command)
+    assert result.returncode == 2 and "runner script" in result.stderr
+    assert not (runner_project / ".rat/state/verify-runs").exists()
+
+
+def test_direct_ssh_binds_the_executed_remote_script(remote_project):
+    root, remote, _, env = remote_project
+    add_rtl(root)
+    shutil.copytree(root / "rtl", remote / "rtl")
+    script = project_runner(root, 'echo "TESTS=1 PASS=1 FAIL=0"\n')
+    copy = remote / script.name
+    shutil.copy2(script, copy)
+    args = ["-f", "rtl/files.f", "--remote-host", "fixture", "--remote-root", str(remote),
+            "--", "ssh", "fixture", shlex.quote(str(copy))]
+    result = verify_run(root, *args, env=env)
+    assert result.returncode == 0, result.stderr
+    assert str(script) in last_record(root)["sources"]
+    copy.write_text(copy.read_text() + "# revised on host\n")
+    assert verify_run(root, *args, env=env).returncode == 3
+    assert "differs on fixture: regress.sh" in last_record(root)["unbound_reason"]
 
 
 def test_a_summary_copied_back_from_an_earlier_run_is_inconclusive(runner_project):

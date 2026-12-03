@@ -1,10 +1,9 @@
 // Standard SRAM Wrapper — Dual-Port (DP)
-// Deploy to: rtl/common/dpreg.sv and rtl/common/wrapper/dpreg_<depth>_<width>.sv 
+// Project path: rtl/common/dpreg.sv.
 // Separate read and write ports, DUAL clock (`wclk`/`rclk`). Use at clock domain
 // crossings (e.g., async FIFO memory backend, cross-domain shared buffer).
 // Instance naming: `u_mem_{purpose}`.
-// For synthesis, add the sram_sp-style `ifdef compiled-macro branches above the
-// behavioral block; the behavioral body stays translate_off-guarded.
+// Bind the project's compiled macro in the synthesis branch below.
 // Note: two always_ff blocks writing different signals (`mem` from wclk,
 // `o_rdata` from rclk) is correct — each signal has a single driver.
 module dpreg #(

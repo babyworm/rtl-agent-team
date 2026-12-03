@@ -7,6 +7,27 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-04
+
+- Initializing an empty project installs editable RTL, behavioral SRAM wrappers
+  and a self-checking memory example that runs with `make sim_example`.
+- RTL generation and synthesis guidance recognize `spreg`, `tpreg`, and `dpreg`
+  alongside `sram_sp`, `sram_tp`, and `sram_dp`, matching the DC and Genus runners.
+- Remote runs include files from nested Git submodules. All result download modes
+  use rsync's `--safe-links` option.
+- Synthesis with `-f` reads sources in filelist order, including nested lists.
+  List the common packages and wrappers required by the design in that filelist.
+- Design Compiler's license probe starts the configured shell with
+  `-no_home_init -no_local_init -x exit` in a private directory under `build/`.
+  Each probe removes its own directory on exit. This supports DC L-2016.03.
+- Make simulation targets use the configured execution host. VCS resolves
+  nested filelists there, and `make sim_regression BLK=<block>` runs the
+  selected block's cocotb tests. Verilator 4.x projects can use
+  `CPP_HARNESS=<file>` with the starter's C++ testbench or their own.
+- Lint validates filelist macros and writes replay commands with quoted
+  arguments. Verification records bind project commands to their scripts or
+  Makefiles and recheck these files before accepting a prior pass.
+
 ## [1.0.0] - 2026-11-29
 
 The 1.0 release on `main` ships 91 agents and 56 skills for RTL design and

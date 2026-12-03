@@ -2,7 +2,6 @@
 # Claude runs this in a new workspace before the first turn.
 set -eu
 plugin_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)
-bash "$plugin_root/skills/rat-init-project/scripts/install_project_templates.sh" "$PWD" >/dev/null
 mkdir -p rtl sim docs/phase-3-uarch .rat/state
 cat >rat_config.json <<'EOF'
 {"project":{"name":"incrementer","top_module":"incrementer"},"execution":{"backend":"local"},"preferences":{"simulator":"iverilog"},"verification":{"stop_gate":"block"}}
@@ -38,3 +37,4 @@ module smoke;
 endmodule
 EOF
 printf '%s\n' rtl/incrementer.sv sim/tb_incrementer.sv > sources.f
+bash "$plugin_root/skills/rat-init-project/scripts/install_project_templates.sh" "$PWD" >/dev/null

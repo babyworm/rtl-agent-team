@@ -281,6 +281,11 @@ if [[ ! -f "$LEC_DO" ]] || [[ -z "$SCRIPT_PATH" ]]; then
     echo "// Conformal LEC dofile for $TOP"
     echo "// Generated: $(date)"
     echo ""
+    echo "// For opaque memories, select matching wrappers before reading either design."
+    echo "// Example for spreg (also used with sram_sp, tpreg/sram_tp and dpreg/sram_dp):"
+    echo "// add notranslate module spreg -golden"
+    echo "// add notranslate module spreg -revised"
+    echo ""
     echo "// --- Golden design (RTL) ---"
     printf 'read design -golden -sv'
     for f in ${RTL_ARGS[@]+"${RTL_ARGS[@]}"}; do
@@ -295,12 +300,6 @@ if [[ ! -f "$LEC_DO" ]] || [[ -z "$SCRIPT_PATH" ]]; then
     echo "set system mode lec"
     echo "set root module $TOP -golden"
     echo "set root module $TOP -revised"
-    echo ""
-    echo "// --- Blackbox SRAM wrappers (behavioral vs foundry macro) ---"
-    echo "// Uncomment for designs using rtl/common/ SRAM wrappers:"
-    echo "// add notranslate module sram_sp -golden; add notranslate module sram_sp -revised"
-    echo "// add notranslate module sram_tp -golden; add notranslate module sram_tp -revised"
-    echo "// add notranslate module sram_dp -golden; add notranslate module sram_dp -revised"
     echo ""
     echo "// --- Map and verify ---"
     echo "map key points"
@@ -367,4 +366,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1

@@ -19,6 +19,7 @@ Generate a convention-compliant SystemVerilog wrapper module that instantiates a
 </Use_When>
 
 <Do_Not_Use_When>
+- The task only needs an instance of a project SRAM wrapper that already provides the required interface. Use its declared module and ports as described in the `systemverilog` skill.
 - IP is already instantiated and only parameter changes are needed — edit the file directly.
 - IP is first-party RTL developed in this project — no wrapper needed.
 - Full IP integration with verification is needed → run `rtl-p5s-func-verify` after this skill.

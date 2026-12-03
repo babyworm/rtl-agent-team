@@ -25,8 +25,14 @@ SIM ?= icarus
 # Option 1: Read from filelist (recommended)
 FILELIST := $(wildcard ../../rtl/filelist_top.f)
 ifneq ($(FILELIST),)
-  # Parse filelist: extract .sv/.v files, skip comments and directives
-  VERILOG_SOURCES += $(shell grep -v '^\s*//' $(FILELIST) | grep -v '^\s*+' | grep -v '^\s*$$' | sed 's|^|../../|')
+  # Use the simulator runner's filelist resolver to preserve nested source order.
+  filelist_sources := $(shell \
+    inputs=$$(python3 ../../lib/verify_evidence.py inputs --root ../.. --filelist "$(abspath $(FILELIST))") || { echo FAILED; exit; }; \
+    printf '%s\n' "$$inputs" | awk -F '\t' '$$1 == "sources" { print $$2 }')
+  ifeq ($(filelist_sources),FAILED)
+    $(error Could not resolve $(FILELIST))
+  endif
+  VERILOG_SOURCES += $(filelist_sources)
 else
   # Option 2: Glob fallback
   VERILOG_SOURCES += $(wildcard ../../rtl/*/*.sv)

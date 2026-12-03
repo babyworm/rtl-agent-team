@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,11 @@ from tests.conftest import REPO_ROOT
 def installation(tmp_path):
     plugin = tmp_path / "plugin"
     shutil.copytree(REPO_ROOT / "skills/rat-init-project", plugin / "skills/rat-init-project")
-    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
+    memory_models = Path("skills/systemverilog/templates")
+    (plugin / memory_models).mkdir(parents=True)
+    for filename in ("spreg.sv", "tpreg.sv", "dpreg.sv"):
+        shutil.copy2(REPO_ROOT / memory_models / filename, plugin / memory_models / filename)
+    for relative in ["scripts/run_sim.sh", "scripts/verify_evidence.py", "scripts/eda_runner.py", "scripts/eda_setup.py", "scripts/regression_evidence.py", "scripts/merge_coverpoint_logs.py", "hooks/lib/python-util.sh", "skills/rtl-p5s-func-verify/scripts/run_regression.sh", "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh"]:
         target = plugin / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / relative, target)
@@ -40,7 +45,56 @@ def test_dry_run_leaves_empty_workspace_untouched(installation):
     _, workspace, install = installation
     result = install("--dry-run")
     assert "CREATE scripts/run_sim.sh" in result.stdout
+    assert "CREATE rtl/filelist_top.f" in result.stdout
     assert list(workspace.iterdir()) == []
+
+
+def test_new_project_gets_editable_starter_sources(installation):
+    plugin, workspace, install = installation
+    install()
+    for filename in ("spreg.sv", "tpreg.sv", "dpreg.sv"):
+        model = plugin / "skills/systemverilog/templates" / filename
+        assert (workspace / "rtl/common" / filename).read_bytes() == model.read_bytes()
+    assert list((workspace / "rtl/include").glob("*.svh"))
+    top_list = workspace / "rtl/filelist_top.f"
+    for filelist in [top_list, workspace / "rtl/filelist_module_a.f"]:
+        result = subprocess.run(
+            [sys.executable, "lib/verify_evidence.py", "inputs", "--root", ".",
+             "--filelist", str(filelist)],
+            cwd=workspace, check=True, capture_output=True, text=True,
+        )
+        sources = [Path(line.split("\t", 1)[1]) for line in result.stdout.splitlines()
+                   if line.startswith("sources\t")]
+        assert any(path.parent == workspace / "rtl/module_a" for path in sources)
+    testbench = workspace / "sim/top/tb_top_module.sv"
+    assert testbench.is_file()
+
+    top_list.write_text("rtl/my_design.sv\n")
+    testbench.unlink()
+    for flags in [(), ("--update",)]:
+        install(*flags)
+        assert top_list.read_text() == "rtl/my_design.sv\n"
+        assert not testbench.exists()
+
+
+@pytest.mark.parametrize("existing", ["rtl/chip.sv", "rtl/filelist_chip.f", "sim/top/tb_chip.sv"])
+def test_existing_project_keeps_its_own_design(installation, existing):
+    _, workspace, install = installation
+    path = workspace / existing
+    path.parent.mkdir(parents=True)
+    path.write_text("// user design\n")
+    install()
+    assert path.read_text() == "// user design\n"
+    assert not (workspace / "rtl/filelist_top.f").exists()
+    assert not (workspace / "rtl/common/spreg.sv").exists()
+    assert not (workspace / "sim/top/tb_top_module.sv").exists()
+
+
+def test_update_only_does_not_seed_an_empty_design(installation):
+    _, workspace, install = installation
+    install("--update")
+    assert not (workspace / "rtl/filelist_top.f").exists()
+    assert not (workspace / "rtl/common/spreg.sv").exists()
 
 
 def test_installed_experiment_directory_is_ignored_by_git(installation):

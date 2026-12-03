@@ -1,5 +1,5 @@
 // Standard SRAM Wrapper — Single-Port (SP)
-// Deploy to: rtl/common/spreg.sv and and rtl/common/wrapper/spreg_<depth>_<width>.sv 
+// Project path: rtl/common/spreg.sv.
 // One R/W port, single clock. Instance naming: `u_mem_{purpose}`.
 // Synthesis: behavioral array is translate_off-guarded (DC/Genus skip it);
 // compiled-macro branches activate via `+define+RAT_MEM_<PROCESS>`

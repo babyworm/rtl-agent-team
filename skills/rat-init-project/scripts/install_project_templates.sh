@@ -4,6 +4,7 @@
 #
 # Non-destructive policy (default):
 # - Create missing directories
+# - Seed the runnable RTL example only in a fresh project
 # - Copy template scripts only when destination file does not exist
 # - Never overwrite user-modified scripts
 #
@@ -229,13 +230,79 @@ install_script_if_missing() {
   CREATED=$((CREATED + 1))
 }
 
+install_starter_if_empty() {
+  [[ "$UPDATE_MODE" -eq 0 && ! -f "$MANIFEST" ]] || return 0
+
+  local bundle="$SCRIPT_DIR/../templates/starter"
+  local pending="$WORKSPACE/.rat/starter-installing"
+  local src relative existing staged i
+  local -a sources=() paths=()
+  local -a allowed=(-path './.git' -o -path './.rat' -o -path './.claude'
+                    -o -path './specs' -o -path './.gitignore' -o -path './README.md'
+                    -o -path './AGENTS.md' -o -path './CLAUDE.md'
+                    -o -path './rat_config.json' -o -path './config.mk')
+
+  for relative in spreg.sv tpreg.sv dpreg.sv; do
+    sources+=("$PLUGIN_ROOT/skills/systemverilog/templates/$relative")
+    paths+=("rtl/common/$relative")
+  done
+  while IFS= read -r -d '' src; do
+    relative="${src#"$bundle/"}"
+    [[ "$relative" != rtl/filelist_top.f ]] || continue
+    sources+=("$src")
+    paths+=("$relative")
+  done < <(find "$bundle" -type f -print0)
+  # Publish the entry point only after all its dependencies have been copied.
+  sources+=("$bundle/rtl/filelist_top.f")
+  paths+=("rtl/filelist_top.f")
+
+  # On retry, allow only the exact starter paths we may have already copied.
+  if [[ -f "$pending" ]]; then
+    for relative in ${paths[@]+"${paths[@]}"}; do allowed+=(-o -path "./$relative"); done
+  fi
+  existing=$(cd "$WORKSPACE" && find . \( ${allowed[@]+"${allowed[@]}"} \) -prune -o ! -type d -print -quit)
+  [[ -z "$existing" ]] || return 0
+
+  # Validate the whole set before writing any sources. Project RTL and benches
+  # belong to the user, so they stay out of the managed template manifest.
+  _validate_destination "$pending"
+  for i in "${!paths[@]}"; do
+    src="${sources[i]}"
+    relative="${paths[i]}"
+    [[ -f "$src" ]] || { echo "ERROR: missing starter template: $src" >&2; return 1; }
+    _validate_destination "$WORKSPACE/$relative"
+    if [[ -f "$WORKSPACE/$relative" ]] && ! cmp -s "$src" "$WORKSPACE/$relative"; then
+      echo "SKIP starter (existing $relative preserved)"
+      return 0
+    fi
+  done
+
+  if [[ "$DRY_RUN" -eq 0 ]]; then touch "$pending"; fi
+  for i in "${!paths[@]}"; do
+    relative="${paths[i]}"
+    [[ ! -f "$WORKSPACE/$relative" ]] || continue
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+      staged=$(mktemp "$WORKSPACE/.rat/starter.XXXXXX")
+      cp "${sources[i]}" "$staged"
+      chmod 644 "$staged"
+      mv -n "$staged" "$WORKSPACE/$relative"
+      rm -f "$staged"
+    fi
+    echo "CREATE $relative"
+    CREATED=$((CREATED + 1))
+  done
+  if [[ "$DRY_RUN" -eq 0 ]]; then rm -f "$pending"; fi
+}
+
 _validate_destination "$MANIFEST"
+install_starter_if_empty
 
 install_script_if_missing \
   "$PLUGIN_ROOT/scripts/run_sim.sh" \
   "$WORKSPACE/scripts/run_sim.sh" \
   755
 
+install_script_if_missing "$PLUGIN_ROOT/skills/rtl-p5s-func-verify/scripts/run_regression.sh" "$WORKSPACE/sim/scripts/run_regression.sh" 755
 install_script_if_missing "$PLUGIN_ROOT/scripts/verify_evidence.py" "$WORKSPACE/lib/verify_evidence.py" 644
 install_script_if_missing "$PLUGIN_ROOT/scripts/eda_runner.py" "$WORKSPACE/lib/eda_runner.py" 644
 install_script_if_missing "$PLUGIN_ROOT/scripts/eda_setup.py" "$WORKSPACE/lib/eda_setup.py" 644

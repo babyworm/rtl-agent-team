@@ -1,7 +1,7 @@
 # Shared runner functions require Bash.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
-# rat-version: 1.0.0
+# rat-version: 1.0.2
 # =============================================================================
 # RTL Build System
 # =============================================================================
@@ -28,6 +28,7 @@ SHELL := /bin/bash
 # ─── Configuration (config.mk overrides, then defaults) ───────────────────
 TOP         ?=
 FILELIST    ?= rtl/filelist_top.f
+SIM_BUILD_ROOT := $(or $(BUILD_DIR),sim/build)
 BUILD_DIR   ?= build
 TECH_DB     ?=
 LIBERTY     ?=
@@ -36,7 +37,7 @@ SBY_FILE    ?= formal/$(TOP).sby
 TB          ?=
 
 # Tool preferences (from config.mk or defaults)
-PREF_SIM    ?= verilator
+PREF_SIM    ?= auto
 PREF_SYN    ?= yosys
 PREF_LINT   ?= verilator
 PREF_FORMAL ?= sby
@@ -44,12 +45,14 @@ PREF_CDC    ?= structural
 
 # Regression
 SEEDS       ?= 42 123 456 789 1337
+BLK         ?=
 
 # Script locations (deployed by rat-init-project)
 LINT_SCRIPT := lint/scripts/run_lint.sh
 SYN_SCRIPT  := syn/scripts/run_syn.sh
 CDC_SCRIPT  := lint/scripts/run_cdc.sh
 SIM_SCRIPT  := scripts/run_sim.sh
+REG_SCRIPT  := sim/scripts/run_regression.sh
 
 # ─── Internal helpers ───────────────────────────────────────────────────────
 _safe_alpha      := A B C D E F G H I J K L M N O P Q R S T U V W X Y Z a b c d e f g h i j k l m n o p q r s t u v w x y z
@@ -89,75 +92,40 @@ _top_flag     = $(if $(TOP),--top $(TOP))
 _liberty_flag = $(if $(LIBERTY),--liberty $(LIBERTY))
 _sdc_flag     = $(if $(SDC_FILE),--sdc $(SDC_FILE))
 
-# Map Makefile sim names to cocotb SIM variable names
-_cocotb_sim   = $(if $(filter xrun,$(PREF_SIM)),xcelium,$(if $(filter iverilog,$(PREF_SIM)),icarus,$(PREF_SIM)))
-
 # Tool runner wrapper (for targets that call tools directly)
 _run_tool     = . lib/tool-runner.sh 2>/dev/null && run_tool
-
-# Parse filelist for tools that don't support -f (iverilog)
-_src_files = $(or $(shell grep -v '^\s*//' $(FILELIST) 2>/dev/null \
-               | grep -v '^\s*+' | grep -v '^\s*$$'), \
-               $(shell find rtl -name '*.sv' -o -name '*.v' 2>/dev/null | sort))
 
 # =============================================================================
 # Simulation — default: preferred tool
 # =============================================================================
-.PHONY: sim sim_verilator sim_iverilog sim_xrun sim_vcs sim_questa sim_regression
+.PHONY: sim sim_example sim_verilator sim_iverilog sim_xrun sim_vcs sim_questa sim_regression
 
-sim: sim_$(PREF_SIM)
-
-sim_verilator:
+_sim_tool = $(if $(filter sim,$@),$(PREF_SIM),$(patsubst sim_%,%,$@))
+export TB
+sim sim_verilator sim_iverilog sim_xrun sim_vcs sim_questa:
 	$(call _require_top)
-	@mkdir -p $(BUILD_DIR)/verilator
-	verilator --binary -Wall -Wpedantic -sv \
-	  --top-module $(TOP) -f $(FILELIST) $(TB) \
-	  --Mdir $(BUILD_DIR)/verilator -o V$(TOP)
-	$(BUILD_DIR)/verilator/V$(TOP)
+	$(call _validate_identifier_var,PREF_SIM)
+	$(call _validate_path_var,FILELIST)
+	$(call _validate_path_var,BUILD_DIR)
+	$(call _validate_optional_path_var,CPP_HARNESS)
+	@if [[ -f "$$TB" ]]; then benches=("$$TB"); else read -r -a benches <<< "$$TB"; fi; \
+	  "$(SIM_SCRIPT)" --sim "$(_sim_tool)" --top "$(TOP)" -f "$(FILELIST)" \
+	    --outdir "$(SIM_BUILD_ROOT)/$(_sim_tool)" $(if $(CPP_HARNESS),--cpp-harness "$(CPP_HARNESS)") "$${benches[@]}"
 
-sim_iverilog:
-	$(call _require_top)
-	@mkdir -p $(BUILD_DIR)
-	iverilog -g2012 -I rtl/include \
-	  -o $(BUILD_DIR)/$(TOP).vvp \
-	  $(_src_files) $(TB)
-	vvp $(BUILD_DIR)/$(TOP).vvp
+sim_example:
+	$(call _validate_identifier_var,PREF_SIM)
+	$(SIM_SCRIPT) $(if $(filter-out auto,$(PREF_SIM)),--sim "$(PREF_SIM)") --top tb_top_module -f rtl/filelist_top.f sim/top/tb_top_module.sv
 
-sim_xrun:
-	$(call _require_top)
-	xrun -sv -64bit -top $(TOP) \
-	  -f $(FILELIST) $(TB) \
-	  -xmlibdirpath $(BUILD_DIR)/xcelium
-
-sim_vcs:
-	$(call _require_top)
-	@mkdir -p $(BUILD_DIR)/vcs
-	cd $(BUILD_DIR)/vcs && vcs -full64 -sverilog -top $(TOP) \
-	  -f $(abspath $(FILELIST)) $(if $(TB),$(abspath $(TB)),) \
-	  -o simv
-	cd $(BUILD_DIR)/vcs && ./simv
-
-sim_questa:
-	$(call _require_top)
-	@mkdir -p $(BUILD_DIR)/questa
-	vlib $(BUILD_DIR)/questa/work 2>/dev/null || true
-	vlog -sv -work $(BUILD_DIR)/questa/work -f $(FILELIST) $(TB)
-	vsim -c -work $(BUILD_DIR)/questa/work -do "run -all; quit -f" $(TOP)
-
+_sim_block = $(or $(BLK),$(TOP))
+sim_regression: export RAT_REGRESSION_SEEDS = $(SEEDS)
+sim_regression: export RAT_TEST_MODULES = $(or $(COCOTB_TEST_MODULES),$(MODULE))
 sim_regression:
-	$(call _require_top)
-	@echo "=== cocotb Multi-Seed Regression ==="
-	@FAIL=0; \
-	for seed in $(SEEDS); do \
-	  echo "--- Seed: $$seed ---"; \
-	  RC=0; \
-	  SIM=$(_cocotb_sim) TOPLEVEL=$(TOP) RANDOM_SEED=$$seed SIM_BUILD=$(BUILD_DIR)/regression/seed_$$seed \
-	    $(MAKE) -C sim/$(TOP) > sim/$(TOP)/regression_seed_$$seed.log 2>&1 || RC=$$?; \
-	  cat sim/$(TOP)/regression_seed_$$seed.log; \
-	  if [ $$RC -ne 0 ]; then FAIL=1; fi; \
-	done; \
-	echo "=== Regression Complete (seeds: $(SEEDS)) ==="; \
-	if [ $$FAIL -ne 0 ]; then echo "FAIL: one or more seeds failed"; exit 1; fi
+	$(if $(value BLK),$(call _validate_identifier_var,BLK),$(call _require_top))
+	$(if $(value TOP),$(call _require_top))
+	$(call _validate_identifier_var,PREF_SIM)
+	@args=(); if [[ -n "$$RAT_TEST_MODULES" ]]; then args+=(--test-module "$$RAT_TEST_MODULES"); fi; \
+	  "$(REG_SCRIPT)" --sim "$(PREF_SIM)" $(if $(TOP),--top "$(TOP)") --tb-dir "sim/$(_sim_block)" \
+	    --module "$(_sim_block)" --seeds "$$RAT_REGRESSION_SEEDS" --parallel 1 --max-fail-rate 100 $(if $(filter 1,$(COVERAGE)),,--no-coverage) "$${args[@]}"
 
 # =============================================================================
 # Lint — default: verilator + verible + slang (all open-source)
@@ -335,6 +303,9 @@ help:
 	@echo "════════════════"
 	@echo ""
 	@echo "  Simulation (default: $(PREF_SIM))"
+ifneq ($(wildcard sim/top/tb_top_module.sv),)
+	@echo "    sim_example       Run the self-checking module_a memory example"
+endif
 	@echo "    sim               Preferred simulator"
 	@echo "    sim_verilator     Verilator"
 	@echo "    sim_iverilog      Icarus Verilog"
@@ -381,12 +352,15 @@ help:
 	@echo "    clean             Remove all build/synthesis/sim artifacts"
 	@echo ""
 	@echo "  Variables:"
-	@echo "    TOP=<module>      Top-level module (required for sim/syn/formal)"
+	@echo "    TOP=<module>      Top-level module (required for single sim/syn/formal)"
 	@echo "    FILELIST=<.f>     Source filelist (default: rtl/filelist_top.f)"
 	@echo "    TB=<file>         Testbench file"
+	@echo "    CPP_HARNESS=<cpp> Verilator C++ simulation main (optional)"
 	@echo "    LIBERTY=<.lib>    Liberty file for technology mapping"
 	@echo "    SDC_FILE=<.sdc>   SDC constraints (default: syn/constraints/design.sdc)"
 	@echo "    SBY_FILE=<.sby>   SymbiYosys config (default: formal/\$$TOP.sby)"
+	@echo "    BLK=<block>       cocotb testbench directory sim/<block> (default: TOP)"
+	@echo "    COVERAGE=1        Collect coverage during sim_regression"
 	@echo "    SEEDS=\"...\"       Seed list for regression (default: 42 123 456 789 1337)"
 	@echo "    JASPER_TCL=<tcl>  JasperGold script"
 	@echo "    VCF_TCL=<tcl>     VC Formal script"
@@ -399,7 +373,7 @@ help:
 	@echo "    make sim TOP=entropy_coder"
 	@echo "    make syn TOP=entropy_coder LIBERTY=lib/sky130_fd_sc_hd.lib"
 	@echo "    make syn_dc TOP=entropy_coder"
-	@echo "    make sim_regression TOP=entropy_coder SEEDS=\"42 123 456\""
+	@echo "    make sim_regression TOP=entropy_top BLK=entropy_coder SEEDS=\"42 123 456\""
 	@echo "    make cdc TOP=entropy_coder"
 	@echo ""
 

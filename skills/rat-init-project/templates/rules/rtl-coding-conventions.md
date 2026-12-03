@@ -62,9 +62,11 @@ or unpacked aggregates used by the changed code.
 
 Follow the P3 memory class, dimensions, concurrent port accesses, read latency, clocks and
 specified collision behavior. Use the project's matching wrapper in `rtl/common/` for a
-specified SRAM and name the instance `u_mem_{purpose}`. The standard SP, TP and DP scaffolds
-all read in one cycle. For DC/Genus macro selection and blackbox handling, see the
-`systemverilog` skill.
+specified SRAM and name the instance `u_mem_{purpose}`. Recognized module names are
+`spreg` or `sram_sp` (SP), `tpreg` or `sram_tp` (TP), and `dpreg` or `sram_dp` (DP).
+Instantiate the module declared in the project filelist using its actual ports and
+parameters. The bundled scaffolds all read in one cycle. For DC/Genus macro
+selection and blackbox handling, see the `systemverilog` skill.
 
 ## Convention Skills (Loaded by Writer Agents)
 
@@ -80,4 +82,4 @@ naming basics are also enforced by this rules file on .sv access.
 | `.sv` (UVM testbench) | Phase 5 (UVM) | `uvm` — naming, m_/u_ boundary, RTL port matching, anti-patterns |
 | `.cpp`, `.h` (SystemC/TLM) | Phase 2 (Ref Model), Phase 3 (BFM) | `systemc` — naming, bit-exactness, AT-default BFM, build rules |
 
-<!-- rat-version: 1.0.0 -->
+<!-- rat-version: 1.0.1 -->

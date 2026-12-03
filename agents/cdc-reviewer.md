@@ -206,8 +206,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - [ ] Gray code transitions verified (Hamming distance = 1)?
     - [ ] Reset synchronization reviewed in every domain?
     - [ ] Data coherency analyzed for multi-signal crossings?
-    - [ ] `sram_dp` instances reviewed: wclk/rclk domain assignment correct?
-    - [ ] `sram_dp` address/control signals generated in their respective clock domains?
+    - [ ] Actual read and write clock connections traced on each dual-clock SRAM (e.g. `dpreg` or `sram_dp`)?
+    - [ ] Address, data and control inputs to each SRAM port generated in its own clock domain?
     - [ ] Findings classified (Critical/Major/Minor)?
     - [ ] Review report saved to reviews/ path?
   </Final_Checklist>

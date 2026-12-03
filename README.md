@@ -14,7 +14,7 @@ The full flow produces design documents, RTL and testbenches, then records the v
 
 **Check your EDA environment before starting a design.** Lint, simulation, and synthesis can produce verification evidence only when the tools required for that phase actually run. The plugin's hooks and helpers need Python 3.9 or newer; `rat-setup` and `rat-doctor` check it. [EDA setup guide](plugin_docs/eda-setup-guide.md)
 
-In Claude Code, install the published plugin (v1.0.0):
+In Claude Code, install the published plugin (v1.0.1):
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -29,6 +29,14 @@ start with your specification:
 /rtl-agent-team:rat-init-project
 /rtl-agent-team:rat-auto-design specs/design.md
 ```
+
+In a fresh project, run `make sim_example` from the project root after
+initialization. It compiles `rtl/filelist_top.f` and checks that the
+`rtl/module_a/` example can write and read back data through the SRAM wrapper.
+For a project path containing spaces, run `make sim_example PREF_SIM=iverilog`.
+With Verilator 4.x, run
+`make sim_verilator TOP=top_module CPP_HARNESS=sim/top/tb_top_module.cpp` to
+check the memory using the supplied C++ testbench.
 
 For remote EDA, give `rat-setup` the SSH alias, target phase, and site setup
 script if needed. A private default site also works before project initialization.

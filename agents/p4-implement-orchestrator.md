@@ -82,9 +82,12 @@ Meet the required throughput, then use less area. Share an arithmetic operator a
 
 ## Memory wrappers
 
-For storage specified as an SRAM wrapper in P3, Wave 1 reuses the matching project
-wrapper in `rtl/common/` or creates it from the SP, TP or DP scaffold in the
-`systemverilog` skill. Preserve the specified ports, clocks and read behavior.
+For storage specified as an SRAM wrapper in P3, Wave 1 reads the project filelist
+and the wrapper declaration. Instantiate the matching module by its declared name
+and ports. New projects provide `spreg`, `tpreg` and `dpreg` in `rtl/common/`.
+Existing projects can use `sram_sp`, `sram_tp`, `sram_dp` or another name.
+Use a scaffold from the `systemverilog` skill only when the required wrapper is
+missing. Preserve the specified clocks, concurrent accesses and read behavior.
 The skill covers macro linking and blackbox reporting for synthesis.
 
 ## Timing constraints

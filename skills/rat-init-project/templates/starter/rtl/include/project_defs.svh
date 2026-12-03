@@ -1,0 +1,7 @@
+`ifndef RAT_PROJECT_DEFS_SVH
+`define RAT_PROJECT_DEFS_SVH
+
+`define RAT_EXAMPLE_ADDR_WIDTH 4
+`define RAT_EXAMPLE_DATA_WIDTH 8
+
+`endif

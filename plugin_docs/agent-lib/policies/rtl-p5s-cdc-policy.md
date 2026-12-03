@@ -8,6 +8,7 @@ CDC analysis MUST recognize the project clock/reset naming conventions (CLAUDE.m
 - Resets: `rst_n` (single domain) or `{domain}_rst_n` (multiple domains, e.g., `sys_rst_n`, `axi_rst_n`)
   - NOT `rst_ni` — this is non-conformant
 - Clock/reset ports: `i_` prefix not required (exception). All other ports require `i_`/`o_`/`io_`
+- Existing memory wrappers keep their declared clock pin names, including `dpreg.wclk` and `dpreg.rclk`. Trace those connections to their project clock domains.
 - Synchronizer instances: `u_` prefix (e.g., `u_sync_axi_to_sys`)
 - Gray code modules: `u_` prefix (e.g., `u_gray_encoder`)
 
@@ -41,18 +42,19 @@ in addition to any CDC violations.
 | Multi-bit counter | Gray code FIFO |
 | Multi-bit data bus | Handshake (REQ/ACK) or MUX synchronizer |
 | Single-cycle pulse | Pulse synchronizer (toggle-based) |
-| Bulk data (cross-domain R+W) | Dual-port SRAM (`sram_dp` with `wclk`/`rclk`) |
+| Bulk data (cross-domain R+W) | Dual-clock SRAM with an ownership protocol (e.g. async FIFO pointers) |
 | Reset signal | Async assert, sync deassert reset synchronizer |
 
 ### Dual-Port SRAM as CDC Boundary
 
-`sram_dp` from `rtl/common/` is inherently a CDC element — write port on `wclk`, read port on `rclk`.
-- `wclk` and `rclk` MUST be in different clock domains (verified in CDC analysis)
-- No additional synchronizer needed on the data path (SRAM handles internally)
-- Address/control signals (`i_waddr`, `i_wen`, `i_raddr`, `i_ren`) must be generated within their respective clock domains
+Trace each dual-clock memory's connected write and read clocks. The starter `dpreg`
+uses `wclk` and `rclk`. For an existing `sram_dp` or custom wrapper, use the clock
+and signal names in its declaration. Independent clock domains form a CDC boundary.
+
+- Check write data, address and enable in the write domain, and read address and enable in the read domain.
+- Verify the ownership protocol prevents conflicting accesses under the memory's specified collision behavior.
 - Derive timing treatment from the macro timing model and all crossings between the domains. Gray pointer paths with physical bounds need endpoint-specific constraints and remain timed.
 - If used as async FIFO backend: verify gray-coded pointers cross correctly (separate 2-FF sync on pointers)
-- CDC checker should recognize `sram_dp` instances and verify wclk/rclk domain assignment
 
 For signoff, report the checks actually completed by the configured commercial CDC engine and the target STA tool.
 

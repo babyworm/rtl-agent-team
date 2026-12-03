@@ -1,9 +1,8 @@
 // Standard SRAM Wrapper — Two-Port (TP)
-// Deploy to: rtl/common/tpreg.sv and rtl/common/wrapper/tpreg_<depth>_<width>.sv 
+// Project path: rtl/common/tpreg.sv.
 // Separate read and write ports, SINGLE clock. Use for simultaneous read+write
 // within the same clock domain. Instance naming: `u_mem_{purpose}`.
-// For synthesis, add the sram_sp-style `ifdef compiled-macro branches above the
-// behavioral block; the behavioral body stays translate_off-guarded.
+// Bind the project's compiled macro in the synthesis branch below.
 module tpreg #(
   parameter int DEPTH = 256,
   parameter int WIDTH = 32

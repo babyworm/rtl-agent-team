@@ -1,5 +1,6 @@
 """Tests for run_sim.sh — Argument parsing and validation."""
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -32,6 +33,20 @@ class TestRunSimValidation:
         result = run_script(RUN_SIM, "--help")
         assert result.returncode == 0
         assert "Usage:" in result.stdout
+
+    def test_legacy_verilator_diagnoses_timed_sv_before_compiling(self, tmp_path):
+        tool = tmp_path / "site_verilator"
+        calls = tmp_path / "calls"
+        tool.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$VLT_CALLS"\necho "Verilator 4.038"\n')
+        tool.chmod(0o755)
+        (tmp_path / "rat_config.json").write_text(json.dumps({
+            "execution": {"backend": "local"}, "tools": {"simulators": {"verilator": {"path": str(tool)}}}}))
+        (tmp_path / "tb.sv").write_text("module tb; initial #1 $finish; endmodule\n")
+        result = run_script(RUN_SIM, "--sim", "verilator", "--top", "tb", "tb.sv",
+                            cwd=tmp_path, env={"VLT_CALLS": str(calls)})
+        assert result.returncode != 0
+        assert "--sim iverilog" in result.stderr and "--cpp-harness" in result.stderr
+        assert calls.read_text().splitlines() == ["--version"]
 
     def test_unsupported_simulator(self, tmp_path):
         sv = tmp_path / "dummy.sv"

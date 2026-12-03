@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import socket
 import sys
 import tempfile
@@ -292,6 +293,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     uvm=os.environ.get("UVM_HOME")
     if uvm and (Path(uvm)/"src").is_dir(): declared.append(str(Path(uvm)/"src"))
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
+    filelist_args.extend("+incdir+" + str(directory) for directory in include_dirs)
     [add_source(resolve(path, root)) for path in sources]
     if filelist:
         read_list(resolve(filelist, root))
@@ -558,6 +560,129 @@ def logged_verdict(record: dict) -> str:
     return "PASS"
 
 
+# Commands that print text but run nothing; a runner that only echoes a token proves nothing.
+NOT_RUNNERS = {"echo", "printf", "true", "false", ":", "cat", "yes", "test", "["}
+INTERPRETERS = {"sh", "bash", "dash", "ksh", "zsh", "csh", "tcsh", "python", "python3", "perl", "tclsh"}
+RUNNER_HINT = "pass the project runner script directly, or invoke it with an interpreter"
+
+
+def project_runner_file(root: Path, name: Path) -> str:
+    path = root / name
+    resolved = path.resolve()
+    if not resolved.is_relative_to(root) or not resolved.is_file():
+        raise ValueError(f"cannot bind project runner file {name}; {RUNNER_HINT}")
+    return str(path if path.is_relative_to(root) else resolved)
+
+
+def interpreter_script(name: str, arguments: list[str]) -> Path:
+    options = iter(arguments)
+    for token in options:
+        if token == "--":
+            token = next(options, "")
+        elif token.startswith("-"):
+            if name.startswith("python") and token in {"-B", "-E", "-I", "-O", "-OO", "-S", "-s", "-u", "-q"}:
+                continue
+            if name in {"sh", "bash", "dash", "ksh", "zsh"}:
+                if re.fullmatch(r"-[efuvx]+", token):
+                    continue
+                if token == "-o" and next(options, "") in {"pipefail", "errexit", "nounset"}:
+                    continue
+            if (name == "perl" and token == "-w") or (name in {"csh", "tcsh"} and token == "-f"):
+                continue
+            break
+        if token and token != "-":
+            return Path(token)
+        break
+    raise ValueError(f"{name} must run an identifiable project script; {RUNNER_HINT}")
+
+
+def make_runner_files(root: Path, arguments: list[str]) -> list[str]:
+    directory = root
+    makefiles = []
+    parse_flags = True
+    options = iter(arguments)
+    for token in options:
+        if parse_flags and token == "--":
+            parse_flags = False
+            continue
+        match = re.fullmatch(r"(-C|-f)(.*)|(--directory|--file|--makefile)(?:=(.*))?", token) if parse_flags else None
+        if match:
+            flag = match[1] or match[3]
+            value = match[4] if match[4] is not None else match[2] or next(options, "")
+            if not value or value == "-":
+                raise ValueError(f"{flag} needs a project path; {RUNNER_HINT}")
+            if flag in {"-C", "--directory"}:
+                directory = (directory / value).resolve()
+            else:
+                makefiles.append(value)
+        elif parse_flags and (token in {"-s", "--silent", "--no-print-directory", "-B", "--always-make"}
+                             or re.fullmatch(r"-j[0-9]*|--jobs=[0-9]+", token)):
+            continue
+        elif ("=" in token and token.partition("=")[0] in {"MAKEFLAGS", "GNUMAKEFLAGS", "MAKEFILES"}
+              or not re.fullmatch(r"[A-Za-z0-9_./][A-Za-z0-9_./:+-]*|[A-Za-z_][A-Za-z0-9_]*=[ A-Za-z0-9_./=:+,-]*", token)):
+            raise ValueError(f"cannot bind this make invocation; {RUNNER_HINT}")
+    if not directory.is_relative_to(root):
+        raise ValueError(f"make must run inside the project; {RUNNER_HINT}")
+    if not makefiles:
+        makefiles = [next((name for name in ("GNUmakefile", "makefile", "Makefile")
+                           if (directory / name).is_file()), "Makefile")]
+    return [project_runner_file(root, directory / name) for name in makefiles]
+
+
+def runner_files(root: Path, argv: list[str], remote_host: str | None, remote_root: str | None,
+                 *, legacy: bool = False) -> list[str]:
+    """Bind verification to the file selected by the actual invocation."""
+    command = argv[0]
+    executable = root / command if "/" in command else None
+    if not legacy:
+        search_path = os.pathsep.join(str(root / entry) for entry in os.get_exec_path())
+        executable = executable or shutil.which(command, path=search_path)
+        if not executable or not Path(executable).is_file() or not os.access(executable, os.X_OK):
+            raise ValueError(f"runner not found or not executable: {command}")
+    name = Path(command).name
+    if name in NOT_RUNNERS:
+        raise ValueError(f"{command} runs no simulation; {RUNNER_HINT}")
+    if name in INTERPRETERS or re.fullmatch(r"python[0-9]+(?:\.[0-9]+)?", name):
+        return [project_runner_file(root, interpreter_script(name, argv[1:]))]
+    if name in {"make", "gmake"}:
+        return make_runner_files(root, argv[1:])
+    if name == "ssh":
+        # ssh sends one command string to the login shell. Bind only a literal invocation.
+        if legacy:
+            raise ValueError("older direct SSH evidence did not bind a remote runner")
+        remote_command = " ".join(argv[2:])
+        if not remote_root or not remote_host or argv[1:2] != [remote_host] or not re.fullmatch(
+                r"""(?:[a-zA-Z0-9_:@%+=,./ -]|'[^'\r\n]*'|"[^"\\`$\r\n]*")+""", remote_command):
+            raise ValueError(f"direct ssh needs a matching --remote-host and a literal runner path; {RUNNER_HINT}")
+        words = shlex.split(remote_command)
+        script = Path(words[0]) if words else Path()
+        if not script.is_absolute() or not script.is_relative_to(remote_root) or ".." in script.parts:
+            raise ValueError(f"ssh must run an absolute script under --remote-root; {RUNNER_HINT}")
+        return [project_runner_file(root, script.relative_to(remote_root))]
+    if executable is None:
+        raise ValueError("older verification evidence did not resolve the runner on PATH")
+    return [project_runner_file(root, Path(executable))]
+
+
+def bound_runner(record: dict) -> bool:
+    if record.get("origin") != "verify-run":
+        return True
+    root = Path(record["root"]).resolve()
+    if "runner_files" in record:
+        files = record["runner_files"]
+        if not isinstance(files, list) or not files:
+            return False
+        paths = [project_runner_file(root, Path(name)) for name in files]
+    else:
+        # Legacy evidence identified explicit project scripts, but guessed PATH
+        # commands. Only reuse a PASS when its selected file was actually hashed.
+        argv = record.get("argv")
+        if not isinstance(argv, list) or not argv:
+            return False
+        paths = runner_files(root, argv, record.get("remote_host"), record.get("remote_root"), legacy=True)
+    return all(str(Path(path).resolve()) in record["sources"] for path in paths)
+
+
 def has_implicit_top(record: dict) -> bool:
     """Identify old run_sim records that compiled without selecting the stated top."""
     tool, top, context = (record.get(field, "") for field in ("tool", "top", "context"))
@@ -570,6 +695,7 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
     remaining = set(tracked)
     used = []
     passed_at: dict[tuple, float] = {}
+    legacy_passed_at: dict[tuple, float] = {}
     failed = []
     unresolved = []
     for record in records if isinstance(records, list) else ():
@@ -583,14 +709,27 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
             verdict = logged_verdict(record)
             if verdict not in ("PASS", "FAIL", "TIMEOUT", "STALL", "HANG", "INCONCLUSIVE"):
                 continue
-            case = (record.get("tool"), record.get("top"), record.get("context"),
-                    record.get("runtime_args", ""), tuple(sorted(sources)),
-                    tuple(record.get("argv", [])), record.get("remote_host"), record.get("remote_root"))
+            invocation = (record.get("tool"), record.get("top"), record.get("context"),
+                          record.get("runtime_args", ""), tuple(record.get("argv", [])),
+                          record.get("remote_host"), record.get("remote_root"))
+            case = (invocation, frozenset(sources))
             seeds = record.get("seeds") or [None]
             if verdict == "PASS":
+                if not bound_runner(record):
+                    continue
+                legacy_case = None
+                if record.get("origin") == "verify-run" and record.get("runner_files"):
+                    # The old source set may lack the newly bound runner. A matching
+                    # rerun can resolve that failure once this runner also passes.
+                    root = Path(record["root"])
+                    newly_bound = {str((root / name).resolve()) for name in record["runner_files"]}
+                    legacy_case = (invocation, frozenset(sources) - newly_bound)
                 for seed in seeds:
                     key = (case, seed)
                     passed_at[key] = max(passed_at.get(key, 0), record.get("started_at", 0))
+                    if legacy_case:
+                        legacy_key = (legacy_case, seed)
+                        legacy_passed_at[legacy_key] = max(legacy_passed_at.get(legacy_key, 0), record.get("started_at", 0))
                 if remaining & hit:
                     used.append((record, remaining & hit))
                     remaining -= hit
@@ -605,7 +744,10 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
     for key, record, hit, known in failed:
         # An overlapping PASS that started before the failure finished is not a rerun.
         finished = record.get("completed_at")
-        if known and isinstance(finished, (int, float)) and passed_at.get(key, -1) >= finished:
+        rerun = passed_at.get(key, -1)
+        if record.get("origin") == "verify-run" and "runner_files" not in record:
+            rerun = max(rerun, legacy_passed_at.get(key, -1))
+        if known and isinstance(finished, (int, float)) and rerun >= finished:
             continue
         remaining.update(hit)
         unresolved.append((record, key[1]))

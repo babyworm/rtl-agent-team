@@ -41,16 +41,30 @@ bash "${RAT_INIT_SKILL_DIR:-${CLAUDE_SKILL_DIR}}/scripts/install_project_templat
 
 For a template update, pass `--update` to both preview and install. When the user
 requested only `--dry-run`, stop after the preview without modifying the project.
-The installer owns scripts, the root Makefile, rules, and directory CLAUDE.md guides.
+The installer owns scripts, the root Makefile, rules, directory CLAUDE.md guides
+and the initial copy of the runnable RTL example.
 Hooks do not install these files. Do not repeat the copying steps manually.
 
 ## Project structure and configuration
 
 For a new setup, create missing directories for specs/, refc/, bfm/, rtl/, sim/,
 lint/, syn/, docs/, reviews/, .rat/state/, and .rat/scratch/. Phase artifacts belong
-in `docs/phase-N-*/` and `reviews/phase-N-*/`; source and test module directories are
-created when the design defines them. Do not generate dummy RTL or invent a module
-partition merely to populate an empty directory.
+in `docs/phase-N-*/` and `reviews/phase-N-*/`.
+
+On first initialization of an empty project, the installer copies an editable
+`rtl/module_a/` example, its top and module filelists, a package and header in
+`rtl/include/`, and the self-checking `sim/top/tb_top_module.sv`. The example
+uses the single-port `spreg` model. The `tpreg` and `dpreg` models, clock gate
+and synchronizer in `rtl/common/` are also available to the project. The SRAM models
+provide behavioral simulation. ASIC synthesis requires a mapped memory macro.
+
+When the installer reports creating the example, show `make sim_example` as the
+first command to run from the project root. It uses the configured simulator
+or detects an available one, and prints `RAT_SIM_PASS` after checking readback.
+With Verilator 4.x, run `make sim_verilator TOP=top_module CPP_HARNESS=sim/top/tb_top_module.cpp` to drive the same SRAM from C++.
+For project paths containing spaces, use `make sim_example PREF_SIM=iverilog`.
+The example sources belong to the user after installation. Additional design
+blocks follow the project specification.
 
 Create or refresh the managed project configuration:
 
@@ -69,8 +83,10 @@ When the user named an SSH host or reusable site profile, use the site discovery
 and configuration flow in `/rtl-agent-team:rat-setup` before claiming tool readiness.
 Reuse known host facts; ask only for a choice that remains unresolved.
 
-Use the bundled filelist, cocotb Makefile, and Phase 6 PDF Makefile templates only
-where the corresponding project file is missing. On a remote site, remote results
+Preserve the starter filelists. For an existing RTL design that needs its first
+filelist, use `templates/filelist.f` as a reference and list its actual sources.
+Use the cocotb Makefile and Phase 6 PDF Makefile templates only where the
+corresponding project file is missing. On a remote site, remote results
 land in `experiment/<id>/` unless the user asks for `execution.results` merge or sync. The installer provides a Git
 ignore rule under `experiment/` for generated runs. Preserve existing filelists.
 The installer skips a local rule when the same rule exists in `~/.claude/rules/`.

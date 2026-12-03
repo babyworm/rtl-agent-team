@@ -14,7 +14,7 @@ RTL 설계와 검증을 위한 Claude Code 플러그인입니다. 91개 전문 A
 
 **설계에 앞서 EDA 실행 환경부터 확인하세요.** 린트·시뮬레이션·합성은 해당 단계에 필요한 도구가 실제로 실행되어야 검증 결과를 남길 수 있습니다. 플러그인의 훅과 도우미 스크립트에는 Python 3.9 이상이 필요하며, `rat-setup`과 `rat-doctor`가 이를 확인합니다. [EDA 설정 가이드](plugin_docs/eda-setup-guide.md)
 
-Claude Code에서 배포 버전(v1.0.0)을 설치합니다.
+Claude Code에서 배포 버전(v1.0.1)을 설치합니다.
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -29,6 +29,13 @@ RTL 프로젝트 디렉토리에서 도구를 준비하고 프로젝트를 초�
 /rtl-agent-team:rat-init-project
 /rtl-agent-team:rat-auto-design specs/design.md
 ```
+
+빈 프로젝트를 초기화한 뒤에는 프로젝트 루트에서 `make sim_example`을 실행합니다.
+`rtl/filelist_top.f`에 있는 소스를 컴파일하고, `rtl/module_a/` 예제가 SRAM
+wrapper를 통해 저장한 값을 다시 읽는지 확인합니다.
+프로젝트 경로에 공백이 있으면 `make sim_example PREF_SIM=iverilog`로 실행합니다.
+Verilator 4.x에서는 함께 설치한 C++ 테스트벤치로 같은 메모리를 검증합니다.
+`make sim_verilator TOP=top_module CPP_HARNESS=sim/top/tb_top_module.cpp`를 실행합니다.
 
 원격 EDA를 사용할 때는 `rat-setup`에 SSH 별칭과 실행할 단계를 알려 주세요.
 필요하면 사이트 초기화 스크립트도 지정합니다. 개인 기본 사이트는 프로젝트

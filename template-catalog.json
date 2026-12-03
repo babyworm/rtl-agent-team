@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.0",
-      "sha256": "7e6883758f241bb5de1b0658481f95380a8a90b3b134fbdb7a2db1d23e4a1430"
+      "version": "1.0.1",
+      "sha256": "0ba640045f4d4c231115e61e8c24076c0062bbe896d65558e64d11fa03bbdced"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -18,20 +18,20 @@
       "sha256": "eca35e804062d65e0a8026dfc659d5786caf1e18320b760fdea9f744714e5ea9"
     },
     "scripts/regression_evidence.py": {
-      "version": "1.0.0",
-      "sha256": "a15f6664fc1b96f9f42b0e1bb11b1a7161e2e0b7ea2a39702f0ed7680e04a3b3"
+      "version": "1.0.1",
+      "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.0",
-      "sha256": "79d0852a092d6c8e53056c6d78064e7b905fde41f211ffbff7ae82da9cd262aa"
+      "version": "1.0.1",
+      "sha256": "d911255f84f97f64c2f8a6cf2466441a153ba4675303bfece30a6e73ffe67a9e"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.0",
-      "sha256": "5eaa0886acac4422505bed84285735676dcd25f31e05c2c064a9db6284d93f48"
+      "version": "1.0.1",
+      "sha256": "b501e7055fc19815f23008101d62e20ebddec325e626532a53e1500ffb504ab0"
     },
     "skills/rat-init-project/templates/Makefile": {
-      "version": "1.0.0",
-      "sha256": "5a12d7d41943605ca722e9dbc26245e60b369d6b762985b929f1ee98f9ee2c1d"
+      "version": "1.0.2",
+      "sha256": "a5aaeab7ffad8eb81e4246222b0b61f6c5f4821a0594fc5bbc5c0145e957824f"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",
@@ -62,12 +62,12 @@
       "sha256": "6c688ad0f89699d9db422ccbe67cff22c186a6d3be495bd5290c8d0ccd262fdc"
     },
     "skills/rat-init-project/templates/lib/tool-runner.sh": {
-      "version": "1.0.0",
-      "sha256": "c6e484923bc778356ebb1b0d78869ea984d7e831a5f067daade31af82b22947d"
+      "version": "1.0.1",
+      "sha256": "635972542c3fdebb601f6b9caa7a09f18fa4579981b8f79a5499d36f5dc8bc4a"
     },
     "skills/rat-init-project/templates/rules/rtl-coding-conventions.md": {
-      "version": "1.0.0",
-      "sha256": "2714c8f5e74e7d6b2d92ca658a7fd79cd07e7257aa8bb3dc2e7bddc6a986a205"
+      "version": "1.0.1",
+      "sha256": "688ad7153c55699cd3ffb8179d2c8f376cc05715e8c0396ae7eb127bf1a3ac88"
     },
     "skills/rat-init-project/templates/rules/rtl-verification-gate.md": {
       "version": "1.0.0",
@@ -78,20 +78,24 @@
       "sha256": "9e4833c72ce740482e6a274b029995fd4c113685476f176c0f3e10a587ad3a2a"
     },
     "skills/rat-init-project/templates/run_conformal.sh": {
-      "version": "1.0.0",
-      "sha256": "24973e42a49db66faad08294097679e5bc109d4ee89ec801d4c8c4726f99e58f"
+      "version": "1.0.1",
+      "sha256": "ef8f9d410d53b36dec06b8c14f6acd9481b0c5325a576261e9290d287954cf05"
     },
     "skills/rat-init-project/templates/run_formality.sh": {
-      "version": "1.0.0",
-      "sha256": "8c5f75d31f190fc2a982e3129c12143d8ccc3be542699135f454dc516e000568"
+      "version": "1.0.1",
+      "sha256": "edb1f9323f4441cb94aeddc63968d195fa9c7df9e2d14c7961a467527a9dc17c"
     },
     "skills/rat-init-project/templates/run_lint.sh": {
-      "version": "1.0.0",
-      "sha256": "fd5897a6b69c6d822f15eeeb75dc525c0f5c847c9f5185fe9b3e25c19843b66a"
+      "version": "1.0.1",
+      "sha256": "d9ebacef19a388d9abcc3ce1434b33191313e09a7e826ae1979ed43ff777d5bd"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
+      "version": "1.0.2",
+      "sha256": "944867e10ee9623cc0c9ae67dd0e72513bc3f67f330d6d6d9d2920565281b2b5"
+    },
+    "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
       "version": "1.0.0",
-      "sha256": "ebdf1ebe60085f56d23aa5fa32820f7c64ea7f33638b450eaffe2509ea1fc82f"
+      "sha256": "ca068ffdb5420eca46f0abf72bd2cd05ff380cd937e7b6f262c5d2735b156b91"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
       "version": "1.0.0",

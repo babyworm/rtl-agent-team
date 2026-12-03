@@ -342,13 +342,19 @@ class TestMemoryBlackbox:
             env={"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"}, timeout=20,
         )
 
-    def test_dc_blackbox_block_when_no_mem_lib(self, tmp_path):
-        flist, outdir, fake_bin = _mem_fixture(tmp_path, "dc_shell")
-        result = self._run(flist, outdir, fake_bin, "dc_shell")
-        assert result.returncode == 0
-        tcl = _gen_script(outdir, "dc_syn")
-        # instantiation-aware blackbox, gated on get_cells finding real cells
-        assert "get_cells -quiet -hierarchical -filter {ref_name =~ sram_sp*" in tcl
+    @pytest.mark.parametrize("tool,script", [("dc_shell", "dc_syn"), ("genus", "genus_syn")])
+    @pytest.mark.parametrize("extra", [(), ("--mem-module", "vendor_ram,local_ram")])
+    def test_wrapper_cell_filter_without_macro_library(self, tmp_path, tool, script, extra):
+        flist, outdir, fake_bin = _mem_fixture(tmp_path, tool)
+        result = self._run(flist, outdir, fake_bin, tool, *extra)
+        assert result.returncode == 0, result.stderr
+        tcl = _gen_script(outdir, script)
+        cell_filter = next(line for line in tcl.splitlines()
+                           if "get_cells" in line and "-filter" in line)
+        for name in ("sram_sp", "sram_tp", "sram_dp", "spreg", "tpreg", "dpreg"):
+            assert f"ref_name =~ {name}*" in cell_filter
+        for name in ("vendor_ram", "local_ram"):
+            assert (f"ref_name =~ {name}*" in cell_filter) == bool(extra)
         assert "set_dont_touch" in tcl and "set_disable_timing" in tcl
         # warning lives in the generated Tcl (printed by the tool), not shell stderr
         assert "blackboxed" in tcl
@@ -417,14 +423,6 @@ class TestMemoryBlackbox:
         assert "-define {RAT_MEM_TSMC_N22}" in tcl       # branch activated
         assert "get_cells -quiet -hierarchical" in tcl   # but blackboxed (no lib)
         assert "set_disable_timing" in tcl
-
-    def test_genus_blackbox_block(self, tmp_path):
-        flist, outdir, fake_bin = _mem_fixture(tmp_path, "genus")
-        result = self._run(flist, outdir, fake_bin, "genus")
-        assert result.returncode == 0
-        tcl = _gen_script(outdir, "genus_syn")
-        assert "set_dont_touch" in tcl and "set_disable_timing" in tcl
-        assert "blackboxed" in tcl
 
     def test_genus_macro_active_with_both_flags(self, tmp_path):
         memlib = tmp_path / "tsmc.db"

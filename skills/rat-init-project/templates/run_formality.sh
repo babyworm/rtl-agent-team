@@ -293,10 +293,9 @@ if [[ ! -f "$FM_TCL" ]] || [[ -z "$SCRIPT_PATH" ]]; then
     echo "set_top i:/WORK/$TOP"
     echo ""
     echo "# --- Blackbox SRAM wrappers (behavioral vs foundry macro) ---"
-    echo "# Uncomment for designs using rtl/common/ SRAM wrappers:"
-    echo "# set_black_box r:/WORK/sram_sp; set_black_box i:/WORK/sram_sp"
-    echo "# set_black_box r:/WORK/sram_tp; set_black_box i:/WORK/sram_tp"
-    echo "# set_black_box r:/WORK/sram_dp; set_black_box i:/WORK/sram_dp"
+    echo "# Select matching boundaries using the actual wrapper names on each side."
+    echo "# Example for spreg (also used with sram_sp, tpreg/sram_tp and dpreg/sram_dp):"
+    echo "# set_black_box r:/WORK/spreg; set_black_box i:/WORK/spreg"
     echo ""
     echo "# --- Matching and verification ---"
     echo "match"
@@ -355,4 +354,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1

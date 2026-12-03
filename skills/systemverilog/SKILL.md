@@ -36,16 +36,27 @@ read latency and read-during-write behavior. If an unspecified choice changes th
 the design's ability to meet its target, resolve that choice against the project spec and
 available memory resources before changing the RTL.
 
-For a specified SRAM wrapper, reuse the matching project module in `rtl/common/` and name
-the instance `u_mem_{purpose}`. The [SP](templates/spreg.sv), [TP](templates/tpreg.sv) and
-[DP](templates/dpreg.sv) scaffolds have a one-cycle read. SP shares one R/W port. TP and
-DP have separate read and write ports with one clock and two clocks respectively.
+For a specified SRAM, read the project filelist and wrapper declaration before writing
+the instance. Reuse the matching module under its declared name and connect its actual
+parameters, clock, enable, address and data ports. Name the instance `u_mem_{purpose}`.
+A fresh `rat-init-project` installs these behavioral models in `rtl/common/`.
+
+| Access pattern | Starter module | Ports |
+| --- | --- | --- |
+| One shared R/W port | [spreg](templates/spreg.sv) | `clk`, `i_ce`, `i_we`, `i_addr`, `i_wdata`, `o_rdata` |
+| Separate read and write ports, one clock | [tpreg](templates/tpreg.sv) | `clk`, `i_wen`, `i_waddr`, `i_wdata`, `i_ren`, `i_raddr`, `o_rdata` |
+| Separate read and write clocks | [dpreg](templates/dpreg.sv) | `wclk`, `rclk`, `i_wen`, `i_waddr`, `i_wdata`, `i_ren`, `i_raddr`, `o_rdata` |
+
+All three take `DEPTH` and `WIDTH` and return data on the active read edge (one-cycle
+read). Existing projects may use `sram_sp`, `sram_tp`, `sram_dp` or a custom module
+for these roles. Preserve its declared interface. Add the appropriate scaffold and
+its filelist entry only when the design needs a wrapper the project does not supply.
 
 In the DC/Genus flow, the scaffolds' behavioral arrays are simulation-only. For macro area
 and timing, populate the macro branch, enable its guards with `run_syn.sh --mem-process`
 (TP/DP also guard on `ASIC_SYNTHESIS`), and link its characterized library with `--mem-lib`.
-The runner recognizes `sram_sp`, `sram_tp` and `sram_dp` by default. For other module
-names, including the scaffolds' original names, pass `--mem-module <name>`. Verify the
+The runner recognizes the three starter names and `sram_sp`, `sram_tp`, `sram_dp`
+by default. For a custom name, pass `--mem-module <name>`. Verify the
 linked cell in the report and identify any blackboxed memory.
 
 ## Simulator compatibility

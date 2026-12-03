@@ -20,12 +20,26 @@ Run the wrapper through eda-runner for the actual tool invocation:
 syn/scripts/run_syn.sh --tool auto --top {top} -f {filelist}
 ```
 
+Include every required package, shared wrapper and module in dependency order in
+the filelist. With `-f`, the runner reads that list (including nested lists) and
+any sources appended on the command line. Positional-only invocations still add
+sources from `rtl/common/` automatically.
+
 The runner consumes configured tool paths, environments and execution backend.
 DC requires technology.db; Genus uses the configured Liberty library. Missing
 libraries block mapped synthesis. `--allow-unmapped` is only for an explicit
 exploratory run; its UNMAPPED result is not signoff. A required gate cannot pass
 as SKIPPED. Do not run sv2v separately: the Yosys wrapper owns that conversion.
 Read `references/yosys-commands.md` only for a Yosys-specific issue.
+
+The generated DC and Genus scripts recognize `spreg`/`sram_sp`,
+`tpreg`/`sram_tp`, and `dpreg`/`sram_dp` by default, including when
+`run_syn.sh` is invoked directly. Use `--mem-module` for additional project
+names. With no compiled macro, report the instantiated black boxes and exclude
+their area and timing from the estimate. To include SRAM PPA, select the
+wrapper's implemented macro branch with the required defines, pass
+`--mem-process` and `--mem-lib`, and verify the linked cell in the report.
+For Yosys, check the inferred cells in the synthesized design.
 
 Outputs are syn/log/, syn/rpt/, syn/vnet/, and syn/rpt/syn_result.json (tool, log,
 mapping status and process completion). Parse reports directly, without a report

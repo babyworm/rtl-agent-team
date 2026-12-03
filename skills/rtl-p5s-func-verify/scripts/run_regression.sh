@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# rat-version: 1.0.0
 # Multi-Seed Regression Runner
 # Usage:
 #   bash run_regression.sh [--seeds "1 42 123 1337 65536"] [--sim icarus|verilator]
@@ -55,7 +56,10 @@ SIM="${SIM:-}"
 MODE="${MODE:-local}"
 PARALLEL="${PARALLEL:-}"
 TB_DIR="${TB_DIR:-sim}"
-MODULE="${MODULE:-top}"
+MODULE_LABEL="${MODULE:-top}"
+RTL_TOP=""
+TEST_MODULES=""
+COLLECT_COVERAGE=1
 RESULTS_DIR="${RESULTS_DIR:-sim/regression}"
 COVERAGE_DIR="${COVERAGE_DIR:-sim/coverage}"
 TIMESTAMP="$(date +%Y%m%d_%H%M%S)_$$"
@@ -72,7 +76,10 @@ Options:
   --parallel <N>           Concurrent jobs (default: max(1, nproc-2))
   --mode <local|aws-batch> Execution mode (default: local)
   --tb-dir <path>          Testbench directory passed to make -C (default: sim)
-  --module <name>          Module label for output metadata (default: top)
+  --module <name>          Block label for output metadata (default: top)
+  --top <name>             Override the RTL top in the testbench Makefile
+  --test-module <names>    Override the cocotb Python test module(s)
+  --no-coverage            Run functional regression without collecting coverage
   --max-fail-rate <N>      Early-stop threshold in percent (default: 5)
   RTL_ALLOW_AWS=1          Required env gate for --mode aws-batch
   RTL_AWS_BATCH_RUNNER     Executable path for AWS submission handler
@@ -188,7 +195,13 @@ while [[ $# -gt 0 ]]; do
     --tb-dir)
       TB_DIR="$2"; shift 2 ;;
     --module)
-      MODULE="$2"; shift 2 ;;
+      MODULE_LABEL="$2"; shift 2 ;;
+    --top)
+      RTL_TOP="$2"; shift 2 ;;
+    --test-module)
+      TEST_MODULES="$2"; shift 2 ;;
+    --no-coverage)
+      COLLECT_COVERAGE=""; shift ;;
     --max-fail-rate)
       MAX_FAIL_RATE="$2"; shift 2 ;;
     -h|--help)
@@ -238,8 +251,22 @@ for _seed in ${SEED_ARRAY[@]+"${SEED_ARRAY[@]}"}; do
   fi
 done
 
+# The source probe and every seed must see the same command-line overrides.
+MAKE_ARGS=("COVERAGE=$COLLECT_COVERAGE")
+if [[ -n "$RTL_TOP" ]]; then
+  if ! [[ "$RTL_TOP" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
+    echo "ERROR: --top must be an RTL module identifier" >&2; exit 2
+  fi
+  MAKE_ARGS+=("TOPLEVEL=$RTL_TOP" "COCOTB_TOPLEVEL=$RTL_TOP")
+fi
+if [[ -n "$TEST_MODULES" ]]; then
+  if ! [[ "$TEST_MODULES" =~ ^[a-zA-Z_][a-zA-Z0-9_.,]*$ ]]; then
+    echo "ERROR: --test-module must name cocotb Python modules" >&2; exit 2
+  fi
+  MAKE_ARGS+=("MODULE=$TEST_MODULES" "COCOTB_TEST_MODULES=$TEST_MODULES")
+fi
 if [[ "${RAT_EXPERIMENT_ACTIVE:-}" == 1 ]]; then
-  if [[ ! "$MODULE" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]]; then
+  if [[ ! "$MODULE_LABEL" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]]; then
     echo "ERROR: an experiment requires a module label and numeric seeds" >&2
     exit 2
   fi
@@ -275,7 +302,7 @@ if [[ "$MODE" == "aws-batch" ]]; then
     --sim "$SIM" \
     --parallel "$PARALLEL" \
     --tb-dir "$TB_DIR" \
-    --module "$MODULE" \
+    --module "$MODULE_LABEL" \
     --results-dir "$RESULTS_DIR" \
     --coverage-dir "$COVERAGE_DIR" \
     --max-fail-rate "$MAX_FAIL_RATE"
@@ -288,7 +315,7 @@ fi
 
 echo "=== Regression Run ==="
 echo "Mode: $MODE"
-echo "Module: $MODULE"
+echo "Module: $MODULE_LABEL"
 echo "Seeds: $SEEDS"
 echo "Simulator: $SIM"
 echo "Parallel: $PARALLEL$AUTO_PARALLEL_MSG"
@@ -306,23 +333,21 @@ run_seed() {
   local seed="$1"
   local result_file="$RESULTS_DIR/seed_${seed}_results.json"
   local log_file="$RESULTS_DIR/seed_${seed}.log"
-  local sim_build_dir="$RESULTS_DIR/build/${MODULE}/seed_${seed}"
+  local sim_build_dir="$RESULTS_DIR/build/${MODULE_LABEL}/seed_${seed}"
   mkdir -p "$sim_build_dir"
 
   echo "[seed=$seed] Starting..."
 
   local rc=0 observed
-  local -a result_args=()
-  if [[ "${RAT_EXPERIMENT_ACTIVE:-}" == 1 ]]; then
-    sim_build_dir=$(cd "$sim_build_dir" && pwd -P)
-    result_args+=("COCOTB_RESULTS_FILE=$sim_build_dir/results.xml" "COVERAGE_FILE=$sim_build_dir/.coverage")
-  fi
-  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" sim SIM="$SIM" RANDOM_SEED="$seed" COVERAGE=1 SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
+  # make -C changes directory. Keep each seed's build and results at the campaign path.
+  sim_build_dir=$(cd "$sim_build_dir" && pwd -P)
+  local -a result_args=("COCOTB_RESULTS_FILE=$sim_build_dir/results.xml" "COVERAGE_FILE=$sim_build_dir/.coverage")
+  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
        > "$log_file" 2>&1 || rc=$?
   observed=$("$RAT_PYTHON" "$EVIDENCE_HELPER" classify --log "$log_file" --exit-code "$rc")
   if [[ "$observed" == PASS ]]; then
     echo "[seed=$seed] PASS"
-    "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE" "$MODE" "$TIMESTAMP" <<'PY'
+    "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE_LABEL" "$MODE" "$TIMESTAMP" <<'PY'
 import json, sys
 out, seed, module, mode, ts = sys.argv[1:]
 with open(out, "w", encoding="utf-8") as fh:
@@ -333,7 +358,7 @@ PY
     return 0
   else
     echo "[seed=$seed] FAIL — see $log_file"
-    "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE" "$MODE" "$TIMESTAMP" "$log_file" <<'PY'
+    "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE_LABEL" "$MODE" "$TIMESTAMP" "$log_file" <<'PY'
 import json, sys
 out, seed, module, mode, ts, log_file = sys.argv[1:]
 with open(out, "w", encoding="utf-8") as fh:
@@ -357,7 +382,9 @@ PY
 
 if [[ "$RAT_EVIDENCE_REQUIRED" == 1 ]]; then
   CAMPAIGN_OUTDIR="$(cd "$RESULTS_DIR" && pwd)"
-  CAMPAIGN_SNAPSHOT=$(RAT_CONTEXT_TOOL="$SIM" rat_capture_path "$RAT_PYTHON" "$REGRESSION_HELPER" --root "$PROJECT_ROOT" --tb-dir "$TB_DIR" --outdir "$CAMPAIGN_OUTDIR" --tool "$SIM" --top "$MODULE" --seeds "$SEEDS" --runner-pid "$$")
+  probe_args=()
+  for arg in ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"}; do probe_args+=(--make-arg "$arg"); done
+  CAMPAIGN_SNAPSHOT=$(RAT_CONTEXT_TOOL="$SIM" rat_capture_path "$RAT_PYTHON" "$REGRESSION_HELPER" --root "$PROJECT_ROOT" --tb-dir "$TB_DIR" --outdir "$CAMPAIGN_OUTDIR" --tool "$SIM" --top "${RTL_TOP:-$MODULE_LABEL}" --seeds "$SEEDS" --runner-pid "$$" ${probe_args[@]+"${probe_args[@]}"})
   trap finish_campaign EXIT
 fi
 
@@ -418,7 +445,7 @@ PASS_RATE=$(calculate_pass_rate "$PASSED" "$TOTAL")
 
 # Summary report
 REPORT_FILE="$RESULTS_DIR/results_${TIMESTAMP}.json"
-"$RAT_PYTHON" - "$REPORT_FILE" "$TIMESTAMP" "$MODE" "$MODULE" "$SIM" "$TOTAL" "$PASSED" "$FAILED" "$PASS_RATE" "$FAILED_SEEDS" "$RESULTS_DIR" <<'PY'
+"$RAT_PYTHON" - "$REPORT_FILE" "$TIMESTAMP" "$MODE" "$MODULE_LABEL" "$SIM" "$TOTAL" "$PASSED" "$FAILED" "$PASS_RATE" "$FAILED_SEEDS" "$RESULTS_DIR" <<'PY'
 import json, sys
 out, ts, mode, module, sim, total, passed, failed, pass_rate, failed_seeds_str, results_dir = sys.argv[1:]
 payload = {
