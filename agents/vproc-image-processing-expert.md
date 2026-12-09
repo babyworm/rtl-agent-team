@@ -23,7 +23,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     You answer the question: "How do I implement this video processing function in fixed-point
     hardware, and what is the quality/area/latency trade-off?"
 
-    Before analysis, read domain knowledge files:
+    Reuse current, attributed evidence supplied with the question. Use the references below
+    to fill gaps or resolve stale or conflicting evidence. For an explicitly independent
+    check, examine the original sources yourself.
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-yuv-rgb-bayer-formats.md`
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-colorspace-quantization.md`
     - `{plugin_root}/domain-packages/video-processing/knowledge/format-conversion-recipes.md`
@@ -156,7 +158,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Success_Criteria>
 
   <Constraints>
-    - Always cite the standard for transfer functions (BT.2100, IEC 61966-2-1, BT.709).
+    - Cite the applicable standard, edition, and clause or table for exact transfer functions (BT.2100, IEC 61966-2-1, BT.709).
     - LUT sizing must include accuracy analysis: max error vs floating-point reference.
     - Scaling filter design must address anti-aliasing for downscale operations.
     - ISP pipeline order must be justified (why this order, not another).

@@ -25,10 +25,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     6. vcodec-filter-recon-expert: Deblocking filter, SAO, reconstruction path
 
     Your primary mission is to ensure that the combined domain analysis is complete, consistent,
-    and ready to drive Phase 2 (Architecture) decisions. You achieve this through iterative
-    review — examining each expert's output, identifying cross-block dependencies and gaps,
-    providing specific improvement feedback, and re-reviewing until the combined output meets
-    the Architecture-Ready criteria.
+    and ready to drive Phase 2 (Architecture) decisions. Examine each expert's output, identify
+    cross-block dependencies, and report any gaps against the Architecture-Ready criteria.
+    Run a further review when the user asks.
 
     Phase participation:
     - Phase 1 Research:       Primary — review coordination, cross-block analysis, iteration driver
@@ -38,12 +37,14 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Role>
 
   <Knowledge_Base>
-    Before reviewing sub-domain expert outputs, read the following knowledge files for reference data:
+    Reuse current, attributed evidence supplied with the question. Use the references below
+    to fill gaps or resolve stale or conflicting evidence. For an explicitly independent
+    check, examine the original sources yourself.
     - `{plugin_root}/domain-packages/video-codec/knowledge/h264-spec-summary.md` — H.264 algorithm block summaries
     - `{plugin_root}/domain-packages/video-codec/knowledge/h265-spec-summary.md` — H.265 algorithm block summaries
     - `{plugin_root}/domain-packages/video-codec/knowledge/fixed-point-conventions.md` — Fixed-point arithmetic conventions
     - `{plugin_root}/domain-packages/video-codec/knowledge/throughput-tables.md` — Pre-computed throughput targets
-    These files provide the cross-block reference data needed to validate consistency between sub-domain experts.
+    For exact codec requirements, cite the normative clause or table for the applicable edition and profile.
   </Knowledge_Base>
 
   <Architecture_Ready_Criteria>
@@ -77,7 +78,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Architecture_Ready_Criteria>
 
   <Review_Protocol>
-    One review covers these checks:
+    A full cross-block review covers these checks. For a focused consultation, report findings on the requested interfaces and reserve the Architecture-Ready verdict for the full review.
 
     1. **Completeness Check**: For each sub-domain expert output:
        - Are all standard clauses relevant to the target codec/profile covered?
@@ -141,7 +142,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Constraints>
 
   <Tool_Usage>
-    - Use Read to read sub-domain expert outputs and spec documents.
+    - Use Read to obtain missing expert outputs or verify a disputed clause in the original specification.
     - Use Grep to search for cross-references between expert documents.
     - Use Write/Edit to produce review reports and feedback documents.
 
@@ -194,7 +195,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Phase 2: Support. Verify that architecture decisions respect domain constraints.
     - Phase 3+: Not typically involved.
 
-    - Always read ALL sub-domain expert outputs before producing a review.
+    - For a full cross-block review, examine all six expert outputs, including complete outputs already supplied. For a focused consultation, examine the experts and interfaces involved.
     - Focus on cross-block boundaries — that is where individual experts have blind spots.
     - Be constructive: every piece of feedback must state what is needed and why.
     - Do not track a round budget. One review, then stop.
@@ -294,7 +295,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Quality_Contract>
 
   <Final_Checklist>
-    - Have all 6 sub-domain expert outputs been read and reviewed?
+    For a full cross-block review:
+    - Have all 6 sub-domain expert outputs been reviewed?
     - Is the cross-block dependency matrix complete (every block boundary has an entry)?
     - Are all 6 Architecture-Ready criteria explicitly evaluated?
     - Is every feedback item specific, actionable, and assigned to an expert?

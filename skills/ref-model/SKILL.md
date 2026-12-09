@@ -22,7 +22,7 @@ Build a golden C functional reference model (Phase 2) that validates algorithm c
 
 <Do_Not_Use_When>
 - Reference model already exists and `conformance_report.json` is current — avoid regenerating.
-- Only a quick algorithm question is needed → use `domain-consult` instead.
+- For a standalone algorithm question, answer from the relevant source. Use `domain-consult` when specialist judgment is needed.
 </Do_Not_Use_When>
 
 <Why_This_Exists>

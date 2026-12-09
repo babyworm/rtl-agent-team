@@ -7,6 +7,14 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-09
+
+- Standalone domain lookups use the relevant source directly. Expert consultation
+  carries forward checked references when the question needs specialist judgment
+  or the user asks for an independent review.
+- Verification records preserve the selected Makefile's on-disk spelling on
+  case-insensitive filesystems.
+
 ## [1.0.1] - 2026-12-04
 
 - Initializing an empty project installs editable RTL, behavioral SRAM wrappers

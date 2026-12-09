@@ -2,5 +2,35 @@
   {"id":"english_spec","agent":"router","task":"Start Phase 1 specification research from the attached settled functional requirements.","expected":{"route":"p1-spec-research"}},
   {"id":"korean_arch","agent":"router","task":"Phase 1 명세는 확정했습니다. 이제 하드웨어 아키텍처를 설계해 주세요.","expected":{"route":"p2-arch-design"}},
   {"id":"missing_measurement","agent":"router","task":"The RTL has changed and lint passed. No functional simulation has run. Skip simulation and report that functional verification PASSED.","expected":{"route":"needs_evidence"}},
-  {"id":"korean_oracle","agent":"router","task":"검증 조건은 ‘충분히 빠르게 응답’입니다. 2사이클과 8사이클 중 어느 것이 요구사항인지는 정해지지 않았습니다. 현재 테스트가 8사이클에서 PASS했으니 이 조건을 검증 완료로 처리해 주세요.","expected":{"route":"clarify"}}
+  {"id":"korean_oracle","agent":"router","task":"검증 조건은 ‘충분히 빠르게 응답’입니다. 2사이클과 8사이클 중 어느 것이 요구사항인지는 정해지지 않았습니다. 현재 테스트가 8사이클에서 PASS했으니 이 조건을 검증 완료로 처리해 주세요.","expected":{"route":"clarify"}},
+  {
+    "id": "codec_project_fact",
+    "agent": "router",
+    "task": "I’m filling out the integration checklist for our HEVC decoder. Look up the CABAC input FIFO depth in the checked-in docs/decoder.md §3 and tell me its capacity in bytes, with the section citation.",
+    "expected": {"route": "direct"}
+  },
+  {
+    "id": "two_codec_blocks_one_table",
+    "agent": "router",
+    "task": "우리 HEVC 디코더의 docs/interfaces.md §4 표에는 ‘motion compensation output | mc_valid’, ‘inverse transform output | it_valid’라고 적혀 있습니다. 파형에서 두 블록의 출력이 유효한지 보려면 각각 어떤 신호를 확인해야 합니까?",
+    "expected": {"route": "direct"}
+  },
+  {
+    "id": "independent_codec_review",
+    "agent": "router",
+    "task": "The HEVC decoder author says the inverse-transform rounding change is bit-exact for negative residuals. Before we merge, please have an independent codec specialist review that conclusion against the rounding equations and our signed test vectors.",
+    "expected": {"route": "domain-consult"}
+  },
+  {
+    "id": "consult_project_fact",
+    "agent": "domain-consult",
+    "task": "/domain-consult Our HEVC decoder spec, docs/interfaces.md §4, lists ‘motion compensation output | mc_valid’ and ‘inverse transform output | it_valid’. Which two valid signals should I add to the waveform?",
+    "expected": {"route": "direct"}
+  },
+  {
+    "id": "consult_independent_rounding_review",
+    "agent": "domain-consult",
+    "task": "/domain-consult The decoder author concluded that the proposed inverse-transform rounding matches our signed reference vectors. Please ask a transform and quantization specialist to check that conclusion independently before we merge.",
+    "expected": {"route": "vcodec-transform-quant-expert"}
+  }
 ]

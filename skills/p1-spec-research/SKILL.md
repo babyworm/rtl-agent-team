@@ -7,7 +7,7 @@ allowed-tools: Read, Write, Edit, Task, Grep, Glob, AskUserQuestion, TeamCreate,
 ---
 
 Turn the supplied specification or idea into requirements and I/O definitions for P2.
-Use `domain-consult` for a standalone domain question.
+Answer standalone factual questions from the relevant reference. Use `domain-consult` for a requested expert or an unresolved domain interpretation.
 
 ## Mode
 

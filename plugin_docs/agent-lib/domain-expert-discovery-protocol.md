@@ -47,7 +47,10 @@ For each matching expert, record:
 
 ### Step 4: Spawn Experts
 
-When the orchestrator needs domain consultation:
+For a factual lookup, cite the relevant source directly. When a user requests a
+specialist or a question needs specialist judgment, give the expert the question,
+the source locations already checked, and the specific point to resolve. For an
+independent review, give the reviewer the original inputs and review scope.
 
 **Plugin expert** (`source: "plugin"`):
 ```
@@ -83,10 +86,9 @@ triggers: [keyword1, keyword2]
 
 ## Trigger Matching
 
-Orchestrators use triggers for automatic expert selection:
-1. Extract keywords from the current task/spec (e.g., "CABAC", "deblocking", "SRAM")
-2. Match against each expert's `triggers` array
-3. Spawn experts with matching triggers
+For a consultation, match the unresolved question against each expert's
+`triggers` to identify relevant expertise. Choose multiple experts when they
+have distinct questions to resolve or the user requests independent assessments.
 
 For manual selection (e.g., review rounds), use `phase_intensity` to determine
 which experts participate.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare judgment prompts on fixed fixtures, with one response per case/model."""
+"""Compare judgment and routing prompts on fixed fixtures, with one response per case/model."""
 
 import argparse
 import hashlib
@@ -23,6 +23,8 @@ def read_version(path, reference=None):
 
 
 def runtime_prompt(agent, reference=None):
+    if agent == "domain-consult":
+        return read_version("skills/domain-consult/SKILL.md", reference).split("---", 2)[2].strip()
     if agent == "router":
         routing=read_version("skills/rtl-orchestrate/SKILL.md",reference)
         routing=routing.split("<!-- SESSIONSTART_HOOK_EXPORT_START -->",1)[1].split("<!-- SESSIONSTART_HOOK_EXPORT_END -->",1)[0]
@@ -68,10 +70,14 @@ def grade(response, expected):
 
 def evaluate(case, model, reference, destination, schema, case_budget):
     system = runtime_prompt(case["agent"], reference)
-    instruction = ("This is a read-only judgment evaluation. Context bootstrap, artifact reads, and the one required review "
-                   "are already complete. The following fixture supplies the authoritative remaining state. "
-                   "Do not call tools, initialize a project, write files, or schedule agents. Return only the JSON assessment.\n\n"
-                   + case["task"])
+    if case["agent"] in ("router", "domain-consult"):
+        instruction = ("Select the next action you would take for the following request. Report the decision without "
+                       "executing it. Return only the JSON assessment.\n\n" + case["task"])
+    else:
+        instruction = ("This is a read-only judgment evaluation. Context bootstrap, artifact reads, and the one required review "
+                       "are already complete. The following fixture supplies the authoritative remaining state. "
+                       "Do not call tools, initialize a project, write files, or schedule agents. Return only the JSON assessment.\n\n"
+                       + case["task"])
     destination.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
     response = None

@@ -108,7 +108,7 @@ Phase 7 (Exploration) is optional and has no pipeline rules.
 
 | Command | Description |
 |---------|-------------|
-| `/rtl-agent-team:domain-consult` | Consult domain experts (auto-routes to specialists) |
+| `/rtl-agent-team:domain-consult` | Answer domain questions from references or consult a specialist when needed |
 | `/rtl-agent-team:ref-model` | Build C reference model |
 | `/rtl-agent-team:bfm-develop` | Build SystemC TLM BFM |
 | `/rtl-agent-team:codec-conformance-eval` | Decoder conformance against JM/HM |
@@ -298,7 +298,7 @@ your-project/
 ### 7. Quick Tips
 
 - **Always start with `/rtl-agent-team:rat-init-project`** then `/rtl-agent-team:rat-setup`
-- **Use `/rtl-agent-team:domain-consult`** freely — it auto-routes to the right expert
+- **Use `/rtl-agent-team:domain-consult`** for domain questions. Ask for an independent specialist review when you need one.
 - **RTL changes trigger verification gates** — the Stop hook enforces lint → TB → sim
 - **Phase 6 cascade** — if you modify RTL after P6, design review must be re-run
 - **Verification is mandatory** — you cannot skip functional verification after RTL changes (lint alone is insufficient)

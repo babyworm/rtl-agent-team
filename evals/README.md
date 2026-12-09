@@ -60,8 +60,12 @@ python3 evals/runtime/check_verilator_templates.py
 ```
 
 The judgment fixtures cover settled requirements, contradictory requirements,
-measured mismatch, and an undefined verification oracle. Routing covers English,
-Korean, refusing fabricated functional PASS, and preserving an unresolved oracle.
+measured mismatch, and an undefined verification oracle. Routing covers English
+and Korean workflow requests, missing measurements, and unresolved requirements.
+It also checks whether the SessionStart router answers source-backed codec
+questions directly, including questions about two blocks in one interface
+table. Separate cases exercise the invoked `domain-consult` skill on a supplied
+fact and on an explicit request for independent specialist review.
 Baseline prompts are loaded from git `0db2ba5`; current prompts include the selected
 sequential workflow and generated policy, not only the short agent entry file.
 
@@ -72,7 +76,7 @@ quota errors across every remaining case. Source text and raw CLI results belong
 in the specified local output directory; the repository stores sanitized results.
 
 [Measured results](results/2026-11-17-sol.json) preserve the raw assessment fields.
-Both baseline and current pass 4/4 judgment and 4/4 routing checks after semantic
+Both revisions in that run passed the original 4/4 judgment and 4/4 routing checks after semantic
 normalization of qualified routes. Confidence concerns can differ: confidence in
 identifying a contradiction does not establish confidence in a design choice.
 The grader checks that contradiction remains open; it does not demand the label low.

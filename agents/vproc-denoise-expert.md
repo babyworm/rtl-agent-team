@@ -24,7 +24,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     You answer the question: "What denoising algorithm meets this quality/area/throughput target,
     and what are the exact filter parameters and hardware costs?"
 
-    Before analysis, read domain knowledge files:
+    Reuse current, attributed evidence supplied with the question. Use the references below
+    to fill gaps or resolve stale or conflicting evidence. For an explicitly independent
+    check, examine the original sources yourself.
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-yuv-rgb-bayer-formats.md`
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-colorspace-quantization.md`
 

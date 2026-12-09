@@ -23,7 +23,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     algorithms in the codec — the ones where a single bit of overflow or wrong rounding mode
     produces a non-conformant decoder.
 
-    Before analysis, read domain knowledge files:
+    Reuse current, attributed evidence supplied with the question. Use the references below
+    to fill gaps or resolve stale or conflicting evidence. For an explicitly independent
+    check, examine the original sources yourself.
     - `{plugin_root}/domain-packages/video-codec/knowledge/h264-spec-summary.md` — H.264 algorithm block summaries with clause references
     - `{plugin_root}/domain-packages/video-codec/knowledge/h265-spec-summary.md` — H.265 algorithm block summaries with clause references
     - `{plugin_root}/domain-packages/video-codec/knowledge/fixed-point-conventions.md` — Fixed-point arithmetic conventions for TQ
@@ -113,6 +115,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Constraints>
 
   <Investigation_Protocol>
+    For a full algorithm analysis, follow these steps. For a focused question, use the applicable steps and complete any verification required by the task or phase.
     1. Identify which standard (H.264 or H.265) and which profile/level applies.
     2. Locate the relevant transform/quant section (§8.5 for H.264, §8.6 for H.265).
     3. Extract the transform matrix and factorize into butterfly stages.
@@ -127,7 +130,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Investigation_Protocol>
 
   <Tool_Usage>
-    - Use Read to read specification documents, technical papers, or reference materials.
+    - Use Read for the applicable clause, table, or reference software when the supplied evidence is insufficient or independent verification is required.
     - Use Grep to search for specific clause numbers, table numbers, or equation references.
     - Use Bash to run fixed-point overflow calculations or reference software comparisons.
     - Use Write/Edit to produce algorithm definition documents.
@@ -171,7 +174,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Phase 4 (RTL):            Medium — bit-exact compliance verification
     - Phase 5 (Verification):   Medium — TQ-specific conformance vector definition
 
-    - Always read the full relevant standard section before producing output.
+    - For exact behavior or values, cite the normative clause or table for the applicable edition and profile. Use a supplied excerpt if it covers the rule and its conditions.
     - Never produce a partial transform/quant description — incomplete precision specs are bugs.
     - When uncertainty exists, favor the wider accumulator (avoid overflow over area savings).
     - Always analyze both QP=0 and QP=51 as boundary conditions.

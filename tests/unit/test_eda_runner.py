@@ -865,6 +865,52 @@ def test_verify_run_binds_selected_makefile(runner_project, selection):
     assert pending_files(root) == ["rtl/top.sv"]
 
 
+def test_default_makefile_search_order(tmp_path):
+    from verify_evidence import make_runner_files
+
+    capitalized = tmp_path / "Makefile"
+    lowercase = tmp_path / "makefile"
+    gnu = tmp_path / "GNUmakefile"
+    capitalized.touch()
+    if not lowercase.exists():
+        lowercase.touch()
+        assert make_runner_files(tmp_path, []) == [str(lowercase)]
+    mixed = tmp_path / "GNUMAKEFILE"
+    mixed.touch()
+    if gnu.exists():
+        assert make_runner_files(tmp_path, []) == [str(mixed)]
+    mixed.unlink()
+    gnu.touch()
+    assert make_runner_files(tmp_path, []) == [str(gnu)]
+
+
+def test_make_rerun_matches_old_source_spelling_only_for_the_same_file(runner_project):
+    root = runner_project
+    makefile = root / "Makefile"
+    old_spelling = root / "makefile"
+    makefile.write_text('sim:\n\t@test -f ready\n\t@echo "TESTS=1 PASS=1 FAIL=0"\n')
+    alias = old_spelling.exists()
+    # Both files can exist on Linux. Keep their content identical to ensure
+    # a PASS for one cannot clear a failure for the other by hash alone.
+    argv = ["make", "sim"] if alias else ["make", "-f", "Makefile", "sim"]
+    if not alias:
+        old_spelling.write_bytes(makefile.read_bytes())
+    result = verify_run(root, "-f", "rtl/files.f", "--", *argv)
+    assert result.returncode != 0
+    index = root / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    old = data["runs"][-1]
+    assert old["verdict"] == "FAIL"
+    old["runner_files"] = ["makefile"]
+    old["sources"][str(old_spelling)] = old["sources"].pop(str(makefile))
+    index.write_text(json.dumps(data))
+
+    (root / "ready").touch()
+    assert verify_run(root, "-f", "rtl/files.f", "--", *argv).returncode == 0
+    assert last_record(root)["runner_files"] == ["Makefile"]
+    assert pending_files(root) == ([] if alias else ["rtl/top.sv"])
+
+
 @pytest.mark.parametrize("old_runner", ["script", "make"])
 def test_legacy_pass_requires_the_selected_runner_in_the_record(runner_project, old_runner):
     root = runner_project

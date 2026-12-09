@@ -243,7 +243,7 @@ This routing is delivered via two mechanisms:
 - **Internal reference skill** (`skills/rtl-orchestrate/SKILL.md`): the maintainer-facing SSOT and the sync source for the hook above. It carries both `user-invocable: false` and `disable-model-invocation: true`, so **nothing loads it at runtime** — not users, not the model, not agents. Anything the runtime must know has to travel through the `SESSIONSTART_HOOK_EXPORT` block (or through an agent/skill prompt); content that lives only in the body reaches no one. v0.14.1 lost pipeline rules 10-11 (the PPA-Opt gates) this way.
 
 Routing contract:
-- User intent routes to **Action Skills first**.
+- Answer standalone factual questions in the current session from the relevant source. Route workflows and requests for specialist judgment to the matching Action Skill.
 - Orchestrator agents are spawned by Action Skills via `Task()`.
 - Policy fragments are generated into their consuming agents by `scripts/sync_agent_policies.py`; convention skills remain preloaded.
 

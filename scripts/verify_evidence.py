@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -596,6 +596,23 @@ def interpreter_script(name: str, arguments: list[str]) -> Path:
     raise ValueError(f"{name} must run an identifiable project script; {RUNNER_HINT}")
 
 
+DEFAULT_MAKEFILES = ("GNUmakefile", "makefile", "Makefile")
+
+
+def makefile_spelling(path: Path) -> Path:
+    """Use the stored spelling of a default makefile on case-insensitive volumes."""
+    if path.name in DEFAULT_MAKEFILES and path.is_file():
+        try:
+            names = os.listdir(path.parent)
+        except PermissionError:  # A known file can be readable inside a search-only directory.
+            return path
+        if path.name not in names:
+            for name in names:
+                if name.lower() == path.name.lower() and path.samefile(path.with_name(name)):
+                    return path.with_name(name)
+    return path
+
+
 def make_runner_files(root: Path, arguments: list[str]) -> list[str]:
     directory = root
     makefiles = []
@@ -624,9 +641,9 @@ def make_runner_files(root: Path, arguments: list[str]) -> list[str]:
     if not directory.is_relative_to(root):
         raise ValueError(f"make must run inside the project; {RUNNER_HINT}")
     if not makefiles:
-        makefiles = [next((name for name in ("GNUmakefile", "makefile", "Makefile")
+        makefiles = [next((name for name in DEFAULT_MAKEFILES
                            if (directory / name).is_file()), "Makefile")]
-    return [project_runner_file(root, directory / name) for name in makefiles]
+    return [project_runner_file(root, makefile_spelling(directory / name)) for name in makefiles]
 
 
 def runner_files(root: Path, argv: list[str], remote_host: str | None, remote_root: str | None,
@@ -664,7 +681,16 @@ def runner_files(root: Path, argv: list[str], remote_host: str | None, remote_ro
     return [project_runner_file(root, Path(executable))]
 
 
-def bound_runner(record: dict) -> bool:
+def case_source_names(record: dict, paths) -> frozenset[str]:
+    # Older make records can hold a filesystem alias. Compare their current
+    # spelling only after checking the original paths and content hashes.
+    argv = record.get("argv")
+    if record.get("origin") == "verify-run" and argv and Path(argv[0]).name in {"gmake", "make"}:
+        return frozenset(str(makefile_spelling(Path(name))) for name in paths)
+    return frozenset(paths)
+
+
+def bound_runner(record: dict, sources: frozenset[str]) -> bool:
     if record.get("origin") != "verify-run":
         return True
     root = Path(record["root"]).resolve()
@@ -680,7 +706,7 @@ def bound_runner(record: dict) -> bool:
         if not isinstance(argv, list) or not argv:
             return False
         paths = runner_files(root, argv, record.get("remote_host"), record.get("remote_root"), legacy=True)
-    return all(str(Path(path).resolve()) in record["sources"] for path in paths)
+    return case_source_names(record, (str(Path(path).resolve()) for path in paths)) <= sources
 
 
 def has_implicit_top(record: dict) -> bool:
@@ -712,10 +738,11 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
             invocation = (record.get("tool"), record.get("top"), record.get("context"),
                           record.get("runtime_args", ""), tuple(record.get("argv", [])),
                           record.get("remote_host"), record.get("remote_root"))
-            case = (invocation, frozenset(sources))
+            case_sources = case_source_names(record, sources)
+            case = (invocation, case_sources)
             seeds = record.get("seeds") or [None]
             if verdict == "PASS":
-                if not bound_runner(record):
+                if not bound_runner(record, case_sources):
                     continue
                 legacy_case = None
                 if record.get("origin") == "verify-run" and record.get("runner_files"):
@@ -723,7 +750,7 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
                     # rerun can resolve that failure once this runner also passes.
                     root = Path(record["root"])
                     newly_bound = {str((root / name).resolve()) for name in record["runner_files"]}
-                    legacy_case = (invocation, frozenset(sources) - newly_bound)
+                    legacy_case = (invocation, case_sources - case_source_names(record, newly_bound))
                 for seed in seeds:
                     key = (case, seed)
                     passed_at[key] = max(passed_at.get(key, 0), record.get("started_at", 0))

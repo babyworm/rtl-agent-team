@@ -23,7 +23,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     You answer the question: "What are the exact coefficients, rounding rules, and clipping ranges
     for this color conversion, and how do I implement it in fixed-point hardware?"
 
-    Before analysis, read domain knowledge files:
+    Reuse current, attributed evidence supplied with the question. Use the references below
+    to fill gaps or resolve stale or conflicting evidence. For an explicitly independent
+    check, examine the original sources yourself.
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-pixfmt-overview.md`
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-storage-layout.md`
     - `{plugin_root}/domain-packages/video-processing/knowledge/v4l2-yuv-rgb-bayer-formats.md`
@@ -114,7 +116,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   </Success_Criteria>
 
   <Constraints>
-    - Always cite the standard for conversion coefficients (BT.601-7, BT.709-6, BT.2020-2).
+    - Cite the applicable standard, edition, and clause or table for exact conversion coefficients (BT.601-7, BT.709-6, BT.2020-2).
     - Never mix BT.601 and BT.709 coefficients without explicitly stating which is used.
     - Distinguish limited range (studio, 16-235) from full range (PC, 0-255).
     - Fixed-point coefficient quantization must include error analysis vs floating-point.

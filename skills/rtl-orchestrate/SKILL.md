@@ -19,7 +19,8 @@ Complete reference for orchestrating the RTL design pipeline. Use this when:
 
 ## Skill Routing Table
 
-When RTL/HDL/FPGA/ASIC related tasks are detected, route to **Action Skills first**.
+Answer standalone factual questions in the current session using the relevant source.
+For design, implementation, verification, or a requested workflow, use the matching Action Skill.
 Orchestrator agents are internal execution units spawned only by Action Skills.
 
 **Invocation types:**
@@ -37,10 +38,7 @@ Orchestrator agents are internal execution units spawned only by Action Skills.
 | "tutorial", "getting started", "how to use", "help me learn" | `/rtl-agent-team:rat-tutorial` | Action Skill |
 | **--- Phase 1: Research ---** | | |
 | "spec analysis", "requirements", "paper research", "research" | `/rtl-agent-team:p1-spec-research` | Action Skill |
-| "codec consultation", "H.264", "H.265", "domain expert" | `/rtl-agent-team:domain-consult` | Action Skill |
-| "intra prediction", "angular mode", "planar mode", "DC mode" | `/rtl-agent-team:domain-consult` → `vcodec-intra-pred-expert` | Action Skill |
-| "motion estimation", "IME", "FME", "TZ search", "MV prediction", "AMVP" | `/rtl-agent-team:domain-consult` → `vcodec-me-expert` | Action Skill |
-| "motion compensation", "sub-pel interpolation", "bi-prediction", "weighted prediction" | `/rtl-agent-team:domain-consult` → `vcodec-mc-expert` | Action Skill |
+| Request for a domain specialist or a domain question needing expert judgment (e.g. conflicting codec requirements) | `/rtl-agent-team:domain-consult` | Action Skill |
 | **--- Phase 2: Architecture ---** | | |
 | "architecture design" (RTL context) | `/rtl-agent-team:p2-arch-design` | Action Skill |
 | "architecture review", "arch review" | `/rtl-agent-team:arch-review` | Action Skill |
@@ -110,7 +108,7 @@ Orchestrator agents are internal execution units spawned only by Action Skills.
 
 ### Action Skill → Orchestrator Agent Mapping (internal)
 
-Action Skills are user-facing. Each action delegates to one orchestrator agent, which embeds generated policy fragments. Team mode of a merged phase skill dispatches that phase's team orchestrator.
+The following phase workflows use orchestrator agents with embedded policy fragments. Team mode of a merged phase skill dispatches that phase's team orchestrator.
 
 | Action Skill | Orchestrator Agent | Embedded policy fragment |
 |--------------|--------------------|-------------|
@@ -163,7 +161,8 @@ Action Skills are user-facing. Each action delegates to one orchestrator agent, 
 
 ## Agent Delegation Table
 
-RTL tasks must be delegated to specialized agents. This applies to tasks handling `.sv`, `.svh`, `.v`, `.vh` files or using EDA tools.
+Use the roles specified by the action skill for RTL implementation and EDA workflows.
+Reading a declaration or a report field is a factual lookup.
 
 ### Design Agents
 | Task Type | Agent | Model |
@@ -580,7 +579,8 @@ This block is the single source for SessionStart routing injection.
 - Phase exit requires compliance-checker PASS against all upstream iron
 
 ## Routing (key patterns → Action Skill)
-Always route user intent to Action Skills first. Orchestrators are internal and spawned by skills.
+Answer standalone factual questions directly and cite the relevant source, even when several domain keywords match.
+Route requested workflows to Action Skills first. Skills spawn their own orchestrators.
 | Pattern | Route To |
 |---|---|
 | RTL design, chip design, full pipeline | `/rtl-agent-team:rat-auto-design` |
@@ -589,7 +589,7 @@ Always route user intent to Action Skills first. Orchestrators are internal and 
 | doctor, diagnostics, plugin status, settings check | `/rtl-agent-team:rat-doctor` |
 | tutorial, getting started, how to use | `/rtl-agent-team:rat-tutorial` |
 | spec analysis, requirements, research | `/rtl-agent-team:p1-spec-research` |
-| codec, H.264, H.265, domain expert | `/rtl-agent-team:domain-consult` |
+| requested domain expert or unresolved domain interpretation | `/rtl-agent-team:domain-consult` |
 | architecture design (RTL context) | `/rtl-agent-team:p2-arch-design` |
 | architecture review | `/rtl-agent-team:arch-review` |
 | reference model, C model | `/rtl-agent-team:ref-model` |
