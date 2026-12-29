@@ -28,7 +28,8 @@ rtl/
 Every RTL file modification requires this flow:
 ```
 1. Modify RTL
-2. Lint:  verilator --lint-only -Wall rtl/{module}/*.sv
+2. Lint:  lint/scripts/run_lint.sh --tool auto --top {module}_top -f rtl/filelist_{module}.f
+          (filelist order: +incdir+ lines, packages, then sources)
 3. TB:    Create/update sim/{module}/tb_{module}.sv
 4. Sim:   Run cocotb/verilator → PASS
 ```
@@ -36,4 +37,4 @@ Every RTL file modification requires this flow:
 Detailed coding rules: `.claude/rules/rtl-coding-conventions.md`
 Verification gate rules: `.claude/rules/rtl-verification-gate.md`
 
-<!-- rat-version: 1.0.0 -->
+<!-- rat-version: 1.0.1 -->

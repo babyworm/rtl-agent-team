@@ -145,11 +145,11 @@ jobs:
         run: |
           python -m pip install pytest
           RAT_EXTENDED_CONTRACTS=1 python -m pytest tests/unit/test_verdict_properties.py
-      - name: Run Icarus integration tests and the host verification fixture
+      - name: Run Icarus and Verilator integration tests and the host verification fixture
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y iverilog verilator
-          python -m pytest tests/integration/test_sim_live.py
+          python -m pytest tests/integration/test_sim_live.py tests/integration/test_sva_templates_live.py
           python evals/runtime/check_host_verification.py
       - name: Run shipped testbench templates with Verilator
         run: |

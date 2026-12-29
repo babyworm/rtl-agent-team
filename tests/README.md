@@ -81,6 +81,7 @@ make test-integration
 |-----------|----------------|----------------|
 | `test_sim_live.py` | iverilog, verilator | Real compile + run, define propagation, filelist integration |
 | `test_lint_live.py` | verilator, verible | Real lint results, warning detection |
+| `test_sva_templates_live.py` | verilator | Bundled SVA checkers against correct and broken DUTs |
 | `test_synth_live.py` | yosys | Real synthesis, parse_yosys_stat pipeline |
 
 ## Running the tests

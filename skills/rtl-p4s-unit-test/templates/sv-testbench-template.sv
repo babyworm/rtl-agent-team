@@ -99,6 +99,8 @@ module tb_{{MODULE_NAME}};
   endtask
 
   // ─── Test Sequence ─────────────────────────────────────────────────────
+  // check() takes 64 bits: widening a narrower signal is intended, truncating a wider one still warns.
+  /* verilator lint_off WIDTHEXPAND */
   initial begin
     $display("=== Unit Test: {{MODULE_NAME}} ===");
 
@@ -153,5 +155,6 @@ module tb_{{MODULE_NAME}};
       $fatal(1, "TESTS FAILED: %0d failures across %0d checks", fail_count, test_count);
     end
   end
+  /* verilator lint_on WIDTHEXPAND */
 
 endmodule

@@ -15,7 +15,7 @@ paths:
 | Step | Description | Command |
 |------|-------------|---------|
 | 1. Modify | Change RTL code | — |
-| 2. Lint | Pass lint | `verilator --lint-only -Wall` |
+| 2. Lint | Pass lint | `lint/scripts/run_lint.sh --tool auto --top {top} -f rtl/filelist_{module}.f` |
 | 3. TB | Create/update testbench | `sim/{module}/tb_{module}.sv` |
 | 4. Sim | Run simulation and PASS | cocotb or verilator |
 
@@ -30,4 +30,4 @@ paths:
 
 Hook enforcement: `PostToolUse:Edit/Write` tracks .sv modifications; `Stop` hook keeps Claude working until verification is done, then hands the decision to the user.
 
-<!-- rat-version: 1.0.0 -->
+<!-- rat-version: 1.0.1 -->

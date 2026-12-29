@@ -1,7 +1,10 @@
 """Tests for run_sim.sh — Argument parsing and validation."""
 
 import json
+import os
+import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -9,6 +12,18 @@ import pytest
 from tests.conftest import SCRIPTS_DIR, run_script
 
 RUN_SIM = SCRIPTS_DIR / "run_sim.sh"
+
+# Like the real tool: only --binary lists a generated main, and the harness path also runs make.
+FAKE_VERILATOR = r"""#!/bin/sh
+if [ "$1" = --version ]; then echo "Verilator $FAKE_VERSION"; exit 0; fi
+mkdir -p vlt
+classes=vlt/Vtb_classes.mk
+: > "$classes"
+[ "$1" != --binary ] || echo "  Vtb__main \\" > "$classes"
+printf 'all:\n\t@:\n' > vlt/Vtb.mk
+cp "$FAKE_BENCH" vlt/tb
+chmod +x vlt/tb
+"""
 
 
 class TestRunSimValidation:
@@ -164,3 +179,105 @@ class TestRunSimCompileOnly:
         )
         # Should NOT show "--- Run ---" section
         assert "--- Run ---" not in result.stdout
+
+
+class TestVerilatorDefaults:
+    """A run with registers at 1 looks for missing resets; the normal run alone gives the result."""
+
+    # $@ of each start goes to calls.txt, outside the log that the evidence reads.
+    PASSES = 'echo RAT_SIM_PASS'
+    NEEDS_ZERO = 'case "$*" in *rand+reset+1*) echo "%Error: tb.sv:9: busy after reset"; exit 134 ;; esac; echo RAT_SIM_PASS'
+
+    def simulate(self, root, *args, bench=PASSES, version="5.002", wrapper=(), env=None, **kwargs):
+        tool = root / "bin/verilator"
+        tool.parent.mkdir(exist_ok=True)
+        tool.write_text(FAKE_VERILATOR)
+        tool.chmod(0o755)
+        (root / "bench").write_text(f'#!/bin/sh\necho "$*" >> "{root}/calls.txt"\necho last > out.txt\n{bench}\n')
+        (root / "calls.txt").write_text("")
+        (root / "tb.sv").write_text("module tb; endmodule\n")
+        (root / "main.cpp").write_text("int main() { return 0; }\n")
+        result = subprocess.run(
+            [*wrapper, "bash", str(RUN_SIM), "--sim", "verilator", "--top", "tb", *args], cwd=root,
+            capture_output=True, text=True, timeout=60, env={
+                **os.environ, "FAKE_VERSION": version, "FAKE_BENCH": str(root / "bench"),
+                "PATH": f"{tool.parent}{os.pathsep}{os.environ['PATH']}", **(env or {})}, **kwargs)
+        return result, [" ".join(line.split()) for line in (root / "calls.txt").read_text().splitlines()]
+
+    def test_result_comes_from_the_unchanged_run(self, tmp_path):
+        result, calls = self.simulate(tmp_path, "--seed", "7", "tb.sv", bench=self.NEEDS_ZERO)
+        assert result.returncode == 0, result.stdout + result.stderr
+        # The normal run goes last, so the files that remain are its own.
+        assert calls == ["+verilator+seed+7 +verilator+rand+reset+1 +verilator+noassert",
+                         "+verilator+seed+7 +verilator+noassert", "+verilator+seed+7"]
+        assert result.stdout.count("WARNING: possible missing reset") == 1
+        log, = re.findall(r"See (\S+_from_ones\.log)", result.stdout)
+        assert "busy after reset" in Path(log).read_text()
+        evidence, = re.findall(r"evidence=(.*)", result.stdout)
+        record = json.loads(Path(evidence).read_text())
+        assert (record["verdict"], record["runtime_args"], record["seeds"]) == ("PASS", "", ["7"])
+        for text in (result.stdout, Path(record["runtime_log"]["path"]).read_text()):
+            assert "busy after reset" not in text and "%Error" not in text  # verify-run reads this output
+        replay = (tmp_path / "sim/build/replay/run_verilator_replay_latest.sh").read_text()
+        assert "rand+reset" not in replay
+
+    def test_no_warning_without_a_difference(self, tmp_path):
+        result, calls = self.simulate(tmp_path, "tb.sv")
+        assert result.returncode == 0 and len(calls) == 2
+        assert "missing reset" not in result.stdout
+        result, _ = self.simulate(tmp_path, "tb.sv", bench="echo FAILED; exit 1")
+        assert result.returncode != 0 and "verdict=FAIL" in result.stdout
+        assert "missing reset" not in result.stdout
+
+    FROM_ONES = 'case "$*" in *rand+reset+1*) %s ;; esac; echo RAT_SIM_PASS'
+
+    @pytest.mark.parametrize("symptom", ["echo RAT_TIMEOUT; exit 1", "echo 1 mismatches; exit 0"])
+    def test_a_hang_or_a_quiet_mismatch_is_reported_too(self, tmp_path, symptom):
+        result, _ = self.simulate(tmp_path, "tb.sv", bench=self.FROM_ONES % symptom)
+        assert "verdict=PASS" in result.stdout and "possible missing reset" in result.stdout
+
+    @pytest.mark.parametrize("bench", [
+        # assert(randomize()) does nothing with the assertions off.
+        'case "$*" in *noassert*) echo "%Error: bad stimulus"; exit 1 ;; esac; echo RAT_SIM_PASS',
+        # The normal run is a FAIL that exits 0.
+        FROM_ONES % "exit 1" + '; case "$*" in *noassert*) ;; *) echo "[FAIL] sum" ;; esac',
+        # The bench reads its input from a pipe; an extra run must not take it.
+        'case "$*" in *rand+reset*) cat; esac; echo RAT_SIM_PASS; case "$*" in "") test "$(cat)" = abc ;; esac',
+    ], ids=["needs-assertions", "fails-anyway", "reads-stdin"])
+    def test_other_causes_are_not_reported_as_a_missing_reset(self, tmp_path, bench):
+        result, _ = self.simulate(tmp_path, "tb.sv", bench=bench, input="abc")
+        assert "missing reset" not in result.stdout
+        assert ("verdict=PASS" in result.stdout) == ("[FAIL]" not in bench), result.stdout + result.stderr
+
+    def test_a_slow_extra_run_ends_early_and_keeps_an_outer_runner_alive(self, tmp_path):
+        config = tmp_path / "rat_config.json"
+        config.write_text(json.dumps({"execution": {"stall_seconds": 3}}))
+        outer = (sys.executable, str(SCRIPTS_DIR / "eda_runner.py"), "run", "--root", str(tmp_path),
+                 "--timeout", "50", "--")
+        result, calls = self.simulate(tmp_path, "tb.sv", bench=self.FROM_ONES % "exec sleep 40",
+                                      wrapper=outer, env={"RAT_TOOL_TIMEOUT_SECONDS": "5"})
+        assert result.returncode == 0 and "verdict=PASS" in result.stdout, result.stdout + result.stderr
+        assert "Missing resets not checked" in result.stdout and len(calls) == 2
+
+    @pytest.mark.parametrize("args", [
+        ("--sim-args", "+verilator+rand+reset+0"), ("--sim-args", "+verilator+rand+reset+2"),
+        ("--tool-args", "-Wno-fatal --x-initial fast"),
+    ])
+    def test_a_start_value_of_the_user_is_kept(self, tmp_path, args):
+        result, calls = self.simulate(tmp_path, *args, "tb.sv")
+        assert result.returncode == 0
+        assert calls == [args[1] if args[0] == "--sim-args" else ""]
+
+    def test_cpp_harness_keeps_its_own_start_values(self, tmp_path):
+        built, calls = self.simulate(tmp_path, "--cpp-harness", "main.cpp", "tb.sv", version="4.028")
+        assert built.returncode == 0 and calls == [""], built.stdout + built.stderr
+        assert "TIMESCALEMOD" not in built.stdout
+        rerun, calls = self.simulate(tmp_path, "--run-only", version="4.028")
+        assert rerun.returncode == 0 and calls == [""], rerun.stdout + rerun.stderr
+
+    def test_build_keeps_the_precision_of_the_sources(self, tmp_path):
+        result, _ = self.simulate(tmp_path, "--tool-args", "--timescale 1us/1ns", "tb.sv")
+        command, = [line for line in result.stdout.splitlines() if line.startswith("$ verilator")]
+        # A default --timescale would change the precision of sources that have their own.
+        assert "-Wno-TIMESCALEMOD" in command and "--assert" in command
+        assert re.findall(r"--timescale \S+", command) == ["--timescale 1us/1ns"]

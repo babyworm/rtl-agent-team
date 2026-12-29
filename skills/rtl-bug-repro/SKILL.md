@@ -9,7 +9,7 @@ allowed-tools: Read, Write, Edit, Task, Grep, Glob
 Delegate using the current host as described in `{plugin_root}/runtime/model-selection.md`.
 
 <Purpose>
-Reproduce a reported RTL bug with the minimal stimulus, isolate the root cause via waveform analysis, and produce a confirmed reproduction testbench. Outputs: `sim/bugs/{bug_id}/repro_tb.sv` (minimal TB that reproduces the failure) and `sim/bugs/{bug_id}/root_cause.md` (signal trace, first failure cycle, suspected RTL location).
+Reproduce a reported RTL bug with the minimal stimulus, isolate the root cause via waveform analysis, and confirm a reproduction testbench. Outputs: `sim/bugs/{bug_id}/repro_tb.sv` (minimal failing TB) and `sim/bugs/{bug_id}/root_cause.md` (signal trace, first failure cycle, suspected RTL location).
 </Purpose>
 
 <Use_When>
@@ -54,9 +54,11 @@ If prerequisites are missing: WARNING — recommend running the failing regressi
 1. Read the bug report or failing test log to understand the symptoms.
 2. Run `python3 {plugin_root}/skills/rtl-bug-repro/scripts/vcd_diff.py --actual sim/regression/{test}.vcd --expected sim/regression/{test}_golden.vcd` (`{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`) to identify the first divergence cycle and originating signal. If no golden VCD exists, spawn `waveform-analyzer` (see Tool_Usage) to analyze the failing VCD directly.
 3. Read `references/bug-repro-conventions.md` for naming, TB structure, and `root_cause.md` schema.
-4. Spawn `func-verifier` (see Tool_Usage) to write `sim/bugs/{bug_id}/repro_tb.sv` using `templates/repro-tb-template.sv` as scaffold. The TB must: use `i_`/`o_` port prefixes, `{domain}_clk`/`{domain}_rst_n` names, `logic` types only, and `u_dut` for the DUT instance.
-5. Run the repro TB: `scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/{bug_id} --trace rtl/{module}/{module}.sv sim/bugs/{bug_id}/repro_tb.sv`. Confirm the failure reproduces.
+4. Spawn `func-verifier` (see Tool_Usage) to write `sim/bugs/{bug_id}/repro_tb.sv` using `templates/repro-tb-template.sv` as scaffold. The TB must: use the DUT's own port, clock and reset names, `logic` types only, and `u_dut` for the DUT instance. It fails while the bug exists and prints `RAT_SIM_PASS` once it is fixed.
+5. Run the repro TB: `scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/{bug_id} -D VCD_DUMP -f rtl/filelist_{module}.f sim/bugs/{bug_id}/repro_tb.sv`. A non-zero exit with the reported symptom confirms it; a compile error does not.
 6. Write `sim/bugs/{bug_id}/root_cause.md` with: symptom, first failure cycle, signal trace table, suspected RTL file and line, clock/reset context.
+
+The Stop gate reports the failing repro bench as unverified RTL. That is expected: report the reproduction and hand it to `rtl-p4s-bugfix`; do not edit the bench or the RTL to get a PASS.
 
 Apply steps 1-6 to every bug ID requested — do not stop after the first.
 </Execution>
@@ -65,13 +67,13 @@ Apply steps 1-6 to every bug ID requested — do not stop after the first.
 Waveform analysis (when no golden VCD for diff):
 ```
 Task(subagent_type="rtl-agent-team:waveform-analyzer",
-     prompt="Analyze sim/regression/test_cabac_fail.vcd. Find first divergence between actual and expected output. Identify originating module and signal path. Port signals use i_/o_ prefixes, clocks are {domain}_clk, resets are {domain}_rst_n.")
+     prompt="Analyze sim/regression/test_cabac_fail.vcd. Find first divergence between actual and expected output. Identify originating module and signal path.")
 ```
 
 Minimal TB authoring and confirmation:
 ```
 Task(subagent_type="rtl-agent-team:func-verifier",
-     prompt="Write sim/bugs/BUG-042/repro_tb.sv that reproduces the CABAC bypass mode failure at cycle ~250. Minimize stimulus to the essential sequence. Use: i_/o_ port prefixes, sys_clk, sys_rst_n, u_dut instance, logic types only. Scaffold: {plugin_root}/skills/rtl-bug-repro/templates/repro-tb-template.sv. Run: scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/BUG-042 --trace rtl/cabac_encoder/cabac_encoder.sv sim/bugs/BUG-042/repro_tb.sv. Confirm reproduction.")
+     prompt="Write sim/bugs/BUG-042/repro_tb.sv that reproduces the CABAC bypass mode failure at cycle ~250. Minimize stimulus to the essential sequence. Fail on the bug, print RAT_SIM_PASS otherwise. Use: the DUT's port names, u_dut instance, logic types only. Scaffold: {plugin_root}/skills/rtl-bug-repro/templates/repro-tb-template.sv. Run: scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/BUG-042 -D VCD_DUMP -f rtl/filelist_cabac_encoder.f sim/bugs/BUG-042/repro_tb.sv. Confirm reproduction.")
 ```
 </Tool_Usage>
 
@@ -96,7 +98,7 @@ Task(subagent_type="rtl-agent-team:func-verifier",
 </Examples>
 
 <Escalation_And_Stop_Conditions>
-- Cannot reproduce with minimal TB → expand stimulus scope to the full failing test; note in `root_cause.md` that a minimal repro could not be isolated.
+- Cannot reproduce with minimal TB → expand stimulus scope to the full failing test; note the missing minimal repro in `root_cause.md`.
 - Root cause requires architecture knowledge → include `rtl-architect` in the analysis task.
 - Bug affects multiple modules → document all affected signal paths in `root_cause.md` and flag as systemic.
 - VCD file is unreadable or corrupt → report the parse failure; do not fabricate waveform values.
@@ -104,14 +106,14 @@ Task(subagent_type="rtl-agent-team:func-verifier",
 
 ## Output
 
-- `sim/bugs/{bug_id}/repro_tb.sv` — minimal reproduction testbench, confirmed to reproduce the failure.
+- `sim/bugs/{bug_id}/repro_tb.sv` — minimal reproduction testbench, confirmed failing.
 - `sim/bugs/{bug_id}/root_cause.md` — root cause analysis: symptom, first failure cycle, signal trace, suspected RTL location.
-- `sim/bugs/{bug_id}/repro_tb.vcd` (or `.fst`) — waveform from the reproduction run.
+- `sim/bugs/{bug_id}/repro_tb.vcd` — waveform from the reproduction run.
 
 <Final_Checklist>
 - [ ] Existing waveform analyzed for first divergence point before writing the TB.
 - [ ] Minimal repro TB written using `templates/repro-tb-template.sv` scaffold.
-- [ ] TB confirmed to reproduce the failure (`run_sim.sh` exit code 0 + failure assertion fires).
+- [ ] TB confirmed to reproduce the failure (`run_sim.sh` exits non-zero and the failure assertion fires).
 - [ ] `sim/bugs/{bug_id}/root_cause.md` written with signal trace and suspected RTL location.
 - [ ] RTL source not modified.
 - [ ] Repro TB is small enough to add to the regression suite.

@@ -27,7 +27,7 @@ import rat_compat  # noqa: E402
 
 rat_compat.require()
 from eda_runner import backend, config_value, configuration  # noqa: E402
-from verify_evidence import clearing, failed_case_labels, running_cover, tracked_paths  # noqa: E402
+from verify_evidence import clearing, failed_case_labels, name_list, running_cover, tracked_paths  # noqa: E402
 
 SIMULATORS = ("iverilog", "verilator", "vcs", "xrun", "vsim")
 MODES = ("block", "notify", "off")
@@ -161,20 +161,26 @@ def decide(root: Path, state: Path, plugin: str) -> dict[str, str]:
     if running_cover(resolved, tracked, state / "verify-runs"):
         return {"VG_ACTION": "continue"}  # a live run covers every file; its completion decides
     failures: list[tuple[dict, str | None]] = []
-    remaining, used = clearing(resolved, tracked, state / "verify-evidence.json", failures)
+    unused: dict[str, str] = {}
+    remaining, used = clearing(resolved, tracked, state / "verify-evidence.json", failures, unused)
     if not remaining or (state / "rtl-verify-waiver").exists():
         notice = "" if remaining else cleared_notice(resolved, used)  # before cleanup, so a failure keeps tracking
         cleanup(state)
         return {"VG_ACTION": "cleared", "VG_NOTICE": notice}
     shown = sorted(relative(resolved, path) for path in remaining)
     count = len(shown)
-    files = ", ".join(shown[:10]) + (f", and {count - 10} more" if count > 10 else "")
+    files = name_list(shown)
     runner = shq(plugin + "/scripts/eda_runner.py")
     evidence = shq(str(state / "verify-evidence.json"))
     retry = f"Rerun the unresolved failing case(s): {failed_case_labels(failures)}. " if failures else ""
+    idle: dict[str, list[str]] = {}
+    for path in sorted(remaining & unused.keys()):
+        idle.setdefault(unused[path], []).append(relative(resolved, path))
+    idle_note = "".join(f"The passing run of {top} compiles but never instantiates {name_list(names)}. "
+                        for top, names in idle.items())
     message = (
         f"[RTL Verify Gate BLOCKED] {count} RTL {'file needs' if count == 1 else 'files need'} "
-        f"passing functional verification: {files}. {retry}"
+        f"passing functional verification: {files}. {idle_note}{retry}"
         "Run functional verification for the affected modules through scripts/run_sim.sh; --sim auto uses the "
         "configured or an installed simulator (for example /rtl-agent-team:rtl-p4s-unit-test, or the project's "
         "regression skill for its configured simulator). A passing testbench emits RAT_SIM_PASS or a recognized "

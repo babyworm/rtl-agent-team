@@ -13,22 +13,24 @@ module fifo_props #(
   input logic [$clog2(DEPTH):0] o_count
 );
 
-  // No overflow: push when full is forbidden
+  // No overflow: a push when full leaves the FIFO unchanged. If the spec makes it
+  // an illegal input, assume `o_full |-> !i_push` instead; asserting it checks only
+  // the environment.
   no_overflow: assert property (
     @(posedge sys_clk) disable iff (!sys_rst_n)
-    o_full |-> !i_push
-  ) else $error("FAIL: push attempted while FIFO full");
+    o_full && i_push && !i_pop |=> $stable(o_count)
+  ) else $error("FAIL: push while full changed the count");
 
-  // No underflow: pop when empty is forbidden
+  // No underflow: a pop when empty leaves the FIFO unchanged
   no_underflow: assert property (
     @(posedge sys_clk) disable iff (!sys_rst_n)
-    o_empty |-> !i_pop
-  ) else $error("FAIL: pop attempted while FIFO empty");
+    o_empty && i_pop && !i_push |=> $stable(o_count)
+  ) else $error("FAIL: pop while empty changed the count");
 
   // Count consistency: full when count == DEPTH
   full_at_depth: assert property (
     @(posedge sys_clk) disable iff (!sys_rst_n)
-    (o_count == DEPTH) |-> o_full
+    (32'(o_count) == DEPTH) |-> o_full
   );
 
   // Count consistency: empty when count == 0
@@ -40,7 +42,7 @@ module fifo_props #(
   // Count bounded: never exceeds DEPTH
   count_bounded: assert property (
     @(posedge sys_clk) disable iff (!sys_rst_n)
-    o_count <= DEPTH
+    32'(o_count) <= DEPTH
   );
 
   // After reset: FIFO must be empty

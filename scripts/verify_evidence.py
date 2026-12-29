@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -92,6 +92,193 @@ def source_matches(path: Path, expected: str, identity: str | None = None) -> bo
         return False
     return digest(path) == expected or (bool(identity) and path.suffix in HDL_SUFFIXES
                                         and source_digest(path) == identity)
+
+
+# Which files the simulated top can use, judged by the names in them and not by elaboration.
+# A wrong "not used" stops an engineer with correct evidence. So a name counts as used wherever it
+# appears, and a macro, include or option that cannot be read makes the whole answer undecidable.
+HDL_NOISE = re.compile(  # string literals name nothing, and a comment keeps the \ that continues a macro
+    r'\\([^\s`]+)|`include\s+"([^"\n]+)"|("""(?:\\.|[^\\])*?"""|"(?:`\\`"|\\.|[^"\\\n])*")|'
+    r"//(?:(?!\\\r?\n)[^\n])*|/\*.*?(?:\*/|\Z)", re.S)
+HDL_DIRECTIVE = re.compile(
+    r"`(?:(?:ifn?def|elsif|undef|default_nettype|unconnected_drive)\s+\w+|timescale\s+\d+\s*\w+\s*/\s*\d+\s*\w+|"
+    r'begin_keywords\s*""|(?:pragma|line)\b[^\n]*|(?:else|endif|(?:end)?celldefine|resetall|undefineall|'
+    r"end_keywords|nounconnected_drive|__FILE__|__LINE__|delay_mode_\w+|(?:no)?suppress_faults|"
+    r"(?:en|dis)able_portfaults)\b)")
+UVM_MACRO = re.compile(r"`(?:(?:m_)?uvm|UVM)_")
+HDL_DEFINE = re.compile(r"`define\s+(\w+)(\((?:[^()]|\([^()]*\))*\))?((?:\\\r?\n|[^\n])*)")
+HDL_ENCRYPTED = re.compile(r"\bpragma\s+protect\b|\0")  # also as //pragma
+UNIT_START = r"\b(?:module|macromodule|interface(?!\s+class\b)|program|primitive)\b"
+UNIT_END = r"\bend(?:module|interface|program|primitive)\b"
+UNIT_NAME = re.compile(UNIT_START + r"\s+(?:(?:automatic|static)\s+)?([\w$]+)\s*(?=[;#(]|import\b)")
+HDL_UNIT = re.compile(UNIT_START + rf".*?(?:{UNIT_END}(?:\s*:\s*[\w$]+)?|\Z)", re.S)
+# Text that a macro or `` joins into one name, such as sp``n, sp`N, `A`B and `P(sp)are.
+JOINED = re.compile(r"[)']?(?:``|`?[\w$]+)+")
+# Simulator options that add tops, macro values, or sources outside the recorded list.
+OPTION_NAME = re.compile(r"""(?:=|[\s|'"]-(?:s|-?top(?:-module)?)[\s=]*)\s*[\\'"]*(\w+)""")
+OPTION_VALUE = re.compile(r"(?:-D)?([A-Za-z_]\w*)\s*[:?+]?=\s*(?=([^\s|]*))")
+# One word, number, path or closed string; anything else (a make variable, several words) is unknown.
+PLAIN_VALUE = re.compile(r"""(?=[\\'"]*\w)(?![\\'"].*[^\\'"]$)[\w.:/+\\'"-]+""")
+EXTRA_SOURCES = re.compile(r"""(?<!awk)[\s=|'"]-(?:[yvfFLcl](?![\w-])|y)|\+libext\+""")
+OPTION_WORD_BREAK = re.compile(r"""[\s|'"+,()=:]+(?:-I)?""")
+# The template passes include directories as $(addprefix +incdir+,$(VERILOG_INCLUDE_DIRS)).
+MAKE_INCLUDES = r"\$\(addprefix\s+(?:-I|\+incdir\+)\s*,\s*\$\(VERILOG_INCLUDE_DIRS\)\)"
+
+
+def hdl_names(text: str, parameters=()) -> tuple[set, set, set]:
+    """Names in the text, macros it expands, and the fixed (start, end) of names it joins."""
+    uses = {"`" + name for name in re.findall(r"`(?:ifn?def|elsif)\s+(\w+)", text)}
+    text = re.sub(r"\\?\s+", " ", HDL_DIRECTIVE.sub(" ", text))
+    text = re.sub(r"\bbind [\w$]+", " ", text)  # a bind does not instantiate its target
+    expands, joins = set(), set()
+    for run in JOINED.findall(re.sub(r" ?`` ?", "``", text)):
+        parts = re.findall(r"`?[\w$]+", run.replace("``", " "))
+        prefix = len(parts) > 1 and run.startswith(parts[0] + "``")  # `log_``level can name one of the log macros
+        uses.update(parts)
+        expands.update(part for part in parts[prefix:] if part[0] == "`")
+        if parts and run[0] != "'" and (len(parts) > 1 or run[0] == ")"):  # not 8'h`VALUE
+            start, end = (part if part[0] != "`" and part not in parameters else "" for part in (parts[0], parts[-1]))
+            if run[0] == ")":
+                start = ""
+            elif prefix and parts[0][0] == "`":
+                start = "`" if parts[0][1:] in parameters else parts[0]
+            joins.add((start, end))
+    return uses, expands, joins
+
+
+def scan_hdl(path: Path) -> dict:
+    includes = set()
+    macros: dict[str, list] = {}
+
+    def clean(match):
+        if match[1]:  # an escaped name without its backslash, spelled as one word
+            return re.sub(r"[^\w$]", lambda char: f"${ord(char[0])}$", match[1])
+        if match[2]:
+            includes.add(Path(match[2]).name)
+        return '""' if match[3] else " "
+
+    def define(match):
+        text = (match[2] or "") + " " + match[3]  # a default value can name a module
+        # A list too deeply nested to read leaves every word of the body a possible parameter.
+        parameters = match[2] or (match[3] if match[3].startswith("(") else "")
+        macros.setdefault("`" + match[1], []).append(hdl_names(text, set(re.findall(r"[\w$]+", parameters))))
+        return " "
+
+    raw = path.read_text(encoding="utf-8", errors="replace")
+    code = HDL_NOISE.sub(clean, raw)
+    unreadable = HDL_ENCRYPTED.search(raw) or re.search(r"\\[ \t]+\r?\n", code)  # tools differ on a \ before a blank
+    code = HDL_DEFINE.sub(define, code)
+    bare = HDL_DIRECTIVE.sub(" ", code)
+    units = UNIT_NAME.findall(bare)
+    # Anything beside the design units (package, class, bind, config, typedef, macro call) can act without an instance.
+    rest = re.sub(r'\(\*.*?(?:\*\)|\Z)|\bimport\b[^;"]*;?|;', " ", HDL_UNIT.sub(" ", bare), flags=re.S)
+    paired = 0 < len(units) == len(re.findall(UNIT_START, bare)) == len(re.findall(UNIT_END, bare))
+    names = hdl_names(code)
+    if unreadable:
+        names[1].add("unreadable")  # no such macro, so it is undecidable
+    return {"units": units, "macros": macros, "includes": includes, "names": names,
+            "always": bool(not paired or rest.strip() or re.search(r"\bbind\b", bare))}
+
+
+def not_exercised(root: Path, tops: str, compiled, sources, options: str, loadable=()) -> list[str]:
+    """Project HDL files that no name reaches from the tops; empty when that cannot be decided.
+
+    loadable holds the names of modules that the simulator can load from files outside sources.
+    """
+    by_name: dict[str, list[Path]] = {}
+    for path in sources:
+        by_name.setdefault(path.name, []).append(path)
+    scans: dict[Path, dict] = {}
+    files: dict[str, set[Path]] = {name: set() for name in loadable}
+    macros: dict[str, list] = {}
+    # The UVM library cannot name a project module, and its macros are the ones left undefined here.
+    # Its other files are included by these two. Project files can sit in the same directory.
+    library = {path.with_name(name) for path in sources for name in ("uvm_macros.svh", "uvm_pkg.sv")
+               if path.name == "uvm_macros.svh" and path.with_name("uvm_pkg.sv").is_file()}
+    unread = list(compiled)
+    while unread:
+        path = unread.pop()
+        if path in scans or path in library:
+            continue
+        if path.stat().st_size > HDL_IDENTITY_LIMIT:
+            return []
+        scan = scans[path] = scan_hdl(path)
+        if not scan["includes"] <= by_name.keys():
+            return []
+        unread.extend(found for name in scan["includes"] for found in by_name[name])
+        for name in [*scan["units"], *scan["macros"]]:
+            files.setdefault(name, set()).add(path)
+        for name, bodies in scan["macros"].items():
+            macros.setdefault(name, []).extend(bodies)
+    names = set(re.split(r"[\s,]+", tops.strip()))
+    if not names <= files.keys():
+        return []
+    by_end: dict[str, list[str]] = {}
+    for name in files:
+        for at in range(len(name) + 1):
+            by_end.setdefault(name[at:], []).append(name)
+    values = OPTION_VALUE.findall(options)
+    known = (macros.keys() | {"`" + name for name, _ in values}) - {
+        "`" + name for name, value in values if not PLAIN_VALUE.fullmatch(value)}
+    reached = {path for path, scan in scans.items() if scan["always"]}
+    pending = [(names | set(OPTION_NAME.findall(options)), set(), set()), *(scans[path]["names"] for path in reached)]
+    seen: set = set()
+    while pending:
+        uses, expands, joins = pending.pop()
+        joins = {("" if start in known else start, end) for start, end in joins} - seen
+        if any(not UVM_MACRO.match(name) for name in expands - known) or ("", "") in joins:
+            return []
+        matched: set = set()
+        for start, end in joins:
+            found = {name for name in by_end.get(end, ()) if name.startswith(start)
+                     and (name[0] == "`") == (start[:1] == "`")}
+            if start[:1] == "`" and not found and not UVM_MACRO.match(start):
+                return []
+            matched |= found
+        for name in (uses & files.keys() | matched) - seen:
+            if not files[name]:  # loadable
+                return []
+            pending.extend(macros.get(name, ()))
+            pending.extend(scans[path]["names"] for path in files[name] - reached)
+            reached |= files[name]
+        seen |= uses | matched | joins
+    return sorted(str(path.relative_to(root)) for path in scans.keys() - reached if path.is_relative_to(root))
+
+
+def record_not_exercised(root: Path, args, paths, details: dict) -> list[str]:
+    options = " ".join([args.context, *details["defines"]])
+    compiled = {path for path in details["sources"] if not re.fullmatch(MODEL_SUFFIX, path.suffix[1:], re.I)}
+    if ("-y" in details["filelist_args"] or any(path.suffix not in HDL_SUFFIXES for path in compiled)
+            or re.search(r"[$`~*?{]", args.context) or "$" in options  # the shell or the simulator expands these
+            # The UVM runner names no top to VCS, which then runs every module that nothing instantiates.
+            or (args.tool == "vcs" and args.context.startswith("uvm:"))):
+        return []
+    verilator = args.tool == "verilator"  # it loads a missing module from an include or its working directory
+    makefiles = [(root / name).resolve() for name in args.dependency
+                 if Path(name).name == "Makefile" or Path(name).suffix == ".mk"]
+    for path in makefiles:  # a cocotb Makefile holds the simulator options, and cocotb reads some from the environment
+        text = re.sub(r"\\\r?\n", " ", path.read_text(errors="replace"))
+        for name in re.findall(r"(?m)^\s*(?:-|s)?include\s+(.+)", text):
+            if "Makefile.sim" not in name and (path.parent / name.strip()).resolve() not in makefiles:
+                return []
+        text += "".join(f"\n{name}={os.environ[name]}" for name in
+                        ("COMPILE_ARGS", "EXTRA_ARGS", "VERILOG_INCLUDE_DIRS") if name in os.environ)
+        # A variable or function in the options can hold anything; one that is a directory matters to Verilator only.
+        readable = re.sub(MAKE_INCLUDES + ("" if verilator else r"|(?:-I|\+incdir\+)\S*"), " ", text)
+        if re.search(r"(?m)^.*(?:_ARGS" + (r"|VERILOG_INCLUDE_DIRS" if verilator else "") + r")\b.*\$", readable):
+            return []
+        options += "\n" + text
+    if EXTRA_SOURCES.search(options) or re.search(r"\.s?v[hp]?\b", args.context):
+        return []
+    loadable = set()
+    if verilator:
+        recorded = set(paths)
+        directories = {*details["includes"], *(
+            Path(base, word) for base in (root, args.outdir, *(path.parent for path in makefiles))
+            for word in {"", *OPTION_WORD_BREAK.split(options)} if os.path.isdir(os.path.join(base, word)))}
+        loadable = {path.stem for directory in directories for path in directory.glob("*")
+                    if path.suffix in ("", ".v", ".sv") and path.is_file() and path.resolve() not in recorded}
+    return not_exercised(root, args.top, compiled, paths, options, loadable)
 
 
 def seed_log_sizes(paths: list[str], runtime_digest: str) -> list[int]:
@@ -441,12 +628,16 @@ def begin_record(args) -> Path:
             raise ValueError("compiled artifacts changed or are missing; compile again before running")
         sources = build["sources"]
         identity = build.get("source_identity", {})
+        unreached = build.get("not_exercised")
     else:
-        sources = {str(path): digest(path) for path in source_paths(root, args.source, args.filelist, extra_includes=args.include_dir)}
+        details: dict = {}
+        paths = source_paths(root, args.source, args.filelist, details, extra_includes=args.include_dir)
+        sources = {str(path): digest(path) for path in paths}
         for name in args.dependency:
             dependency = (root / name).resolve(strict=True)
             sources[str(dependency)] = digest(dependency)
         identity = source_identity(sources)
+        unreached = record_not_exercised(root, args, paths, details)
     if not sources:
         raise ValueError("simulation evidence requires identifiable source inputs")
     record = {"schema_version": 1, "run_id": uuid.uuid4().hex, "root": str(root),
@@ -455,6 +646,8 @@ def begin_record(args) -> Path:
               "runner_pid": args.runner_pid or os.getppid(),
               "runner_identity": process_identity(args.runner_pid or os.getppid()), "host": socket.gethostname(),
               "compile_only": args.compile_only, "artifact_paths": args.artifact}
+    if unreached:
+        record["not_exercised"] = unreached  # relative to root, so evidence from an execution host still names them
     if getattr(args, "seeds", None) is not None:
         record["seeds"] = args.seeds.split()
         record["runtime_args"] = getattr(args, "runtime_args", "")
@@ -525,6 +718,9 @@ def finish(args) -> int:
         data: dict = json.loads(index.read_text()) if index.is_file() else {"schema_version": 1, "runs": []}
         data["runs"].append(record)
         atomic_json(index, data)
+    if verdict == "PASS" and record.get("not_exercised"):
+        print(f"[{getattr(args, 'label', 'run_sim')}] not verified by this run, because {record['top']} never "
+              f"instantiates {name_list(record['not_exercised'])}")
     print(f"[{getattr(args, 'label', 'run_sim')}] verdict={verdict}; evidence={target}")
     return args.exit_code if args.exit_code else (0 if verdict in ("PASS", "COMPILED") else 3)
 
@@ -716,8 +912,20 @@ def has_implicit_top(record: dict) -> bool:
     return bool(flag and context.startswith(tool + "|") and not context.endswith(f"|{flag} {top}"))
 
 
-def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, list]:
-    """Clear current files with an intact PASS and no unresolved failed case."""
+def name_list(names: list) -> str:
+    return ", ".join(names[:10]) + (f", and {len(names) - 10} more" if len(names) > 10 else "")
+
+
+def exercised(record: dict, files) -> set[str]:
+    """Files the simulated top uses; a record without not_exercised speaks for every source."""
+    return set(files) - {str(Path(record["root"]) / name) for name in record.get("not_exercised") or ()}
+
+
+def assess_records(tracked: set[str], records: list, unused: dict | None = None) -> tuple[set[str], list, list]:
+    """Clear current files with an intact PASS and no unresolved failed case.
+
+    unused collects files that a current PASS compiled but did not exercise, with that run's top.
+    """
     remaining = set(tracked)
     used = []
     passed_at: dict[tuple, float] = {}
@@ -757,10 +965,14 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
                     if legacy_case:
                         legacy_key = (legacy_case, seed)
                         legacy_passed_at[legacy_key] = max(legacy_passed_at.get(legacy_key, 0), record.get("started_at", 0))
+                # A rerun resolves its failed case above even when it exercises none of the tracked files.
+                if unused is not None:
+                    unused.update(dict.fromkeys(hit - exercised(record, hit), record.get("top")))
+                hit = exercised(record, hit)
                 if remaining & hit:
                     used.append((record, remaining & hit))
                     remaining -= hit
-            else:
+            elif hit := exercised(record, hit):
                 for seed in record.get("failed_seeds") or seeds:
                     # Older bundled records omitted seed identity, so a new passing seed
                     # cannot certify the old failing seed. verify-run already stored argv.
@@ -781,12 +993,12 @@ def assess_records(tracked: set[str], records: list) -> tuple[set[str], list, li
     return remaining, used, unresolved
 
 
-def clearing(root: Path, tracked: set[str], index: Path, failures=None) -> tuple[set[str], list]:
+def clearing(root: Path, tracked: set[str], index: Path, failures=None, unused=None) -> tuple[set[str], list]:
     try:
         records = json.loads(index.read_text())["runs"]
     except (OSError, ValueError, KeyError, TypeError):
         records = []
-    remaining, used, unresolved = assess_records(tracked, records)
+    remaining, used, unresolved = assess_records(tracked, records, unused)
     if failures is not None:
         failures.extend(unresolved)
     return remaining, used
@@ -828,7 +1040,7 @@ def running_cover(root: Path, tracked: set[str], runs: Path) -> bool:
                     or not unchanged(record["sources"], record.get("source_identity"))):
                 continue
             os.kill(record["runner_pid"], 0)
-            covered.update(record["sources"])
+            covered.update(exercised(record, record["sources"]))
         except (OSError, ValueError, KeyError, TypeError):
             continue
     return bool(tracked) and tracked <= covered

@@ -1,14 +1,15 @@
 # RTL Bug Fix Policy
 
-## Mandatory 4-Step Sequence (per module)
+## Fix Sequence (per module)
 
-1. **Analyze** → identify root cause and affected modules
-2. **Fix + Lint** → modify RTL, run `verilator --lint-only -Wall` (max 3 lint rounds)
-3. **TB** → create or update testbench (at least 1 test per modified module)
-4. **Functional Verification** → run simulation, ALL tests must PASS
+1. **Analyze** → root cause and affected modules
+2. **Fail** → add the reproduction to the module's existing testbench, keeping its format and signal names. Run it once on unmodified RTL. The run must fail with the reported symptom; a compile error is not a reproduction.
+   - A CDC or formal tool report, or an already recorded failing run on this RTL, is also failing evidence.
+   - If it passes, report "not reproduced" with the command and log, and stop before changing RTL.
+3. **Fix + Lint** → modify RTL, then `lint/scripts/run_lint.sh` with the module's filelist (max 3 lint rounds)
+4. **Pass** → rerun the unchanged bench with the same simulator, top and arguments; ALL tests must PASS. After a CDC or formal report, rerun that tool and the module's testbench.
 
-Each step can only proceed after the previous step is complete.
-Lint is a necessary condition, NOT sufficient — simulation is required.
+Lint is necessary, NOT sufficient. A PASS without the earlier FAIL does not show that the fix works.
 
 ## Parallel UNIT_FIX Decision Tree
 
@@ -19,15 +20,15 @@ Lint is a necessary condition, NOT sufficient — simulation is required.
 | INTEGRATION_FIX (cross-module) | Always sequential | No |
 | Mixed UNIT_FIX + INTEGRATION_FIX | INTEGRATION_FIX first, then UNIT_FIX in parallel | Partial |
 
-Verification-done marker created ONLY after ALL parallel fixes pass functional verification.
+The cycle is complete ONLY after ALL parallel fixes pass step 4.
 
 ## Phase 5→4 Feedback Mode
 
 | Fix Type | After Fix | Re-verify |
 |----------|-----------|-----------|
-| UNIT_FIX (SVA fail) | lint → unit TB → unit sim | Only affected Phase 5 sub-phase |
-| UNIT_FIX (sim fail) | lint → unit TB → unit sim | Only affected Phase 5 sub-phase |
-| INTEGRATION_FIX | lint → unit TB + integration TB → sim | 5b + 5c |
+| UNIT_FIX (SVA fail) | lint → unit sim | Only affected Phase 5 sub-phase |
+| UNIT_FIX (sim fail) | lint → same unit sim | Only affected Phase 5 sub-phase |
+| INTEGRATION_FIX | lint → unit sim + integration sim | 5b + 5c |
 
 In feedback mode: lesson-learned recording is **mandatory** (not just recommended).
 
@@ -37,12 +38,6 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 - Cannot write TB (no ref model) → write minimal self-checking TB, report ref model requirement to user
 - Simulation fails after 2 fix iterations → escalate to waveform-analyzer + rtl-bug-repro skill
 - Simulator not installed → eda-runner provides installation instructions
-
-## TB Signal Naming Convention
-
-- `dut.sys_clk`, `dut.sys_rst_n` (clock/reset)
-- `dut.i_*`, `dut.o_*` (input/output ports)
-- TB check: `ls sim/*/test_*.py sim/*/tb_*.sv 2>/dev/null`
 
 ## Advanced Rules
 
@@ -61,14 +56,9 @@ In feedback mode: lesson-learned recording is **mandatory** (not just recommende
 ## Final Checklist
 
 - [ ] Bug root cause identified
+- [ ] **Failing evidence recorded on unmodified RTL, matching the reported symptom**
 - [ ] RTL fix complete
-- [ ] Lint passed (verilator --lint-only -Wall, 0 errors)
-- [ ] TB created or updated (at least 1 test per modified module)
-- [ ] Bug reproduction scenario included as a test case
-- [ ] **Functional simulation executed (cocotb or verilator sim)**
-- [ ] **All tests PASS**
-- [ ] **Verification-done marker created (.rat/state/rtl-verify-done)**
-- [ ] TB signal naming convention followed
+- [ ] Lint passed (`lint/scripts/run_lint.sh` prints `Result: PASS`)
+- [ ] **Same bench, simulator, top and arguments: all tests PASS on the fixed RTL**
 - [ ] Multi-module failures classified (UNIT_FIX vs INTEGRATION_FIX)
 - [ ] Independent UNIT_FIX modules fixed in parallel (not sequentially)
-- [ ] All parallel fixes passed functional verification before verify-done marker

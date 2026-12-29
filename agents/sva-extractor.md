@@ -128,20 +128,19 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       input logic sys_clk, sys_rst_n, i_valid, o_valid, i_ready
     );
       default clocking @(posedge sys_clk); endclocking
-      default disable iff (!sys_rst_n);
 
       // REQ-0001: output valid only after input valid
       ap_valid_sequence: assert property (
-        o_valid |-> $past(i_valid, LATENCY)
+        disable iff (!sys_rst_n) o_valid |-> $past(i_valid, LATENCY)
       );
 
-      // REQ-0005: no output valid during reset
+      // REQ-0005: no output valid during reset (so no disable iff here)
       ap_no_valid_in_reset: assert property (
-        disable iff (1'b0) !sys_rst_n |-> !o_valid
+        !sys_rst_n |-> !o_valid
       );
 
       // Cover: verify output valid is reachable
-      cp_output_reachable: cover property (o_valid);
+      cp_output_reachable: cover property (disable iff (!sys_rst_n) o_valid);
     endmodule
     ```
 

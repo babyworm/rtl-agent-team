@@ -136,3 +136,12 @@ def test_uvm_clocking_block_waits_do_not_attach_iff_to_clocking_items():
         "Slang rejects `@(clocking_item iff condition)`; wait on the clocking "
         "item first and test the sampled signal in a loop"
     )
+
+
+def test_no_example_uses_default_disable_iff():
+    """CI's Verilator 5.020 rejects it, and it switches reset checks off in reset."""
+    files = [*(REPO_ROOT / "agents").glob("*.md"),
+             *(p for p in SKILLS_DIR.rglob("*") if p.suffix in {".md", ".sv", ".svh", ".sva"})]
+    used = [str(p.relative_to(REPO_ROOT)) for p in files
+            if re.search(r"^\s*default disable iff", p.read_text(encoding="utf-8"), re.M)]
+    assert used == []

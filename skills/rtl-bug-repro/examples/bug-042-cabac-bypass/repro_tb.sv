@@ -44,16 +44,14 @@ module repro_tb;
 
   // ─── Waveform Dump ─────────────────────────────────────────────────────
   initial begin
-    $dumpfile("sim/bugs/BUG-042/repro_tb.vcd");
+    $dumpfile("repro_tb.vcd");  // run_sim.sh runs inside --outdir
     $dumpvars(0, repro_tb);
   end
 
   // ─── Timeout (fail_cycle + margin) ─────────────────────────────────────
   initial begin
     repeat (L_FAIL_CYCLE + L_MARGIN) @(posedge sys_clk);
-    $display("ERROR: Timeout — bug did NOT reproduce within %0d cycles",
-             L_FAIL_CYCLE + L_MARGIN);
-    $finish(1);
+    $fatal(1, "RAT_TIMEOUT: no verdict within %0d cycles", L_FAIL_CYCLE + L_MARGIN);
   end
 
   // ─── Reset + Minimal Stimulus ──────────────────────────────────────────
@@ -89,14 +87,12 @@ module repro_tb;
     // Check at the expected failure cycle: bypass output must equal i_bin (0)
     wait (o_bit_valid);
     @(negedge sys_clk);
-    if (o_bin_val !== 1'b0) begin
-      $display("BUG REPRODUCED at cycle %0d: expected o_bin_val=0, got %b",
-               L_FAIL_CYCLE, o_bin_val);
-      $finish(0);  // success: bug reproduced
-    end
+    if (o_bin_val !== 1'b0)
+      $fatal(1, "BUG REPRODUCED at cycle %0d: expected o_bin_val=0, got %b",
+             L_FAIL_CYCLE, o_bin_val);
 
-    $display("Bug NOT reproduced — stimulus may need adjustment");
-    $finish(1);
+    $display("RAT_SIM_PASS: BUG-042 did not reproduce");
+    $finish;
   end
 
 endmodule

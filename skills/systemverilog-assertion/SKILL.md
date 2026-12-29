@@ -45,10 +45,15 @@ assumed known. Target standard: **IEEE 1800-2012** for SVA and verification code
 
 ### 2.1 Basic Structure
 ```systemverilog
-// All concurrent assertions use default clocking + disable iff
+// Default clocking once; the reset in every property
 default clocking cb @(posedge sys_clk); endclocking
-default disable iff (!sys_rst_n);
+
+a_valid_no_x: assert property (
+  disable iff (!sys_rst_n) !$isunknown(o_valid)
+) else $error("[%m] o_valid is X/Z at %0t", $time);
 ```
+Do not use `default disable iff`: Verilator accepts it only from 5.032, and Ubuntu 24.04 ships 5.020.
+A check of reset itself has no `disable iff`: `assert property (!sys_rst_n |=> o_empty)`.
 
 ### 2.2 Past-Valid Guard
 The $past() value is invalid on the first cycle after reset, so use a guard:
@@ -60,21 +65,25 @@ always_ff @(posedge sys_clk or negedge sys_rst_n) begin
 end
 
 // Always check past_valid when using $past
-a_data_stable: assert property (
-  past_valid && $rose(i_valid) |-> ##1 $stable(i_data)
-) else $error("Data must be stable after valid rises");
+a_o_data_stable: assert property (
+  disable iff (!sys_rst_n) past_valid && $past(o_valid && !i_ready) |-> $stable(o_data)
+) else $error("[%m] o_data changed while stalled at %0t", $time);
 ```
+Qualify stability with the stall (`valid && !ready`), not with `$rose(valid)`: at full rate
+data legally changes every cycle.
 
 ## 3. Assertion Hygiene (Project Requirements)
 
+- `assert` what the DUT drives, `assume` what the environment drives. An `assert` on inputs
+  alone passes a DUT that loses data
 - Every assertion has a label (per §1 naming) AND a failure message: `else $error("[%m] ... at %0t", $time)`
 - Concurrent asserts at module scope only — never `assert property` inside `always_comb`,
   never bare immediate `assert(sig)` inside `always_ff` (simulation-only, invisible to formal)
 - Unknown checks use `$isunknown`; verify assertion reachability with `cover property`
 - Minimize `assume property` (over-constraining discards traces); validate assumes with cover
-- One-hot/mutex: `a_onehot_grant: assert property ($onehot0(o_grant));` — mutual exclusion:
-  `assert property (!(o_read_en && o_write_en));`
-- Bounded liveness: `a_req_ack: assert property (i_req |-> ##[1:MAX_LATENCY] o_ack);`
+- One-hot/mutex: `a_onehot_grant: assert property (disable iff (!sys_rst_n) $onehot0(o_grant));` — mutual exclusion:
+  `assert property (disable iff (!sys_rst_n) !(o_read_en && o_write_en));`
+- Bounded liveness: `a_req_ack: assert property (disable iff (!sys_rst_n) i_req |-> ##[1:MAX_LATENCY] o_ack);`
   (unbounded eventually is unprovable by BMC — see §5.3)
 - Handshake pattern reference: `templates/sva-bind-template.sv`; FIFO safety/liveness:
   `examples/fifo-sva-example.sv`
@@ -87,7 +96,7 @@ modify the RTL module. The checker module ports mirror the RTL port names verbat
 ```systemverilog
 bind my_module sva_my_module_checker u_sva_checker (.*);
 ```
-Complete scaffold (checker module + default clocking/disable + bind): `templates/sva-bind-template.sv`.
+Complete scaffold (checker module + default clocking + bind): `templates/sva-bind-template.sv`.
 
 ## 5. SymbiYosys Integration
 
@@ -112,7 +121,8 @@ sv2v rtl/{module}/*.sv -o rtl/{module}/{module}_v2v.v
 | Cover | Verify reachability of cover points | `mode cover` |
 
 ### 5.2 assume vs assert
-- `assume`: input constraint for formal tool (behaves like assert in simulation)
+- `assume`: input constraint for formal tool (behaves like assert in simulation,
+  where a failure means a testbench or upstream bug, not a DUT bug)
 - `assert`: property under verification
 - In formal, traces violating assume are discarded (beware of over-constraining!)
 
@@ -128,7 +138,7 @@ This skill is not executed directly. It is referenced by agents that generate SV
 </Tool_Usage>
 
 <Examples>
-Bind file with default clocking/disable, past_valid guard, and labeled+messaged assertions:
+Bind file with default clocking, per-property `disable iff`, past_valid guard, and labeled+messaged assertions:
 `templates/sva-bind-template.sv` and `examples/fifo-sva-example.sv`.
 </Examples>
 
@@ -140,7 +150,7 @@ Bind file with default clocking/disable, past_valid guard, and labeled+messaged 
 
 <Final_Checklist>
 - [ ] Use bind file approach (minimize direct insertion inside RTL)
-- [ ] `default clocking` / `default disable iff` configured
+- [ ] `default clocking` configured; `disable iff` in every property except reset checks
 - [ ] past_valid guard present when using $past
 - [ ] `else $error(...)` failure message on all asserts
 - [ ] Label naming: `a_` (assert), `m_` (assume), `c_` (cover)

@@ -22,16 +22,22 @@
 
 ### 1. Valid/Ready Handshake (AXI-style)
 ```systemverilog
-// Data must be stable while valid is high and ready is low
+// Assert what the DUT drives: output data is stable while stalled
 ap_data_stable: assert property (
   @(posedge sys_clk) disable iff (!sys_rst_n)
-  (i_valid && !o_ready) |=> $stable(i_data)
+  (o_valid && !i_ready) |=> $stable(o_data)
 );
 
-// Valid must not deassert without ready
+// Output valid must not deassert without ready
 ap_valid_hold: assert property (
   @(posedge sys_clk) disable iff (!sys_rst_n)
-  (i_valid && !o_ready) |=> i_valid
+  (o_valid && !i_ready) |=> o_valid
+);
+
+// Assume the same rules for what the environment drives
+am_input_hold: assume property (
+  @(posedge sys_clk) disable iff (!sys_rst_n)
+  (i_valid && !o_ready) |=> i_valid && $stable(i_data)
 );
 
 // No output valid during reset
@@ -43,16 +49,17 @@ ap_no_valid_in_reset: assert property (
 
 ### 2. FIFO Safety
 ```systemverilog
-// No write when full
-ap_no_write_when_full: assert property (
+// No overflow: a write when full changes nothing (use an assume instead if the
+// spec makes it an illegal input)
+ap_no_overflow: assert property (
   @(posedge sys_clk) disable iff (!sys_rst_n)
-  (full && i_wr_en) |-> 1'b0  // should never happen
+  (full && i_wr_en && !i_rd_en) |=> $stable(count)
 );
 
-// No read when empty
-ap_no_read_when_empty: assert property (
+// No underflow: a read when empty changes nothing
+ap_no_underflow: assert property (
   @(posedge sys_clk) disable iff (!sys_rst_n)
-  (empty && i_rd_en) |-> 1'b0
+  (empty && i_rd_en && !i_wr_en) |=> $stable(count)
 );
 
 // Count bounded

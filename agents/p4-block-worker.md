@@ -145,7 +145,8 @@ Task(
 ### 4. Lint (in worktree)
 
 ```python
-Bash(f"cd {worktree_path} && verilator --lint-only -Wall rtl/{block}/{block}.sv")
+# If the filelist is missing, write it first: +incdir+ lines, packages, then sources.
+Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool auto --top {block} -f rtl/filelist_{block}.f")
 ```
 
 If lint fails, fix and re-lint up to 3 rounds. After 3 failures, report to coordinator.

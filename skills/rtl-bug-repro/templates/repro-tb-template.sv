@@ -37,18 +37,18 @@ module repro_tb;
   initial {{DOMAIN}}_clk = 1'b0;
   always #(L_CLK_PERIOD / 2) {{DOMAIN}}_clk = ~{{DOMAIN}}_clk;
 
-  // ─── Waveform Dump ─────────────────────────────────────────────────────
+  // ─── Waveform Dump (run_sim.sh runs inside --outdir) ───────────────────
   initial begin
     `ifdef FSDB_DUMP
-      $fsdbDumpfile($sformatf("sim/bugs/{{BUG_ID}}/repro_tb.fsdb"));
+      $fsdbDumpfile("repro_tb.fsdb");
       $fsdbDumpvars(0, repro_tb, "+all");
     `endif
     `ifdef SHM_DUMP
-      $shm_open($sformatf("sim/bugs/{{BUG_ID}}/repro_tb.shm"));
+      $shm_open("repro_tb.shm");
       $shm_probe(repro_tb, "ASMC");
     `endif
     `ifdef VCD_DUMP
-      $dumpfile($sformatf("sim/bugs/{{BUG_ID}}/repro_tb.vcd"));
+      $dumpfile("repro_tb.vcd");
       $dumpvars(0, repro_tb);
     `endif
   end
@@ -56,7 +56,7 @@ module repro_tb;
   // ─── Timeout (fail_cycle + margin) ─────────────────────────────────────
   initial begin
     repeat (L_FAIL_CYCLE + L_MARGIN) @(posedge {{DOMAIN}}_clk);
-    $fatal(1, "RAT_TIMEOUT: bug did NOT reproduce within %0d cycles", L_FAIL_CYCLE + L_MARGIN);
+    $fatal(1, "RAT_TIMEOUT: no verdict within %0d cycles", L_FAIL_CYCLE + L_MARGIN);
   end
 
   // ─── Reset + Minimal Stimulus ──────────────────────────────────────────
@@ -79,15 +79,14 @@ module repro_tb;
     // Wait for expected failure cycle
     repeat (L_FAIL_CYCLE) @(posedge {{DOMAIN}}_clk);
 
-    // TODO: Check for the failure condition
-    // if (u_dut.o_signal !== expected_value) begin
-    //   $display("BUG REPRODUCED at cycle %0d: expected 0x%0h, got 0x%0h",
-    //            L_FAIL_CYCLE, expected_value, u_dut.o_signal);
-    //   $finish(0);  // success: bug reproduced
-    // end
-
-    $display("Bug NOT reproduced — stimulus may need adjustment");
-    $fatal(1, "Bug reproduction did not complete");
+    // TODO: Replace the $fatal below with the check. It fails while the bug
+    // exists and passes on fixed RTL, so the same TB shows both.
+    // if (o_signal !== expected_value)
+    //   $fatal(1, "BUG REPRODUCED at cycle %0d: expected 0x%0h, got 0x%0h",
+    //          L_FAIL_CYCLE, expected_value, o_signal);
+    // $display("RAT_SIM_PASS: {{BUG_ID}} did not reproduce");
+    // $finish;
+    $fatal(1, "{{BUG_ID}} has no failure check");
   end
 
 endmodule

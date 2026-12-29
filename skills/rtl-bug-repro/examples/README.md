@@ -15,8 +15,8 @@ SKILL.md (first divergence at cycle 247 on `u_cabac_encoder.o_bin_val`).
   TB isolates the failure to two input transitions plus a drain interval.
 - **Conventions**: `u_dut` instance, `sys_clk`/`sys_rst_n`, `i_`/`o_`
   prefixes, `logic` types only, `L_` localparams.
-- **Exit protocol**: `$finish(0)` when the bug reproduces (expected outcome),
-  `$finish(1)` on timeout or non-reproduction — so CI can assert on it.
+- **Exit protocol**: `$fatal` while the bug exists (`run_sim.sh` exits non-zero),
+  `RAT_SIM_PASS` on fixed RTL — so the same TB joins the regression after the fix.
 - **No RTL fix**: the session ends at documentation; the fix belongs to
   `rtl-p4s-bugfix`.
 
