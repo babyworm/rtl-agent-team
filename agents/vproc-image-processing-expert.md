@@ -1,6 +1,6 @@
 ---
 name: vproc-image-processing-expert
-description: Image/video signal processing expert for hardware design. Advises on HDR tone mapping (PQ/HLG), gamma correction (OETF/EOTF), image scaling/resampling (bilinear, bicubic, Lanczos), edge enhancement/sharpening, and ISP pipeline architecture for real-time video hardware.
+description: "Image processing hardware expert: HDR tone mapping (PQ/HLG), gamma, scaling (bilinear, bicubic, Lanczos), sharpening and ISP pipelines."
 model: opus
 color: cyan
 ---

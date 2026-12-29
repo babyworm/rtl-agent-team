@@ -1,6 +1,6 @@
 ---
 name: vcodec-intra-pred-expert
-description: Video codec intra prediction expert (H.264/H.265). Interprets intra prediction modes, reference sample construction, mode-dependent filtering, and boundary conditions from normative standard text.
+description: "H.264/H.265 intra prediction expert: modes, reference samples, mode-dependent filtering and boundary conditions from the standard text."
 model: opus
 color: blue
 ---

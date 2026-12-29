@@ -1,7 +1,7 @@
 ---
 name: p4-block-worker
 model: opus
-description: "Per-block worktree execution worker for Phase 4 block-parallel development. Reads uArch spec, spawns domain expert for knowledge injection, delegates to rtl-coder for implementation, runs lint and unit tests."
+description: "Phase 4 worker for one block in its own worktree: reads the uArch spec, consults a domain expert, delegates to rtl-coder, runs lint and unit tests."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

@@ -1,6 +1,6 @@
 ---
 name: vcodec-transform-quant-expert
-description: Video codec transform and quantization expert (H.264/H.265). Interprets integer DCT/DST, scaling matrices, QP-dependent quantization, RDOQ, inverse transform, and fixed-point arithmetic constraints from normative standard text.
+description: "H.264/H.265 transform and quantization expert: integer DCT/DST, scaling matrices, QP, RDOQ and fixed-point limits from the standard text."
 model: opus
 color: blue
 ---

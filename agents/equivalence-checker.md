@@ -1,6 +1,6 @@
 ---
 name: equivalence-checker
-description: Equivalence checking specialist. Verifies RTL-vs-netlist and RTL-vs-RTL functional equivalence after synthesis, optimization, or ECO changes. Supports Formality (fm_shell), Conformal LEC (lec), and Yosys (open-source fallback).
+description: "Equivalence checker for RTL-vs-netlist and RTL-vs-RTL after synthesis, optimization or ECO. Formality, Conformal LEC or Yosys."
 model: opus
 color: magenta
 disallowedTools: Edit

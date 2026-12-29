@@ -1,6 +1,6 @@
 ---
 name: vcodec-architecture-expert
-description: Codec HW architecture expert. Proven video codec architectures from IEEE literature. SRAM organization, fixed-point arithmetic, HW-friendly algorithm modifications. Participates in Research ★☆☆, Architecture ★★★, μArch ★★★, RTL ★★☆, Verify ★☆☆.
+description: "Video codec HW architecture expert: proven IEEE-literature architectures, SRAM organization, fixed-point math, HW-friendly algorithm changes."
 model: fable
 color: blue
 disallowedTools: Write, Edit

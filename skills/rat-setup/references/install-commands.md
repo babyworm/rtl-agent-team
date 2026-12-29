@@ -315,6 +315,11 @@ cmake -S "$HOME/tools/systemc-src" -B "$HOME/tools/systemc-src/build" \
 cmake --build "$HOME/tools/systemc-src/build" -j"$JOBS"
 cmake --install "$HOME/tools/systemc-src/build"
 export SYSTEMC_HOME="$HOME/.local"
+
+# slang-server (optional SystemVerilog LSP for Claude Code; checksum-verified release binary)
+CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(git rev-parse --show-toplevel 2>/dev/null || true)}"
+SLANG_SERVER_INSTALLER="${CLAUDE_PLUGIN_ROOT}/scripts/install-slang-server.sh"
+bash "$SLANG_SERVER_INSTALLER" install || echo "WARNING: slang-server was not installed; EDA tools are unaffected" >&2
 ```
 
 ## Docker fallback

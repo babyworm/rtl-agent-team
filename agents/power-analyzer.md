@@ -1,6 +1,6 @@
 ---
 name: power-analyzer
-description: Power analysis specialist. Reviews clock gating effectiveness, switching activity, power domain strategy, leakage/dynamic power estimates, and power budget compliance. Produces review reports in reviews/.
+description: "Power analyst: clock gating, switching activity, power domains, leakage/dynamic estimates and power budget compliance. Writes reviews/."
 model: opus
 color: red
 disallowedTools: Edit

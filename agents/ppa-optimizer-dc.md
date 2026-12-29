@@ -1,6 +1,6 @@
 ---
 name: ppa-optimizer-dc
-description: DC-based PPA optimization RTL patcher. Reads ppa-report.json + RTL + requirements.json, emits RTL unified diff + rationale + DC Tcl snippet. Timing-first heuristic. Never modifies files outside allowed_edit_scope.
+description: "DC-based, timing-first PPA patcher: reads ppa-report.json and RTL, emits an RTL diff, rationale and DC Tcl. Stays inside allowed_edit_scope."
 model: opus
 color: orange
 skills: [systemverilog]

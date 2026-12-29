@@ -137,8 +137,13 @@ def main(root, state):
     return 0
 
 
-if __name__ == "__main__":
+def run(argv):
+    """Exit status for ROOT STATE; malformed input or an unreadable tree is a failure."""
     try:
-        sys.exit(main(Path(sys.argv[1]).resolve(), Path(sys.argv[2])))
+        return main(Path(argv[0]).resolve(), Path(argv[1]))
     except (OSError, ValueError, TypeError, AttributeError):
-        sys.exit(1)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(run(sys.argv[1:]))

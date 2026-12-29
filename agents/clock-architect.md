@@ -1,6 +1,6 @@
 ---
 name: clock-architect
-description: Clock and reset architecture specialist. Reviews clock tree design, clock distribution strategy, clock gating structure, PLL/MMCM configuration, clock mux safety, skew budgets, reset tree topology, reset synchronization, and reset sequencing. Produces review reports in reviews/.
+description: "Clock and reset architecture reviewer: clock tree, gating, PLL/MMCM, mux safety, skew, reset tree and sequencing. Writes reviews/."
 model: fable
 color: red
 disallowedTools: Edit

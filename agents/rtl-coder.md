@@ -1,6 +1,6 @@
 ---
 name: rtl-coder
-description: SystemVerilog RTL coder (lowRISC style + project overrides). Writes synthesizable, lint-clean RTL following project conventions (snake_case, i_/o_ prefixes, clk/{domain}_clk, rst_n/{domain}_rst_n, typedef enum/struct packed, u_ instances, UPPER_CASE params, always_ff/always_comb). One module per file. Runs lint after every write.
+description: "SystemVerilog RTL coder (lowRISC style plus project overrides). Writes synthesizable, lint-clean RTL, one module per file, linting after each write."
 model: opus
 color: magenta
 skills: [systemverilog]

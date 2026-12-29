@@ -1,6 +1,6 @@
 ---
 name: regression-analyzer
-description: Regression analysis specialist. Tracks multi-seed pass/fail trends, detects flaky tests, analyzes coverage convergence, and identifies seed-bug correlations. Produces regression reports in reviews/.
+description: "Regression analyst: multi-seed pass/fail trends, flaky tests, coverage convergence and seed-bug correlation. Writes reviews/."
 model: opus
 color: blue
 disallowedTools: Edit

@@ -14,7 +14,7 @@ RTL 설계와 검증을 위한 Claude Code 플러그인입니다. 91개 전문 A
 
 **설계에 앞서 EDA 실행 환경부터 확인하세요.** 린트·시뮬레이션·합성은 해당 단계에 필요한 도구가 실제로 실행되어야 검증 결과를 남길 수 있습니다. 플러그인의 훅과 도우미 스크립트에는 Python 3.9 이상이 필요하며, `rat-setup`과 `rat-doctor`가 이를 확인합니다. [EDA 설정 가이드](plugin_docs/eda-setup-guide.md)
 
-Claude Code에서 배포 버전(v1.0.2)을 설치합니다.
+Claude Code에서 배포 버전(v1.0.3)을 설치합니다.
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -40,6 +40,19 @@ Verilator 4.x에서는 함께 설치한 C++ 테스트벤치로 같은 메모리�
 원격 EDA를 사용할 때는 `rat-setup`에 SSH 별칭과 실행할 단계를 알려 주세요.
 필요하면 사이트 초기화 스크립트도 지정합니다. 개인 기본 사이트는 프로젝트
 초기화 전에도 사용할 수 있습니다. 접속 정보는 플러그인 저장소 밖에 보관합니다. [EDA 및 Docker 설정](plugin_docs/eda-setup-guide.md)
+
+Claude Code에서 SystemVerilog 진단, hover, 정의로 이동 기능을 쓰려면 언어 서버를
+설치합니다. `rat-setup`이 설치를 처리하며, 플러그인 디렉토리에서 스크립트를 직접
+실행해도 됩니다. 설치한 뒤에는 `/reload-plugins`를 실행합니다.
+
+```bash
+bash scripts/install-slang-server.sh install
+```
+
+고정된 버전의 slang-server를 `~/.local/bin`에 내려받고 SHA-256을 확인합니다. 실행할 수
+있는 배포 바이너리가 없는 환경에서는 소스로 빌드합니다. 언어 서버는 이 플러그인이 이미
+등록하므로, `systemverilog-lsp` 플러그인은 RTL Agent Team 없이 언어 서버만 쓸 때
+필요합니다.
 
 ## 주요 명령
 

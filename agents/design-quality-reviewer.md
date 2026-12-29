@@ -1,6 +1,6 @@
 ---
 name: design-quality-reviewer
-description: Cross-phase design consistency auditor with objective traceability metrics and threshold-based PASS/FAIL. Produces reviews/phase-6-review/design-review.md. Verifies Spec→Arch→μArch→RTL hierarchical coherence.
+description: "Phase 6 cross-phase consistency audit with traceability metrics and PASS/FAIL (design-review.md): Spec→Arch→μArch→RTL coherence."
 model: opus
 color: blue
 disallowedTools: Edit

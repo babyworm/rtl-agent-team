@@ -559,17 +559,17 @@ This block is the single source for SessionStart routing injection.
 # RTL Agent Team — Active Project Rules
 
 ## Pipeline Rules (Rule 5 hard-enforced; others advisory)
-1. No RTL coding without specification (run spec-analyst first) — policy
-2. No Testbench without Reference Model — policy
-3. No synthesis without RTL code — policy
-4. No Formal verification without passing Lint — policy (skill warning)
+1. No RTL coding without specification (run spec-analyst first)
+2. No Testbench without Reference Model
+3. No synthesis without RTL code
+4. No Formal verification without passing Lint
 5. **No completion after RTL modification without functional verification** (lint alone is insufficient) — HARD (rtl-verify-stop-gate.sh; `verification.stop_gate` notify/off relaxes it, the user's decision; ask first)
-6. No Phase 5 without per-module unit tests upon Phase 4 completion + Stream B early verification artifacts — policy (skill warning)
-7. Phase 5 FAIL → max 2 Phase 4 feedback loops; escalate to user if exceeded — policy (orchestrator counter)
-8. No Phase 6 without Phase 5 PASS (final-compliance.md verdict=PASS required) — policy (skill warning)
+6. No Phase 5 without per-module unit tests upon Phase 4 completion + Stream B early verification artifacts
+7. Phase 5 FAIL → max 2 Phase 4 feedback loops; escalate to user if exceeded
+8. No Phase 6 without Phase 5 PASS (final-compliance.md verdict=PASS required)
 9. Phase 7 is exempt — free exploration allowed without pipeline Gate
-10. No DC-based PPA optimization without Phase 5 PASS — policy (skill warning)
-11. Every PPA-Opt iteration must pass equivalence + smoke before the patch is accepted; on failure, roll back — policy (orchestrator guard)
+10. No DC-based PPA optimization without Phase 5 PASS
+11. Every PPA-Opt iteration must pass equivalence + smoke before the patch is accepted; on failure, roll back
 
 ## Iron Requirements Protocol
 - Each phase produces iron-requirements.json (binding constraints for downstream) and open-requirements.json (homework for next phase)
@@ -596,11 +596,7 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | BFM, bus functional model, SystemC | `/rtl-agent-team:bfm-develop` |
 | microarchitecture, uarch | `/rtl-agent-team:rtl-p3-uarch-design` |
 | DSE, design space exploration | `/rtl-agent-team:rat-dse` |
-| Phase 1 team, research team, parallel research | `/rtl-agent-team:p1-spec-research` team mode |
-| Phase 2 team, arch team, parallel architecture | `/rtl-agent-team:p2-arch-design` team mode |
-| Phase 3 team, uarch team, parallel uarch | `/rtl-agent-team:rtl-p3-uarch-design` team mode |
 | refc to RTL, C model to hardware, refc to P5, implement refc in RTL | `/rtl-agent-team:rat-refc-to-p5` |
-| spec to uarch team, Phase 1-3 team | `/rtl-agent-team:rat-p1p3-spec-uarch` team mode |
 | spec to uarch, Phase 1-3, design only | `/rtl-agent-team:rat-p1p3-spec-uarch` |
 | uarch to verify, Phase 4-5, RTL from uarch | `/rtl-agent-team:rat-p4p5-impl-verify` |
 | RD eval, BD-PSNR, codec quality | `/rtl-agent-team:codec-rd-eval` |
@@ -608,7 +604,6 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | rapid rtl, P4 rapid, sanity integration, fast implementation loop | `/rtl-agent-team:rtl-p4-rapid-impl` |
 | bug fix, RTL fix, RTL bug | `/rtl-agent-team:rtl-p4s-bugfix` |
 | RTL coding, module implementation | `/rtl-agent-team:rtl-p4-implement` |
-| Phase 4 team, implement team, parallel implement | `/rtl-agent-team:rtl-p4-implement` team mode |
 | block parallel, worktree parallel, 6-block | `/rtl-agent-team:rtl-p4-block-parallel` |
 | refactoring (RTL context) | `/rtl-agent-team:rtl-p4s-refactor` |
 | unit test (RTL context) | `/rtl-agent-team:rtl-p4s-unit-test` |
@@ -620,8 +615,7 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | functional closure, P5A, deep functional verification, hierarchical functional closure | `/rtl-agent-team:rtl-p5a-functional-closure` |
 | silicon validation, P5B, signoff readiness, timing signoff, post-functional signoff | `/rtl-agent-team:rtl-p5b-silicon-validation` |
 | Phase 5, verification pipeline | `/rtl-agent-team:rtl-p5-verify` |
-| Phase 5 team, verify team, parallel verify | `/rtl-agent-team:rtl-p5-verify` team mode |
-| simulation, testbench, cocotb | `/rtl-agent-team:rtl-p5s-func-verify` |
+| simulation, testbench, cocotb, regression, multi-seed | `/rtl-agent-team:rtl-p5s-func-verify` |
 | UVM verification, sequence, agent | `/rtl-agent-team:rtl-p5s-uvm-verify` |
 | performance verification, throughput | `/rtl-agent-team:rtl-p5s-perf-verify` |
 | formal, SVA, assertion | `/rtl-agent-team:rtl-p5s-sva-check` |
@@ -631,7 +625,6 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | PPA optimize, DC PPA, power/timing/area optimize | `/rtl-agent-team:rtl-ppa-optimize-dc` |
 | PPA auto-loop, ultraloop PPA, converge PPA | `/rtl-agent-team:rat-ultraloop-ppa` |
 | integration test, cross-module, Tier 4 | `/rtl-agent-team:rtl-p5s-integration-test` |
-| regression, multi-seed | `/rtl-agent-team:rtl-p5s-func-verify` (Tier 3) |
 | RTL conformance, golden comparison | `/rtl-agent-team:rtl-conformance-test` |
 | bug reproduction, waveform debug | `/rtl-agent-team:rtl-bug-repro` |
 | model consistency, RTL-model compare | `/rtl-agent-team:rtl-model-consistency` |
@@ -641,12 +634,8 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | ultraloop, autonomous loop, unattended | `/rtl-agent-team:rat-ultraloop` |
 | LLM code review, safe refactor, review and refactor workflow | `/rtl-agent-team:rtl-review-refactor` |
 | cross-review, codex review, 2nd reviewer, second opinion | `/rtl-agent-team:codex-cross-review` |
-| `.sv/.svh/.v/.vh` files | `systemverilog` (agent-loaded) |
-| `.sv/.sva` assertion work | `systemverilog-assertion` (agent-loaded) |
-| UVM testbench generation | `uvm` (agent-loaded) |
-| `.cpp/.h` SystemC/TLM work | `systemc` (agent-loaded) |
-Convention skills are loaded by writer agents via their `skills:` frontmatter (rtl-coder→systemverilog, bfm-dev→systemc, testbench-dev/sva-extractor/protocol-checker→systemverilog-assertion/uvm); naming basics also enforced by the deployed `.claude/rules` file on .sv access.
-Internal routing reference skill (`rtl-orchestrate`) is non-user-invocable and serves as the maintainer SSOT for this SessionStart export (not loaded at runtime).
+Team or parallel work requested for Phase 1-5 or Phase 1-3: use the same phase skill in team mode.
+Writer agents load the convention skills themselves: `systemverilog` (agent-loaded), `systemverilog-assertion` (agent-loaded), `uvm` (agent-loaded), `systemc` (agent-loaded).
 
 ## Agent dispatch
 Resolve worker tiers using `{plugin_root}/runtime/model-selection.md` for the active host. Inherit the session model when no suitable ID is available.
@@ -656,16 +645,16 @@ Phase owners use `{plugin_root}/runtime/phase-dispatch.md` for project-enabled o
 - **Hierarchical Spec Compliance**: Lower stages must never violate upper stage specs. Spec → Arch → μArch → RTL → Verify. Changes require returning upstream.
 - **Light review**: One review against the evidence, then stop and name the open items. A further round only when the user asks. With no measurement, the model's confidence is the gate: one spec reading, or one architecture choice, passes. Do not iterate to raise it. Low confidence is asked once. Lint, simulation, formal, coverage, synthesis, CDC, and model comparison are judged from the measured result. Confidence does not override a measurement. Prompts state the goal, the constraints, the evidence, and the done condition. Do not add step-by-step scaffolding for judgment work. Leave effort at the session default.
 - **Judgment and ambiguity**: Record confidence and the evidence for a decision. Check whether different readings change behavior, interfaces, constraints, or a verification expected result. An unresolved material ambiguity stays open, regardless of an average score. Ask once when a user decision is needed and continue independent work. Keep project contracts and task-specific source facts; do not teach general RTL knowledge or force a fixed exploration method.
-- **Document-as-Memory**: Design artifacts serve as persistent memory across phases. Each phase reads upstream docs, writes downstream. Enables resumability.
+- **Document-as-Memory**: Design artifacts serve as persistent memory across phases. Each phase reads upstream docs, writes downstream.
 - **Asymmetric Phase Gate**: Exit gates enforce artifact existence (strict). Entry gates scan and warn but proceed with available artifacts (flexible). Feedback loops capped at 2 iterations before user escalation.
 - **Cross-Phase Artifact Functional Consistency**: Verification artifacts (P2 refC, P3 BFM, P4 unit tests, P5 TBs) must be functionally validated against upstream references via output comparison — not just file existence + compilation. BFM that compiles but produces wrong output → FAIL.
 
 ## Coding Conventions (Core Overrides — .sv/.svh/.v/.vh)
-Port prefix `i_`/`o_`/`io_` (NOT suffix; clk/rst exempt). Clock `clk`/`{domain}_clk`, reset `rst_n`/`{domain}_rst_n` (active-low async). snake_case only (no CamelCase); params ALL_CAPS, localparam `L_` prefix. Full rules auto-load from `.claude/rules/rtl-coding-conventions.md` on .sv access (deployed by rat-init-project).
+Port prefix `i_`/`o_`/`io_` (NOT suffix; clk/rst exempt). Clock `clk`/`{domain}_clk`, reset `rst_n`/`{domain}_rst_n` (active-low async). snake_case only (no CamelCase); params ALL_CAPS, localparam `L_` prefix. Full rules auto-load from `.claude/rules/rtl-coding-conventions.md` on .sv access.
 
 ## Mandatory Verification After RTL Changes
 RTL modify → configured lint → TB create/update → simulation PASS → done
-Gate: `scripts/run_sim.sh`, or `eda_runner.py verify-run` around a project's own runner (local, or remote with `--remote-host`/`--remote-root`), records `.rat/state/verify-evidence.json`; completion requires a measured PASS bound to the current inputs and logs. A waiver for non-functional changes (`.rat/state/rtl-verify-waiver`) is the user's decision; ask first. Both are in the project root's `.rat/state/`, not in a subdirectory the session cd'd into.
+Gate: `scripts/run_sim.sh`, or `eda_runner.py verify-run` around a project's own runner (local, or remote with `--remote-host`/`--remote-root`), records `.rat/state/verify-evidence.json`; completion requires a measured PASS bound to the current inputs and logs. A waiver for non-functional changes (`.rat/state/rtl-verify-waiver`) is the user's decision; ask first. Both live in the project root's `.rat/state/`, not a subdirectory's.
 
 ## 6+1 Phase Design Pipeline
 P1: Research → P2: Arch/Ref → P3: μArch → P4: RTL+Unit → P5: Verify → P6: Design Note → P7: Exploration (optional)

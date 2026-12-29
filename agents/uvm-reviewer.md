@@ -1,6 +1,6 @@
 ---
 name: uvm-reviewer
-description: UVM testbench quality reviewer. Reviews UVM environment architecture, factory usage, sequence quality, scoreboard correctness, coverage model completeness, and phase callback usage. Produces review reports in reviews/.
+description: "UVM testbench reviewer: environment architecture, factory use, sequences, scoreboard, coverage model and phasing. Writes reviews/."
 model: opus
 color: green
 disallowedTools: Edit

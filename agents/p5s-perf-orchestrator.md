@@ -1,7 +1,7 @@
 ---
 name: p5s-perf-orchestrator
 model: fable
-description: "Performance verification orchestrator. Manages RTL performance simulation, BFM baseline comparison, throughput/latency/stall measurement, and deviation flagging (>10% threshold)."
+description: "Performance verification orchestrator: measures RTL throughput, latency and stalls against the BFM baseline and flags deviations over 10%."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

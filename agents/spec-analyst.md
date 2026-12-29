@@ -1,6 +1,6 @@
 ---
 name: spec-analyst
-description: RTL specification analysis expert that transforms raw spec docs into structured requirements. Saves self-validation reports to reviews/*.md with Mermaid diagrams.
+description: "RTL specification analyst: turns raw spec documents into structured requirements and writes a self-validation report to reviews/."
 model: fable
 color: blue
 ---

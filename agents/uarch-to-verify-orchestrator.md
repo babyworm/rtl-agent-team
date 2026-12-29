@@ -1,7 +1,7 @@
 ---
 name: uarch-to-verify-orchestrator
 model: fable
-description: "Phase 4→5 pipeline orchestrator. Manages RTL implementation (dual-stream) and verification (5 sub-phases) with prerequisite checks, dual-layer phase gates, Phase 5→4 feedback loops, and resumability. Stops before Phase 6."
+description: "Phase 4→5 orchestrator: RTL implementation and verification with prerequisite checks, phase gates and feedback loops. Stops before Phase 6."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

@@ -1,6 +1,6 @@
 ---
 name: video-processing-expert
-description: Video codec hardware performance analysis expert. Advises on codec throughput (MB/s, CTU/s), memory bandwidth budgets, cycles-per-block analysis, DPB sizing, line-buffer sizing, pipeline parallelism, and clock frequency targeting for H.264/H.265 encoder and decoder hardware.
+description: "H.264/H.265 hardware performance expert: throughput (MB/s, CTU/s), memory bandwidth, cycles per block, DPB and line-buffer sizing, clock targets."
 model: opus
 color: green
 ---

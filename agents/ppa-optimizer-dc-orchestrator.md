@@ -1,6 +1,6 @@
 ---
 name: ppa-optimizer-dc-orchestrator
-description: Coordinator for one PPA optimization iteration. Sequences DC synthesis, report parsing, RTL patching, equivalence, smoke regression, delta computation, and convergence verdict. Self-contained; spawned by rtl-ppa-optimize-dc or rat-ultraloop-ppa skill.
+description: "Runs one PPA iteration: DC synthesis, RTL patch, equivalence, smoke regression, delta and verdict. Spawned by the PPA optimize and ultraloop skills."
 model: fable
 color: purple
 ---

@@ -1,6 +1,6 @@
 ---
 name: integration-verifier
-description: Integration and top-level verification specialist. Verifies sub-module connectivity, port width matching, signal naming consistency, and hierarchical integration correctness. Produces integration reports in reviews/.
+description: "Top-level integration checker: sub-module connectivity, port widths, signal naming and hierarchy. Writes reviews/."
 model: opus
 color: yellow
 disallowedTools: Edit

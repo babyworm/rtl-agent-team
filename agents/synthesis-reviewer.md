@@ -1,6 +1,6 @@
 ---
 name: synthesis-reviewer
-description: Synthesis results design reviewer. Reviews area/timing/resource utilization, evaluates critical paths, assesses optimization opportunities, and judges architectural trade-offs. Produces review reports in reviews/.
+description: "Synthesis results reviewer: area/timing/resource use, critical paths, optimization options and architectural trade-offs. Writes reviews/."
 model: opus
 color: cyan
 disallowedTools: Edit

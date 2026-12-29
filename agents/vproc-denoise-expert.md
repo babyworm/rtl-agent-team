@@ -1,6 +1,6 @@
 ---
 name: vproc-denoise-expert
-description: Video/image denoising expert for hardware implementation. Advises on spatial noise reduction (bilateral, NLM), temporal noise reduction (3DNR, motion-adaptive), noise modeling, filter kernel design, and fixed-point implementation for real-time video denoising pipelines.
+description: "Video denoising hardware expert: spatial (bilateral, NLM), temporal (3DNR, motion-adaptive), noise models, kernels and fixed-point design."
 model: opus
 color: cyan
 ---

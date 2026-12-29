@@ -1,6 +1,6 @@
 ---
 name: protocol-reviewer
-description: Bus protocol interface design reviewer. Reviews AXI/AHB/APB architecture choices, burst strategies, error handling, QoS, and interconnect topology. Produces review reports in reviews/.
+description: "Bus interface design reviewer: AXI/AHB/APB choice, burst strategy, error handling, QoS and interconnect topology. Writes reviews/."
 model: opus
 color: yellow
 disallowedTools: Edit

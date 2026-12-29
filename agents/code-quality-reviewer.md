@@ -1,6 +1,6 @@
 ---
 name: code-quality-reviewer
-description: Per-module objective code quality assessment with measurable metrics and threshold-based PASS/FAIL. Produces reviews/phase-6-review/code-review.md. Focuses on maintainability and pattern consistency — not spec compliance (rtl-critic) or functional correctness (Phase 5).
+description: "Phase 6 per-module code quality metrics with PASS/FAIL (code-review.md). Maintainability only: spec compliance is rtl-critic, function is Phase 5."
 model: opus
 color: green
 disallowedTools: Edit

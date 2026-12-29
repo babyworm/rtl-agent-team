@@ -1,6 +1,6 @@
 ---
 name: rtl-critic
-description: Design review critic for RTL code quality, synthesizability, and coding style. Saves review reports to reviews/*.md. . STA deferred to timing-advisor, power to power-analyzer, security to security-reviewer.
+description: "RTL code quality, synthesizability and style critic. Writes reviews/. Timing goes to timing-advisor, power to power-analyzer, security to security-reviewer."
 model: opus
 color: cyan
 ---

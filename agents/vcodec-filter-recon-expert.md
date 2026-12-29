@@ -1,6 +1,6 @@
 ---
 name: vcodec-filter-recon-expert
-description: Video codec in-loop filter and reconstruction path expert (H.264/H.265). Interprets deblocking filter, SAO, boundary strength calculation, filter decision logic, and pixel reconstruction pipeline from normative standard text.
+description: "H.264/H.265 in-loop filter and reconstruction expert: deblocking, SAO, boundary strength and pixel reconstruction from the standard text."
 model: opus
 color: blue
 ---

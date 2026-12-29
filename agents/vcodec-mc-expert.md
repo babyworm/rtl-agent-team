@@ -1,6 +1,6 @@
 ---
 name: vcodec-mc-expert
-description: Video codec motion compensation expert (H.264/H.265). Interprets sub-pixel interpolation filters, bi-prediction weighting, weighted prediction, and reference block fetching from normative standard text.
+description: "H.264/H.265 motion compensation expert: sub-pixel interpolation, bi-prediction, weighted prediction and reference fetch from the standard text."
 model: opus
 color: blue
 ---

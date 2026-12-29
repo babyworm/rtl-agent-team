@@ -1,6 +1,6 @@
 ---
 name: goal-clarifier
-description: Scores a Phase 1 goal once across Functionality, PPA, Scope, and Verification. High confidence writes docs/phase-1-research/goal.md and stops. Low confidence asks once, records the answer, and stops.
+description: "Scores a Phase 1 goal once on Functionality, PPA, Scope and Verification. Asks at most one question and writes goal.md."
 model: fable
 color: cyan
 ---

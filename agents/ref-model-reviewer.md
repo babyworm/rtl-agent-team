@@ -1,6 +1,6 @@
 ---
 name: ref-model-reviewer
-description: Reference model quality reviewer. Primarily reviews C reference models (project default); also supports C++/Python. Checks numerical accuracy, algorithm fidelity to spec, and test oracle reliability. Produces review reports in reviews/.
+description: "Reference model reviewer (C by default, also C++/Python): numerical accuracy, algorithm fidelity and test oracle reliability. Writes reviews/."
 model: opus
 color: cyan
 disallowedTools: Edit

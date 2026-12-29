@@ -1,7 +1,7 @@
 ---
 name: p5s-cdc-orchestrator
 model: fable
-description: "CDC verification orchestrator. Manages clock domain identification, cross-domain path analysis, synchronizer verification, SDC constraint generation, and optional commercial CDC tool integration."
+description: "CDC verification orchestrator: clock domains, crossing paths, synchronizer checks, SDC constraints and optional commercial CDC tools."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

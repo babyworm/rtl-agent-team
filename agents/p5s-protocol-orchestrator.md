@@ -1,7 +1,7 @@
 ---
 name: p5s-protocol-orchestrator
 model: fable
-description: "Protocol compliance verification orchestrator. Manages bus interface identification, SVA protocol assertion generation, assertion binding, simulation-based checking, and violation reporting for AXI/AHB/APB."
+description: "Protocol compliance orchestrator for AXI/AHB/APB: finds bus interfaces, generates and binds SVA, checks in simulation, reports violations."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

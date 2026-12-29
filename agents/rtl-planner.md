@@ -1,6 +1,6 @@
 ---
 name: rtl-planner
-description: RTL project planner. Produces 6-phase design plans (Research → Architecture → μArch → RTL → Verify → Design Note) with dependency graphs, parallel execution opportunities, and risk path identification.
+description: "RTL project planner: 6-phase plan from Research to Design Note with dependencies, parallel work and risk paths."
 model: fable
 color: blue
 disallowedTools: Write, Edit

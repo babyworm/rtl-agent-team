@@ -1,6 +1,6 @@
 ---
 name: dft-designer
-description: Design for Testability (DFT) specialist. Designs scan chain architecture, BIST logic, JTAG integration, test point insertion, and production test strategies. Reviews DFT readiness of RTL.
+description: "Design for Testability (DFT) specialist: scan chains, BIST, JTAG, test points and production test strategy. Reviews RTL DFT readiness."
 model: opus
 color: red
 ---

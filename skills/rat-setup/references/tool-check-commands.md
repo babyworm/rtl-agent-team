@@ -23,7 +23,7 @@ Bash: svlens --version 2>&1 || echo "NOT_FOUND"  # CDC/structural analysis (Tier
 
 ```bash
 Bash: jq --version 2>&1 || echo "NOT_FOUND"
-Bash: slang-server --version 2>&1 || echo "NOT_FOUND"
+Bash: slang-server --version 2>/dev/null || "$HOME/.local/bin/slang-server" --version 2>/dev/null || echo "NOT_FOUND"
 ```
 
 ## Tier 3 — Optional

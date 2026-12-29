@@ -58,7 +58,7 @@ Plugin CLAUDE.md is **NOT loaded** in user projects (Claude Code plugin architec
 Instead, this plugin uses **multi-layered dynamic prompt injection** to deliver rules and context:
 
 ```
-[Always-on]  SessionStart hook  → Pipeline Rules + Routing Table (~113 lines / ~10.4KB auto-injected in RAT projects)
+[Always-on]  SessionStart hook  → Pipeline Rules + Routing Table (~9.5KB auto-injected in RAT projects)
 [Path-scoped] .claude/rules/    → Coding conventions, verification gates (on .sv file access)
 [On-demand]  Subdirectory CLAUDE.md → Phase-specific guides (on directory entry)
 [Invoked]    Skill SKILL.md     → Full workflow instructions (on skill invocation)
@@ -79,9 +79,14 @@ window efficient. Three sources are always-on and are the ones to budget:
 
 | Always-on source | Size | Contract |
 |---|---:|---|
-| Agent frontmatter (`name` + `description` × 91) | ~19.5 KB | none yet — largest, least governed |
+| Agent frontmatter (`name` + `description` × 91) | ~13.5 KB | ≤160 chars each, ≤14,500 total (`test_always_on_budget.py`) |
 | Skill frontmatter (`name` + `description` × 56) | ~9.8 KB | action skills ≤160 chars; internal/convention skills carry minimal one-liners |
-| SessionStart hook injection (Layer 1) | ~10.4 KB | RAT-marked projects only |
+| SessionStart hook injection (Layer 1) | ~9.5 KB | RAT-marked projects only; ≤9,500 bytes (`test_always_on_budget.py`) |
+
+The SessionStart ceiling is a delivery limit, not a style rule: Claude Code saves hook
+context over 10,000 characters to a file and gives the model a 2 KB preview, so an
+oversized export drops the routing table while the hook still reports success
+(v1.0.2 shipped 10,731 characters).
 
 Keep the description budget under control: the harness truncates skill descriptions
 when the total gets too large, which silently destroys routing. This is observable —

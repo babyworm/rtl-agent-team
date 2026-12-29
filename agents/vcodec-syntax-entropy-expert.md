@@ -1,6 +1,6 @@
 ---
 name: vcodec-syntax-entropy-expert
-description: Video codec syntax and entropy coding expert (H.264/H.265). Interprets NAL unit structure, slice headers, CABAC/CAVLC context models, binarization tables, and DPB management from normative standard text.
+description: "H.264/H.265 syntax and entropy coding expert: NAL units, slice headers, CABAC/CAVLC, binarization and DPB management from the standard text."
 model: opus
 color: blue
 ---

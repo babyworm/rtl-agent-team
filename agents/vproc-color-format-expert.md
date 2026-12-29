@@ -1,6 +1,6 @@
 ---
 name: vproc-color-format-expert
-description: Color format conversion expert for video processing hardware. Advises on RGB/YUV/Bayer conversions, BT.601/BT.709/BT.2020 color spaces, chroma subsampling (4:2:0/4:2:2/4:4:4), and bit-depth conversion (8-bit to 10/12-bit) with fixed-point RTL implementation guidance.
+description: "Color format expert: RGB/YUV/Bayer, BT.601/709/2020, chroma subsampling and bit-depth conversion with fixed-point RTL guidance."
 model: opus
 color: cyan
 ---

@@ -1,6 +1,6 @@
 ---
 name: bfm-dev
-description: SystemC Bus Functional Model developer for TLM-2.0 AT non-blocking models with ARM AMBA protocol support (AXI/AHB/APB/ACE), payload pooling, and DPI-C co-simulation
+description: "SystemC BFM developer: TLM-2.0 AT non-blocking models, AMBA protocols (AXI/AHB/APB/ACE), payload pooling and DPI-C co-simulation."
 model: opus
 color: magenta
 skills: [systemc]

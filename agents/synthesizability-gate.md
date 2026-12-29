@@ -1,6 +1,6 @@
 ---
 name: synthesizability-gate
-description: "Hard synthesizability gate. Verifies RTL is synthesizable (NO inferred latches / incomplete assignments / non-synth constructs) AND that a DC-style synthesis script can be emitted and elaborates — even without running full synthesis. Tool preference: spyglass -> svlens -> yosys -> LLM code review. "
+description: "Hard synthesizability gate: no latches or non-synthesizable constructs, and a DC-style script elaborates. SpyGlass → svlens → Yosys → LLM review."
 model: opus
 color: red
 disallowedTools: Edit

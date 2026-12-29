@@ -1,7 +1,7 @@
 ---
 name: p4-block-parallel-coordinator
 model: fable
-description: "Phase 4 block-parallel coordination teammate. Manages 6 worktree-based block workers, upstream-first merge sequence, contract test orchestration, and design freeze verification via TaskCreate/TaskList/TaskUpdate/SendMessage."
+description: "Phase 4 block-parallel team coordinator: 6 worktree block workers, upstream-first merges, contract tests and design freeze checks."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

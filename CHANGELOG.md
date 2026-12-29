@@ -7,6 +7,22 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-29
+
+- The SessionStart rules and routing table reach the model again. Claude Code
+  replaces hook context over 10,000 characters with a 2 KB preview, and the export
+  had grown to 10,731. It is now under 9,500 bytes, and a unit test holds that limit.
+- `install-slang-server.sh install` downloads the pinned slang-server v0.3.1 release
+  for macOS or Linux and checks its SHA-256 before installing it. Hosts without a
+  usable release binary build from source. `build` always compiles from source.
+- The language server starts through `scripts/run-slang-server.sh`, which also finds
+  `~/.local/bin` and `/usr/local/bin` when they are not on `PATH`. `.vl` files are
+  included, and the macOS setup steps now install the server.
+- The edit tracker starts one Python process per Bash or HDL edit event instead of
+  two, and none for edits to other files.
+- Agent descriptions follow the 160-character limit that skill descriptions have,
+  which shortens the agent list loaded in every session.
+
 ## [1.0.2] - 2026-12-09
 
 - Standalone domain lookups use the relevant source directly. Expert consultation

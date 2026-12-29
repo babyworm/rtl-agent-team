@@ -1,7 +1,7 @@
 ---
 name: p5s-func-verify-orchestrator
 model: fable
-description: "Tier 3 functional verification orchestrator. Manages pipelined cocotb TB generation, multi-seed parallel regression, incremental coverage analysis, waveform failure diagnosis, and Requirement Traceability Matrix generation."
+description: "Tier 3 functional verification orchestrator: cocotb TBs, multi-seed regression, coverage, waveform diagnosis and requirement traceability."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

@@ -1,7 +1,7 @@
 ---
 name: p4s-bugfix-orchestrator
 model: fable
-description: "RTL bug fix orchestrator. Manages the full analyze→fix→lint→TB→sim cycle with parallel UNIT_FIX across modules, Phase 5→4 feedback return, and lesson-learned recording."
+description: "RTL bug fix orchestrator: analyze→fix→lint→TB→sim, parallel across modules, with Phase 5→4 feedback and lessons learned."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

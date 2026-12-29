@@ -1,7 +1,7 @@
 ---
 name: autopilot-orchestrator
 model: fable
-description: "Full RTL design pipeline orchestrator. Manages 6-phase flow with dual-layer phase gates, parallel agent execution, feedback loops, and resumability. Spawns specialist agents for each phase and enforces quality gates between phases."
+description: "Full RTL pipeline orchestrator. Runs the 6 phases with phase gates, parallel specialists, feedback loops and resumability."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

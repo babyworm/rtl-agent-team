@@ -1,6 +1,6 @@
 ---
 name: cdc-reviewer
-description: CDC design strategy reviewer. Evaluates synchronization architecture quality, FIFO depth calculations, metastability budgets, and reset synchronization. Produces review reports in reviews/.
+description: "CDC strategy reviewer: synchronization architecture, FIFO depth, metastability budget and reset synchronization. Writes reviews/."
 model: opus
 color: yellow
 disallowedTools: Edit

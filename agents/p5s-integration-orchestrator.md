@@ -1,7 +1,7 @@
 ---
 name: p5s-integration-orchestrator
 model: fable
-description: "Tier 4 integration test orchestrator. Manages static connectivity verification, dynamic data flow and handshake tests, end-to-end reference comparison, and failure triage across module boundaries."
+description: "Tier 4 integration test orchestrator: connectivity, cross-module data flow and handshakes, end-to-end reference comparison, failure triage."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

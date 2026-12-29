@@ -1,6 +1,6 @@
 ---
 name: cocotb-reviewer
-description: cocotb testbench quality reviewer. Reviews Python test code quality, stimulus generation, assertion patterns, async/await correctness, BFM integration, and cocotb-specific pitfalls. Produces review reports in reviews/.
+description: "cocotb testbench reviewer: Python test quality, stimulus, assertions, async/await correctness and BFM integration. Writes reviews/."
 model: opus
 color: green
 disallowedTools: Edit

@@ -1,6 +1,6 @@
 ---
 name: improvement-analyst
-description: Identifies improvement opportunities from Phase 6 reviews and produces prioritized recommendations with Impact×Effort matrix. Produces reviews/phase-6-review/improvements.md.
+description: "Turns Phase 6 review findings into prioritized recommendations with an Impact×Effort matrix (improvements.md)."
 model: opus
 color: magenta
 disallowedTools: Edit

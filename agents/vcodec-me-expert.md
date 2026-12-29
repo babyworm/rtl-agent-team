@@ -1,6 +1,6 @@
 ---
 name: vcodec-me-expert
-description: Video codec motion estimation expert (H.264/H.265). Interprets ME search algorithms (IME/FME), MV prediction (AMVP/merge), reference frame management, and search range constraints.
+description: "H.264/H.265 motion estimation expert: IME/FME search, MV prediction (AMVP/merge), reference frames and search range limits."
 model: opus
 color: blue
 ---

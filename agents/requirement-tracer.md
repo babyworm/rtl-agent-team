@@ -1,6 +1,6 @@
 ---
 name: requirement-tracer
-description: Requirement traceability specialist. Maps every spec requirement (REQ-XXXX) to test cases, tracks feature verification status, and identifies untested requirements. Produces traceability matrix reports in reviews/.
+description: "Requirement traceability: maps each REQ-XXXX to test cases, tracks feature status and lists untested requirements. Writes reviews/."
 model: opus
 color: blue
 disallowedTools: Edit

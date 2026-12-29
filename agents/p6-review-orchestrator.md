@@ -1,7 +1,7 @@
 ---
 name: p6-review-orchestrator
 model: fable
-description: "Phase 6 design review orchestrator. Manages 2-wave parallel execution (code-quality + design-quality → CC1 → design-note + improvements → CC2) with consistency checks and completion quality gate."
+description: "Phase 6 design review orchestrator: code and design quality reviews, then design note and improvements, with a consistency check after each."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

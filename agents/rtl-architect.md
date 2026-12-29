@@ -1,6 +1,6 @@
 ---
 name: rtl-architect
-description: Architecture review oracle for RTL designs. Analyzes area/performance/power tradeoffs, saves review reports to reviews/*.md with Mermaid diagrams. Every finding cites file:line.
+description: "RTL architecture review oracle: area/performance/power tradeoffs, every finding with file:line. Writes reviews/ with diagrams."
 model: fable
 color: blue
 disallowedTools: Edit

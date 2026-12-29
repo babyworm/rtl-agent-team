@@ -1,7 +1,7 @@
 ---
 name: p7-exploration-orchestrator
 model: fable
-description: "Phase 7 free exploration orchestrator. Manages guard rail enforcement, exploration agent dispatch, ADR creation, and result documentation. Exempt from pipeline rules (Rule 9)."
+description: "Phase 7 free exploration orchestrator: guard rails, exploration agents, ADRs and result notes. Exempt from pipeline rules (Rule 9)."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

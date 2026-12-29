@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# slang-server (hudson-trading) Build & Install Script
-# Builds the SystemVerilog LSP from source
+# slang-server (hudson-trading) install script
+# Installs the pinned upstream release binary after a checksum check, and builds the
+# SystemVerilog LSP from source where no release binary runs.
 # https://github.com/hudson-trading/slang-server
 
 set -euo pipefail
@@ -8,6 +9,10 @@ set -euo pipefail
 INSTALL_DIR="${INSTALL_DIR:-${HOME}/.local/bin}"
 BUILD_DIR="${BUILD_DIR:-${HOME}/.local/src/slang-server}"
 REPO_URL="https://github.com/hudson-trading/slang-server.git"
+# Pinned release. When raising it, take the new digests from the GitHub release API:
+#   gh api repos/hudson-trading/slang-server/releases/latest --jq '.assets[]|.name+" "+.digest'
+RELEASE_VERSION="v0.3.1"
+RELEASE_BASE="${SLANG_SERVER_RELEASE_BASE:-https://github.com/hudson-trading/slang-server/releases/download}"
 MIN_CMAKE_VERSION="3.28"
 MIN_GCC_VERSION="11"
 # slang's code generators need Python >= 3.9 (str.removesuffix).
@@ -161,8 +166,6 @@ build() {
 
     local cmake_args=("-B" "build" "-DCMAKE_BUILD_TYPE=Release")
 
-    # The update command skips check_prerequisites, so resolve python here too.
-    find_python
     cmake_args+=("-DPython_EXECUTABLE=$PYTHON_BIN")
 
     # Use ninja if available
@@ -186,9 +189,100 @@ build() {
     log_success "Build complete"
 }
 
+# Replace the installed binary in one step, so a failed copy keeps the old one.
+place_binary() {
+    local staged="$INSTALL_DIR/.slang-server.$$"
+    mkdir -p "$INSTALL_DIR"
+    if ! cp "$1" "$staged" || ! chmod 755 "$staged" || ! mv -f "$staged" "$INSTALL_DIR/slang-server"; then
+        rm -f "$staged"
+        log_error "Could not write $INSTALL_DIR/slang-server"
+        return 1
+    fi
+    log_success "Installed to $INSTALL_DIR/slang-server"
+}
+
+sha256_of() {
+    if command_exists sha256sum; then
+        sha256sum "$1" | cut -d' ' -f1
+    else
+        shasum -a 256 "$1" | cut -d' ' -f1
+    fi
+}
+
+# Sets ASSET and ASSET_SHA256 for this host; fails when upstream publishes no binary for it.
+select_release_asset() {
+    case "${SLANG_SERVER_OS:-$(uname -s)}/${SLANG_SERVER_ARCH:-$(uname -m)}" in
+        Darwin/arm64|Darwin/x86_64)
+            ASSET="slang-server-macos.tar.gz"
+            ASSET_SHA256="301294c9e28a8b5305210e36415a308500ea41a1495c97211653899cb0a7fa64" ;;
+        Linux/x86_64|Linux/amd64)
+            ASSET="slang-server-linux-x64.tar.gz"
+            ASSET_SHA256="5162701e675e5b2cc8b43eab1b98a2af8bc2081667fc80d07aa971866bc9b867" ;;
+        Linux/aarch64|Linux/arm64)
+            ASSET="slang-server-linux-arm64.tar.gz"
+            ASSET_SHA256="5cd14dc98e92a622f4627677cc6029f328aed1b8d221a0495fcb4156676264c3" ;;
+        *) return 1 ;;
+    esac
+    # A mirror that repackages the archive supplies its own digest.
+    ASSET_SHA256="${SLANG_SERVER_SHA256:-$ASSET_SHA256}"
+}
+
+# Returns 1 when no release binary can run here (the caller builds from source).
+# A checksum mismatch ends the script: that archive is not the one upstream published.
+install_prebuilt() {
+    local work actual
+    if ! select_release_asset; then
+        log_info "No release binary for $(uname -s)/$(uname -m)"
+        return 1
+    fi
+    if ! command_exists curl || ! command_exists tar ||
+        ! { command_exists sha256sum || command_exists shasum; }; then
+        log_warning "curl, tar and sha256sum (or shasum) are needed for the release binary"
+        return 1
+    fi
+
+    # Work inside INSTALL_DIR: /tmp may be mounted noexec, and the binary is test-run first.
+    if ! mkdir -p "$INSTALL_DIR" || ! work="$(mktemp -d "$INSTALL_DIR/.slang-server.XXXXXX")"; then
+        log_error "Cannot write to $INSTALL_DIR"
+        exit 1
+    fi
+    # shellcheck disable=SC2064  # expand now: $work is local to this function
+    trap "rm -rf '$work'" EXIT
+    log_info "Downloading slang-server $RELEASE_VERSION ($ASSET)..."
+    if ! curl -fsSL --connect-timeout 10 --max-time 180 -o "$work/$ASSET" "$RELEASE_BASE/$RELEASE_VERSION/$ASSET"; then
+        log_warning "Download failed"
+        return 1
+    fi
+    actual="$(sha256_of "$work/$ASSET")"
+    if [[ "$actual" != "$ASSET_SHA256" ]]; then
+        log_error "Checksum mismatch for $ASSET: expected $ASSET_SHA256, got $actual"
+        log_error "Nothing was installed. A proxy may have replaced the file; '$0 build' compiles from source."
+        exit 1
+    fi
+    mkdir "$work/bin"
+    if ! tar -xzf "$work/$ASSET" -C "$work/bin" || ! "$work/bin/slang-server" --version >/dev/null 2>&1; then
+        log_warning "The release binary does not run on this host"
+        return 1
+    fi
+    place_binary "$work/bin/slang-server" || exit 1  # a source build could not write it either
+}
+
+install_release_or_source() {
+    if ! install_prebuilt; then
+        log_info "Building from source instead..."
+        install_from_source
+    fi
+}
+
+install_from_source() {
+    check_prerequisites
+    clone_or_update
+    build
+    install_binary
+}
+
 install_binary() {
     cd "$BUILD_DIR"
-    mkdir -p "$INSTALL_DIR"
 
     # Find the built binary (portable across GNU find and macOS BSD find)
     local binary="" candidate
@@ -206,29 +300,37 @@ install_binary() {
         return 1
     fi
 
-    cp "$binary" "$INSTALL_DIR/slang-server"
-    chmod +x "$INSTALL_DIR/slang-server"
-    log_success "Installed to $INSTALL_DIR/slang-server"
+    place_binary "$binary"
+}
+
+# The binary scripts/run-slang-server.sh starts; keep the same order as that launcher.
+active_server() {
+    local candidate
+    for candidate in "$(command -v slang-server 2>/dev/null)" \
+        "$HOME/.local/bin/slang-server" /usr/local/bin/slang-server; do
+        if [[ -n "$candidate" && -x "$candidate" ]]; then
+            printf '%s\n' "$candidate"
+            return 0
+        fi
+    done
+    return 1
 }
 
 verify_install() {
+    local installed="$INSTALL_DIR/slang-server" active
     echo ""
-    if command_exists slang-server; then
-        log_success "slang-server is available: $(which slang-server)"
-        slang-server --version 2>&1 || true
-    elif [[ -x "$INSTALL_DIR/slang-server" ]]; then
-        log_success "slang-server installed at $INSTALL_DIR/slang-server"
-        "$INSTALL_DIR/slang-server" --version 2>&1 || true
-        if [[ ":$PATH:" != *":$INSTALL_DIR:"* ]]; then
-            echo ""
-            log_warning "$INSTALL_DIR is not in PATH. Add to your shell profile:"
-            echo ""
-            echo "    export PATH=\"\$HOME/.local/bin:\$PATH\""
-            echo ""
-        fi
-    else
-        log_error "Installation verification failed"
+    if ! "$installed" --version; then
+        log_error "$installed does not run"
         return 1
+    fi
+    active="$(active_server || true)"
+    if [[ -z "$active" ]]; then
+        log_warning "Claude Code cannot find $installed yet. Add its directory to PATH in your shell profile:"
+        echo "    export PATH=\"$INSTALL_DIR:\$PATH\""
+    elif ! [[ "$active" -ef "$installed" ]]; then
+        log_warning "Claude Code will start $active, which comes before $installed. Remove it or reorder PATH."
+    else
+        log_success "slang-server is ready. Run /reload-plugins or restart Claude Code to use it."
     fi
 }
 
@@ -239,7 +341,16 @@ check_status() {
     echo "======================================"
     echo ""
 
-    for cmd in slang-server svls verible-verilog-ls slang; do
+    local server
+    if server="$(active_server)"; then
+        log_success "slang-server: $server"
+        "$server" --version 2>&1 | sed -n '1p' || true
+    else
+        log_warning "slang-server: not found"
+    fi
+    echo ""
+
+    for cmd in svls verible-verilog-ls slang; do
         if command_exists "$cmd"; then
             log_success "$cmd: $(which "$cmd")"
             "$cmd" --version 2>&1 | sed -n '1p' || true
@@ -271,42 +382,39 @@ usage() {
     echo "Usage: $0 [command]"
     echo ""
     echo "Commands:"
-    echo "  install     Build and install slang-server (default)"
+    echo "  install     Install the $RELEASE_VERSION release binary, or build from source if none runs (default)"
+    echo "  build       Build the latest source and install it"
     echo "  check       Check installed SV language servers"
-    echo "  update      Pull latest source and rebuild"
+    echo "  update      Rebuild from the latest source if you built it, or reinstall $RELEASE_VERSION"
     echo "  uninstall   Remove slang-server binary and source"
     echo "  help        Show this help"
     echo ""
     echo "Options:"
     echo "  INSTALL_DIR=<path>  Override install directory (default: ~/.local/bin)"
     echo "  BUILD_DIR=<path>    Override build directory (default: ~/.local/src/slang-server)"
+    echo "  SLANG_SERVER_RELEASE_BASE=<url>  Release mirror (add SLANG_SERVER_SHA256 if it repackages)"
 }
 
 main() {
     local cmd="${1:-install}"
 
     case "$cmd" in
-        install|build)
-            echo "======================================"
-            echo "  slang-server Build & Install"
-            echo "  https://github.com/hudson-trading/slang-server"
-            echo "======================================"
-            echo ""
-            check_prerequisites
-            clone_or_update
-            build
-            install_binary
+        install)
+            install_release_or_source
             verify_install
-            echo ""
-            log_success "slang-server installation complete!"
+            ;;
+        build)
+            install_from_source
+            verify_install
             ;;
         update)
             log_info "Updating slang-server..."
-            clone_or_update
-            build
-            install_binary
+            if [[ -d "$BUILD_DIR/.git" ]]; then
+                install_from_source
+            else
+                install_release_or_source
+            fi
             verify_install
-            log_success "Update complete!"
             ;;
         check|status)
             check_status

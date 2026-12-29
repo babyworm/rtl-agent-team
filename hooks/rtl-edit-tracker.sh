@@ -158,7 +158,37 @@ HOOK_EVENT=$(jsonu_get_root_string "$INPUT" hook_event_name)
 TOOL_NAME=$(jsonu_get_root_string "$INPUT" tool_name)
 TOOL_USE_ID=$(jsonu_get_root_string "$INPUT" tool_use_id)
 
+# An Edit/Write names its only target, so a non-HDL name needs no measurement. A symlink
+# can still lead to HDL and is measured.
+_edits_non_hdl_file() {
+  case "$TOOL_NAME" in Edit|Write) ;; *) return 1 ;; esac
+  case "$FILE_PATH" in ''|*.sv|*.svh|*.v|*.vh) return 1 ;; esac
+  ! [ -L "$FILE_PATH" ] && ! [ -L "$SESSION_CWD/$FILE_PATH" ]
+}
+
+# Checks the floor and measures in one interpreter start. The project directory leaves
+# sys.path, so a json.py there is never imported.
+_MEASURE_BOOT='import sys
+if sys.version_info[:2] < tuple(int(part) for part in sys.argv[1].split(".")): sys.exit(97)
+sys.path[:] = [sys.argv[2]] + [entry for entry in sys.path if entry]
+import rtl_change_snapshot
+sys.exit(98 if rtl_change_snapshot.run(sys.argv[3:]) else 0)'
+
+# This runs before and after every Bash, Edit and Write call: try the usual interpreter
+# directly, and probe for another one only when that one cannot run the script. Status 98
+# is the script's own failure, which another interpreter would repeat.
 measure_changes() {
+  _edits_non_hdl_file && return 0
+  _MEASURE_PY=$(command -v "${RAT_PYTHON:-python3}" 2>/dev/null) || _MEASURE_PY=""
+  if [ -n "$_MEASURE_PY" ] && ! rat_python_stub "$_MEASURE_PY"; then
+    if _MEASURED=$(printf '%s' "$INPUT" | "$_MEASURE_PY" -S -c "$_MEASURE_BOOT" "$RAT_PYTHON_MIN" \
+        "$SCRIPT_DIR/../scripts" "$CWD" "$RAT_DIR/state" 2>/dev/null); then
+      printf '%s' "$_MEASURED"
+      return 0
+    elif [ $? -eq 98 ]; then
+      return 1
+    fi
+  fi
   _MEASURE_PY=$(rat_select_python 2>/dev/null) || return 1
   printf '%s' "$INPUT" | "$_MEASURE_PY" "$SCRIPT_DIR/../scripts/rtl_change_snapshot.py" "$CWD" "$RAT_DIR/state"
 }

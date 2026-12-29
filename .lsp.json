@@ -1,12 +1,13 @@
 {
   "systemverilog": {
-    "command": "slang-server",
+    "command": "${CLAUDE_PLUGIN_ROOT}/scripts/run-slang-server.sh",
     "args": [],
     "extensionToLanguage": {
       ".sv": "systemverilog",
       ".svh": "systemverilog",
       ".v": "verilog",
-      ".vh": "verilog"
+      ".vh": "verilog",
+      ".vl": "verilog"
     }
   }
 }

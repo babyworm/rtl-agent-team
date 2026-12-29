@@ -1,7 +1,7 @@
 ---
 name: p4s-unit-test-orchestrator
 model: fable
-description: "Tier 2 unit test orchestrator. Writes SV testbenches per module (parallel), selects reference comparison mode (DPI-C or file-based), runs simulations, and triages failures with waveform analysis."
+description: "Tier 2 unit test orchestrator: per-module SV testbenches in parallel, DPI-C or file-based reference comparison, failure triage."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):

@@ -1,6 +1,6 @@
 ---
 name: timing-advisor
-description: Static Timing Analysis (STA) advisor. Critical path identification, pipeline depth analysis, logic level estimation, fanout analysis, false/multi-cycle path detection, SDC constraint review. Never writes code. (Opus, READ-ONLY). CDC analysis is handled by cdc-checker and cdc-reviewer.
+description: "Read-only STA advisor: critical paths, pipeline depth, logic levels, fanout, false/multicycle paths and SDC review. CDC goes to cdc-checker."
 model: opus
 color: blue
 disallowedTools: Write, Edit

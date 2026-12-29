@@ -1,6 +1,6 @@
 ---
 name: formal-reviewer
-description: Formal verification quality reviewer. Reviews SVA assertion completeness, vacuity, assume/assert/cover balance, proof strategy, and SymbiYosys configuration. Produces review reports in reviews/.
+description: "Formal verification reviewer: SVA completeness, vacuity, assume/assert/cover balance, proof strategy and SymbiYosys setup. Writes reviews/."
 model: opus
 color: magenta
 disallowedTools: Edit

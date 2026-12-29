@@ -14,7 +14,7 @@ The full flow produces design documents, RTL and testbenches, then records the v
 
 **Check your EDA environment before starting a design.** Lint, simulation, and synthesis can produce verification evidence only when the tools required for that phase actually run. The plugin's hooks and helpers need Python 3.9 or newer; `rat-setup` and `rat-doctor` check it. [EDA setup guide](plugin_docs/eda-setup-guide.md)
 
-In Claude Code, install the published plugin (v1.0.2):
+In Claude Code, install the published plugin (v1.0.3):
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -41,6 +41,19 @@ check the memory using the supplied C++ testbench.
 For remote EDA, give `rat-setup` the SSH alias, target phase, and site setup
 script if needed. A private default site also works before project initialization.
 Keep connection details outside this plugin repository. [EDA setup, including Docker](plugin_docs/eda-setup-guide.md)
+
+For SystemVerilog diagnostics, hover, and go-to-definition in Claude Code, install
+the language server. `rat-setup` does this, or run the script from the plugin
+directory and then `/reload-plugins`:
+
+```bash
+bash scripts/install-slang-server.sh install
+```
+
+It downloads the pinned slang-server release to `~/.local/bin` and checks its
+SHA-256. A host without a usable release binary builds it from source. This plugin
+already registers the server, so the separate `systemverilog-lsp` plugin is only
+needed when you use the language server without RTL Agent Team.
 
 ## Key commands
 

@@ -1,6 +1,6 @@
 ---
 name: func-verifier
-description: cocotb-based functional verification expert. Compares RTL simulation outputs against C/Python reference models for bitexact agreement. Produces regression results, requirement traceability matrices, and coverage reports.
+description: "cocotb functional verification: compares RTL outputs with the C/Python reference model bit for bit; reports regression, traceability and coverage."
 model: opus
 color: green
 ---
