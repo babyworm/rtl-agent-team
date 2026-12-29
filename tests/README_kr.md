@@ -80,6 +80,7 @@ make test-integration
 |------------|----------|----------------|
 | `test_sim_live.py` | iverilog, verilator | 실제 컴파일+실행, define 전달, 파일리스트 통합 |
 | `test_lint_live.py` | verilator, verible | 실제 lint 결과, 경고 감지 |
+| `test_sva_templates_live.py` | verilator | 제공 SVA 검사기를 정상 DUT와 결함 DUT에 적용 |
 | `test_synth_live.py` | yosys | 실제 합성, parse_yosys_stat 파이프라인 |
 
 ## 실행 방법

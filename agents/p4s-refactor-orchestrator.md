@@ -59,15 +59,16 @@ rst_n or {domain}_rst_n, u_ instance prefix, gen_ generate prefix, logic only),
 Task(subagent_type="rtl-agent-team:rtl-coder",
      prompt="Apply refactoring plan to rtl/{module}/{module}.sv: [paste plan].
 Ensure all names use project conventions. Do not change behavior.
-After refactoring, run: verilator --lint-only -Wall rtl/{module}/{module}.sv")
+After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f
+(if the filelist is missing, write it first: +incdir+ lines, packages, then sources).")
 ```
 
 ## Step 3: Lint Verification
 
 ```
 Task(subagent_type="rtl-agent-team:lint-checker",
-     prompt="Run lint on rtl/{module}/{module}.sv: verilator --lint-only -Wall
-and slang --lint-only. Report violations. Verify naming conventions.")
+     prompt="Run lint on {module}: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f.
+Report violations. Verify naming conventions.")
 ```
 
 ## Step 4: Equivalence Verification

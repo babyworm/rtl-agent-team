@@ -14,6 +14,8 @@ module {{MODULE}}_props #(
   input logic i_valid,
   input logic o_ready,
   input logic [DATA_WIDTH-1:0] i_data,
+  input logic o_valid,
+  input logic i_ready,
   input logic [DATA_WIDTH-1:0] o_data
 );
 
@@ -34,6 +36,18 @@ module {{MODULE}}_props #(
   // assume property (@(posedge {{DOMAIN}}_clk) disable iff (!{{DOMAIN}}_rst_n)
   //   i_data inside {[0:MAX_VALUE]});
 
+  // M1: The environment holds i_valid until o_ready
+  input_valid_hold: assume property (
+    @(posedge {{DOMAIN}}_clk) disable iff (!{{DOMAIN}}_rst_n)
+    (i_valid && !o_ready) |=> i_valid
+  );
+
+  // M2: The environment keeps i_data stable while it waits
+  input_data_stable: assume property (
+    @(posedge {{DOMAIN}}_clk) disable iff (!{{DOMAIN}}_rst_n)
+    (past_valid && i_valid && !o_ready) |=> $stable(i_data)
+  );
+
   // ============================================================
   // Output Assertions (verify DUT behavior)
   // ============================================================
@@ -47,13 +61,13 @@ module {{MODULE}}_props #(
   // A2: Handshake stability — valid must hold until ready
   valid_hold_until_ready: assert property (
     @(posedge {{DOMAIN}}_clk) disable iff (!{{DOMAIN}}_rst_n)
-    (i_valid && !o_ready) |=> i_valid
+    (o_valid && !i_ready) |=> o_valid
   );
 
   // A3: Data stability during handshake wait
   data_stable_during_wait: assert property (
     @(posedge {{DOMAIN}}_clk) disable iff (!{{DOMAIN}}_rst_n)
-    (past_valid && i_valid && !o_ready) |=> $stable(i_data)
+    (past_valid && o_valid && !i_ready) |=> $stable(o_data)
   );
 
   // ============================================================

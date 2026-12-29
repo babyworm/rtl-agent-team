@@ -82,6 +82,8 @@ module integration_tb_{{TOP_NAME}};
   endtask
 
   // ─── Integration Test Scenarios ────────────────────────────────────────
+  // check() takes 64 bits: widening a narrower signal is intended, truncating a wider one still warns.
+  /* verilator lint_off WIDTHEXPAND */
   initial begin
     $display("=== Integration Test: {{TOP_NAME}} ===");
     apply_reset();
@@ -124,5 +126,6 @@ module integration_tb_{{TOP_NAME}};
       $fatal(1, "INTEGRATION TESTS FAILED or no checks executed");
     end
   end
+  /* verilator lint_on WIDTHEXPAND */
 
 endmodule

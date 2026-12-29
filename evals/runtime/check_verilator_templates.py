@@ -30,7 +30,7 @@ def check(workspace, verilator):
 '''
         assert summary in body;tb.write_text(body.replace(summary,stimulus+summary,1))
         command=['bash',str(PLUGIN/'scripts/run_sim.sh'),'--sim','verilator','--top',top,
-                 '--tool-args','-Wno-fatal -j 2',str(dut),str(tb)]
+                 '--tool-args','-j 2',str(dut),str(tb)]  # warnings stay fatal, as in a user's run
         for name,flags,expected in [
             ('pass',[],'PASS'),('mismatch',['--run-only','--sim-args','+NEGATIVE'],'FAIL'),
             ('zero_checks',['--run-only','--sim-args','+NO_CHECKS'],'FAIL'),

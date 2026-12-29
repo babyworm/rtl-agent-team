@@ -7,6 +7,40 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-30
+
+- A passing simulation counts as verification only for files that its top can reach.
+  A listed file that the top never instantiates stays pending, and both the run and
+  the Stop message name it. If the sources do not show this clearly, all files count,
+  as before.
+- `run_sim.sh` with Verilator first runs each bench with registers starting at 1 and
+  warns about a possible missing reset. This adds at most about two minutes, and
+  usually one more run. The result still comes from the normal run.
+  `--sim-args "+verilator+rand+reset+0"` skips it, for example for a bench that
+  appends to a file.
+- `run_sim.sh` builds with `--assert`. Verilator before 5.038 ignored assertions and
+  `unique`/`priority` case checks without it, so runs there can now fail on a check
+  that was silent. `--tool-args "--no-assert"` turns them off.
+- RTL without a `timescale` compiles next to a bench that has one on Verilator. The
+  unit and integration bench templates accept narrow signals in `check()`.
+- `make lint` fails when Verilator or slang fails, and names tools that did not run.
+  Verible findings stay advisory. Projects that ignored lint findings can turn red.
+- slang lint of files under `rtl/` treats inferred latches, truncation, unassigned
+  variables and static initializers as errors. `LINT_NO_ERROR=<checks>` or
+  `run_lint.sh --no-error <checks>` turns them back into warnings. Error and warning
+  counts come from diagnostic lines only.
+- `/rtl-agent-team:rtl-lint-check` runs Verilator and slang when both are installed,
+  through the new `run_lint.sh --tool both`. Each finds defects that the other misses.
+- The RTL coding, refactoring, bugfix and block-worker agents and the RTL guide lint
+  through the filelist wrapper. Their single-file commands failed on correct modules
+  that import a package.
+- The SVA scaffolds, examples and agent templates assert what the DUT drives, check
+  reset during reset, and no longer use `default disable iff`, which Verilator 5.020
+  rejects. Verilator still rejects their properties with `##` delays.
+- The bugfix flow shows the failure on the unmodified RTL first, then fixes it and
+  reruns the same bench. A bug that does not reproduce is reported without an RTL
+  change. Reproduction benches now fail while the bug exists and pass once it is fixed.
+
 ## [1.0.3] - 2026-12-29
 
 - The SessionStart rules and routing table reach the model again. Claude Code

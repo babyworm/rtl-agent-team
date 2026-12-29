@@ -123,7 +123,7 @@ Stream B artifacts generated concurrently with Stream A (RTL implementation):
 
 **Batch UNIT_FIX across sub-phases:**
 - Group by module. Different modules → parallel fix. Same module → sequential.
-- Each rtl-p4s-bugfix follows: analyze → fix → lint → TB → sim
+- Each rtl-p4s-bugfix follows: analyze → failing test → fix → lint → same test passes
 - After ALL fixes: re-run ONLY affected sub-phases in parallel
 
 **Max 2 feedback loops per sub-phase**. After loop 2 fails → escalate to user.

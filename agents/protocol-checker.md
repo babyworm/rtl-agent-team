@@ -30,8 +30,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Use `logic` everywhere — `reg` and `wire` keywords are forbidden
     - Instance prefix: `u_` (e.g., `u_fifo`), generate block prefix: `gen_` (e.g., `gen_stage`)
 
-    In SVA assertions, use `default disable iff (!sys_rst_n)` and reference signals with
-    the project prefix convention (e.g., `i_awvalid`, `o_rdata`).
+    In SVA assertions, put `disable iff (!sys_rst_n)` in each property (not `default disable iff`,
+    which Verilator before 5.032 rejects) and reference signals with the project prefix
+    convention (e.g., `i_awvalid`, `o_rdata`).
   </Role>
 
   <Success_Criteria>
@@ -52,7 +53,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Protocol assertions must distinguish between master behavior and slave behavior —
       do not write assertions that check both sides from the same module.
     - Use $stable(), $past(), and $rose()/$fell() correctly per SystemVerilog LRM.
-    - Do not assert properties that are vacuously true during reset. Use default disable iff.
+    - Disable every property during reset, except the checks of reset behavior itself.
     - AXI4 burst assertions must account for wrap boundaries and narrow transfers.
   </Constraints>
 
@@ -84,45 +85,42 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     AXI4 assertion templates:
     ```systemverilog
-    // Default disable during reset (project convention: sys_rst_n)
     default clocking cb @(posedge sys_clk); endclocking
-    default disable iff (!sys_rst_n);
 
     // AXI4 spec A3.2.1: VALID must not be deasserted without READY being high
     // Master-side: AWVALID must remain high until AWREADY
     ap_awvalid_stable: assert property (
-      i_awvalid && !o_awready |=> i_awvalid
+      disable iff (!sys_rst_n) i_awvalid && !o_awready |=> i_awvalid
     );
 
     // AXI4 spec A3.2.2: master must not change AWADDR/AWLEN while AWVALID and !AWREADY
     ap_awaddr_stable: assert property (
-      i_awvalid && !o_awready |=> $stable(i_awaddr) && $stable(i_awlen)
+      disable iff (!sys_rst_n) i_awvalid && !o_awready |=> $stable(i_awaddr) && $stable(i_awlen)
     );
 
-    // AXI4 spec A3.1: VALID must be deasserted during reset
+    // AXI4 spec A3.1: VALID must be deasserted during reset (so no disable iff here)
     ap_no_valid_in_reset: assert property (
       !sys_rst_n |-> (!i_awvalid && !i_wvalid && !i_arvalid)
     );
 
     // AXI4 spec A3.4.1: write response after last data beat
     ap_bvalid_after_last_wbeat: assert property (
-      i_wvalid && o_wready && i_wlast |-> ##[1:$] o_bvalid
+      disable iff (!sys_rst_n) i_wvalid && o_wready && i_wlast |-> ##[1:$] o_bvalid
     );
     ```
 
     APB assertion templates:
     ```systemverilog
     default clocking cb @(posedge sys_clk); endclocking
-    default disable iff (!sys_rst_n);
 
     // APB spec §3.1: PSEL must be high for entire transfer
     ap_psel_stable: assert property (
-      i_psel && !i_penable |=> i_psel
+      disable iff (!sys_rst_n) i_psel && !i_penable |=> i_psel
     );
 
     // APB spec §3.2: PENABLE asserted one cycle after PSEL
     ap_penable_timing: assert property (
-      i_psel && !i_penable |=> i_penable
+      disable iff (!sys_rst_n) i_psel && !i_penable |=> i_penable
     );
     ```
   </Tool_Usage>

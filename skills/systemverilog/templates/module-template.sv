@@ -122,14 +122,28 @@ module {{MODULE_NAME}} #(
   // ===========================================================================
   // synopsys translate_off
   // synthesis translate_off
-  `ifdef SIMULATION
-  assert property (@(posedge sys_clk) disable iff (!sys_rst_n)
-    i_valid && !o_ready |=> $stable(i_data)
-  ) else $error("i_data must be stable when valid && !ready");
+  `ifndef __ICARUS__  // Icarus has no concurrent assertions
+  // disable iff samples the async reset on purpose
+  // verilator lint_off SYNCASYNCNET
+  // Assert what this module drives.
+  a_o_valid_hold: assert property (@(posedge sys_clk) disable iff (!sys_rst_n)
+    o_valid && !i_ready |=> o_valid
+  ) else $error("[%m] o_valid dropped before i_ready");
 
-  assert property (@(posedge sys_clk) disable iff (!sys_rst_n)
+  a_o_data_stable: assert property (@(posedge sys_clk) disable iff (!sys_rst_n)
+    o_valid && !i_ready |=> $stable(o_data)
+  ) else $error("[%m] o_data changed while o_valid && !i_ready");
+
+  // Assume what the environment drives. Simulation checks an assume like an
+  // assert; a failure here is a testbench or upstream bug.
+  m_i_valid_hold: assume property (@(posedge sys_clk) disable iff (!sys_rst_n)
     i_valid && !o_ready |=> i_valid
-  ) else $error("i_valid must hold until ready");
+  ) else $error("[%m] environment dropped i_valid before o_ready");
+
+  m_i_data_stable: assume property (@(posedge sys_clk) disable iff (!sys_rst_n)
+    i_valid && !o_ready |=> $stable(i_data)
+  ) else $error("[%m] environment changed i_data while i_valid && !o_ready");
+  // verilator lint_on SYNCASYNCNET
   `endif
   // synthesis translate_on
   // synopsys translate_on

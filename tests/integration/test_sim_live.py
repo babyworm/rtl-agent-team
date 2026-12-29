@@ -248,6 +248,215 @@ class TestVerilatorLive:
                            "--outdir", str(outdir), "--run-only", cwd=tmp_path)
         assert stale.returncode != 0 and "compiled sources changed" in stale.stderr
 
+    @pytest.fixture(scope="class")
+    def busy_flag(self, tmp_path_factory):
+        """A bench with a timescale over RTL without one; +SKIP_RESET selects a faulty DUT."""
+        root = tmp_path_factory.mktemp("busy_flag")
+        (root / "busy_flag.sv").write_text("""\
+module busy_flag #(parameter bit SKIP_RESET = 0) (
+  input  logic clk, rst_n, i_set,
+  output logic o_busy
+);
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin
+      if (!SKIP_RESET) o_busy <= 1'b0;
+    end else if (i_set) o_busy <= 1'b1;
+endmodule
+""")
+        (root / "tb.sv").write_text("""\
+`timescale 1ns / 1ps
+module tb;
+  logic clk, rst_n, good, faulty;
+  busy_flag u_good (.clk, .rst_n, .i_set(1'b0), .o_busy(good));
+  busy_flag #(.SKIP_RESET(1)) u_faulty (.clk, .rst_n, .i_set(1'b0), .o_busy(faulty));
+  initial clk = 1'b0;
+  always #5 clk = ~clk;
+  initial begin
+    rst_n = 1'b0;
+    repeat (2) @(posedge clk);
+    rst_n = 1'b1;
+    @(posedge clk);
+    if (($test$plusargs("SKIP_RESET") ? faulty : good) !== 1'b0) $fatal(1, "busy after reset");
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+        args = ("--sim", "verilator", "--top", "tb")
+        built = run_script(RUN_SIM, *args, "--compile-only", "busy_flag.sv", "tb.sv", cwd=root, timeout=120)
+        if "require Verilator 5.002" in built.stderr:
+            pytest.skip("this Verilator cannot run a timed SV bench")
+        assert built.returncode == 0, built.stdout + built.stderr
+        return lambda *extra: run_script(RUN_SIM, *args, "--run-only", *extra, cwd=root)
+
+    def test_missing_reset_is_reported_and_correct_reset_is_not(self, busy_flag):
+        for seed in ("1", "2"):
+            faulty = busy_flag("--seed", seed, "--sim-args", "+SKIP_RESET")
+            assert faulty.returncode == 0 and "possible missing reset" in faulty.stdout, faulty.stdout
+            good = busy_flag("--seed", seed)
+            assert good.returncode == 0 and "verdict=PASS" in good.stdout, good.stdout + good.stderr
+            assert "missing reset" not in good.stdout
+
+    # Correct designs that hold their start value before or after reset. None may fail.
+    CORRECT = {
+        "enum_state": ("""\
+  typedef enum logic [1:0] {IDLE, RUN, DONE} st_t;
+  st_t state, nxt;
+  always_comb unique case (state) IDLE: nxt = RUN; RUN: nxt = DONE; DONE: nxt = IDLE; endcase
+  always_ff @(posedge clk or negedge rst_n) if (!rst_n) state <= IDLE; else state <= nxt;
+  assign o_ok = state != st_t'(3);""", True),
+        "opcode_with_valid": ("""\
+  typedef enum logic [1:0] {ADD, SUB, AND_} op_t;
+  op_t op_q; logic v_q; logic [1:0] y;
+  always_ff @(posedge clk or negedge rst_n) if (!rst_n) v_q <= 1'b0; else v_q <= i_valid;
+  always_ff @(posedge clk) if (i_valid) op_q <= SUB;
+  always_comb unique case (op_q) ADD: y = 2'd0; SUB: y = 2'd1; AND_: y = 2'd2; endcase
+  assign o_ok = !v_q || y == 2'd1;""", True),
+        "pipelined_sync_reset": ("""\
+  typedef enum logic [1:0] {IDLE, RUN, DONE} st_t;
+  st_t state, nxt; logic rst_m, rst_sn;
+  always_ff @(posedge clk) begin rst_m <= rst_n; rst_sn <= rst_m; end
+  always_ff @(posedge clk) if (!rst_sn) state <= IDLE; else state <= nxt;
+  always_comb unique case (state) IDLE: nxt = RUN; RUN: nxt = DONE; DONE: nxt = IDLE; endcase
+  assign o_ok = state != st_t'(3);""", True),
+        "unguarded_assertion": ("""\
+  logic [1:0] grant;
+  always_ff @(posedge clk or negedge rst_n) if (!rst_n) grant <= '0; else grant <= 2'b01;
+  always_comb one_grant: assert ($onehot0(grant)) else $error("two grants");
+  assign o_ok = $onehot0(grant);""", True),
+        # At start value 1 an active-high reset is already high at time 0: no edge, no reset.
+        "active_high_reset": ("""\
+  logic slow = 1'b0, rst; logic [1:0] count;
+  assign rst = !rst_n;
+  always #500 slow = ~slow;
+  always_ff @(posedge slow or posedge rst) if (rst) count <= '0; else count <= 2'd1;
+  assign o_ok = count != 2'd3;""", False),
+        # Verilator 5.020 misses a reset asserted at time 0 until the next clock edge of the
+        # domain, so the extra run may warn there.
+        "slow_domain": ("""\
+  logic slow = 1'b0; logic [1:0] count;
+  always #500 slow = ~slow;
+  always_ff @(posedge slow or negedge rst_n) if (!rst_n) count <= '0; else count <= 2'd1;
+  assign o_ok = count != 2'd3;""", False),
+    }
+
+    @pytest.mark.parametrize("design", sorted(CORRECT))
+    def test_correct_design_passes_whatever_it_holds_before_reset(self, busy_flag, tmp_path, design):
+        body, quiet = self.CORRECT[design]
+        (tmp_path / "dut.sv").write_text(
+            f"module dut (input logic clk, rst_n, i_valid, output logic o_ok);\n{body}\nendmodule\n")
+        (tmp_path / "tb.sv").write_text("""\
+`timescale 1ns / 1ps
+module tb;
+  logic clk, rst_n, valid, ok;
+  dut u_dut (.clk, .rst_n, .i_valid(valid), .o_ok(ok));
+  initial clk = 1'b0;
+  always #5 clk = ~clk;
+  initial begin
+    rst_n = 1'b0; valid = 1'b0;
+    repeat (5) @(negedge clk);
+    rst_n = 1'b1;
+    repeat (3) @(negedge clk);
+    valid = 1'b1;
+    repeat (5) begin @(negedge clk); if (ok !== 1'b1) $fatal(1, "wrong value"); end
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+        result = run_script(RUN_SIM, "--sim", "verilator", "--top", "tb", "--trace", "dut.sv", "tb.sv",
+                            cwd=tmp_path, timeout=120)
+        assert result.returncode == 0 and "verdict=PASS" in result.stdout, result.stdout + result.stderr
+        assert not quiet or "missing reset" not in result.stdout, result.stdout
+
+    def test_failing_concurrent_assertion_fails_the_run(self, busy_flag, tmp_path):
+        """Verilator before 5.038 ignores assertions unless the build asks for them."""
+        (tmp_path / "tb.sv").write_text("""\
+module tb;
+  logic clk = 1'b0;
+  always #5 clk = ~clk;
+  never_true: assert property (@(posedge clk) 1'b0) else $fatal(1, "assertion ran");
+  initial begin
+    #100 $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+        args = ("--sim", "verilator", "--top", "tb", "tb.sv")
+        checked = run_script(RUN_SIM, *args, cwd=tmp_path, timeout=120)
+        assert checked.returncode != 0 and "assertion ran" in checked.stdout, checked.stdout + checked.stderr
+        silent = run_script(RUN_SIM, *args, "--tool-args", "--no-assert", cwd=tmp_path, timeout=120)
+        assert silent.returncode == 0, silent.stdout + silent.stderr
+
+    def test_timescale_free_rtl_keeps_the_precision_of_the_bench(self, busy_flag, tmp_path):
+        """At 1ns precision #2.5 rounds to 3 ns; a finer default precision would keep 2.5."""
+        (tmp_path / "divider.sv").write_text("""\
+module divider (input logic clk, output logic o_q);
+  initial o_q = 1'b0;
+  always_ff @(posedge clk) o_q <= ~o_q;
+endmodule
+""")
+        (tmp_path / "tb.sv").write_text("""\
+`timescale 1ns / 1ns
+module tb;
+  logic clk, q;
+  longint start;
+  divider u_dut (.clk, .o_q(q));
+  initial clk = 1'b0;
+  always #2.5 clk = ~clk;
+  initial begin
+    @(posedge clk);
+    start = $time;
+    repeat (10) @(posedge clk);
+    if ($time - start != 60) $fatal(1, "10 clocks took %0d ns", $time - start);
+    $display("RAT_SIM_PASS at t=%0t", $time - start);
+    $finish;
+  end
+endmodule
+""")
+        result = run_script(RUN_SIM, "--sim", "verilator", "--top", "tb", "divider.sv", "tb.sv",
+                            cwd=tmp_path, timeout=120)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "RAT_SIM_PASS at t=60\n" in result.stdout
+
+    @pytest.mark.parametrize("template", [
+        "rtl-p4s-unit-test/templates/sv-testbench-template.sv",
+        "rtl-p5s-integration-test/templates/integration-tb-template.sv",
+    ], ids=["unit", "integration"])
+    def test_template_example_checks_compile_as_written(self, busy_flag, tmp_path, template):
+        """Uncomment the example check() calls; they pass narrow signals to 64-bit arguments."""
+        (tmp_path / "dut.sv").write_text("""\
+module leaf (input logic [31:0] i_data, output logic [31:0] o_data, output logic [1:0] o_state);
+  assign o_data = i_data;
+  assign o_state = 2'd0;
+endmodule
+module dut (input logic sys_clk, sys_rst_n);
+  logic [31:0] between, last;
+  logic [1:0] state_a, state_b;
+  leaf u_moduleA (.i_data(32'd5), .o_data(between), .o_state(state_a));
+  leaf u_moduleB (.i_data(between), .o_data(last), .o_state(state_b));
+  wire unused = &{1'b0, sys_clk, sys_rst_n, last, state_a, state_b};
+endmodule
+""")
+        body = (SKILLS_DIR / template).read_text()
+        for name in ("MODULE_NAME", "TOP_NAME"):
+            body = body.replace("{{%s}}" % name, "dut")
+        body = body.replace("{{DOMAIN}}", "sys")
+        body, examples = re.subn(r"^( +)// (.*\bcheck\(\".*;)$", r"\1\2", body, flags=re.M)
+        assert examples >= 3
+        body = body.replace("  // ─── Signals", """\
+  typedef enum logic [1:0] {ST_IDLE, ST_ACTIVE} state_e;
+  state_e o_state = ST_ACTIVE;
+  logic [7:0] i_data = '1, expected_zero = '0, expected_max = '1, expected_from_ref = '1;
+  wire [7:0] o_result = i_data;
+  // ─── Signals""", 1)
+        top = re.search(r"^module (\w+);", body, re.M)[1]
+        (tmp_path / "tb.sv").write_text(body)
+        result = run_script(RUN_SIM, "--sim", "verilator", "--top", top, "dut.sv", "tb.sv",
+                            cwd=tmp_path, timeout=120)
+        assert result.returncode == 0 and "verdict=PASS" in result.stdout, result.stdout + result.stderr
+        assert result.stdout.count("[PASS]") == examples
+
     def test_lint_clean_module(self, tmp_path):
         sv = tmp_path / "clean.sv"
         sv.write_text("""\

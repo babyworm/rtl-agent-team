@@ -27,10 +27,10 @@ module sva_{{MODULE_NAME}}_checker #(
 );
 
   // ===========================================================================
-  // Default Clocking & Reset
+  // Default Clocking
   // ===========================================================================
   default clocking cb @(posedge sys_clk); endclocking
-  default disable iff (!sys_rst_n);
+  // Each property names its reset: `default disable iff` needs Verilator 5.032.
 
   // ===========================================================================
   // Past-Valid Guard (for $past usage)
@@ -42,40 +42,52 @@ module sva_{{MODULE_NAME}}_checker #(
   end
 
   // ===========================================================================
-  // Input Assumptions (for formal verification only)
+  // Input Assumptions (what the environment drives)
   // ===========================================================================
+  // Formal: constrains the inputs. Simulation: checked like an assert, so a
+  // failure here is a testbench or upstream bug, not a DUT bug.
+
   // Valid must not be unknown
   m_valid_no_x: assume property (
-    !$isunknown(i_valid)
+    disable iff (!sys_rst_n) !$isunknown(i_valid)
   );
 
   // Data must not be unknown when valid
   m_data_no_x: assume property (
-    i_valid |-> !$isunknown(i_data)
+    disable iff (!sys_rst_n) i_valid |-> !$isunknown(i_data)
   );
 
+  // Handshake: upstream holds valid and data until the DUT is ready
+  m_i_valid_hold: assume property (
+    disable iff (!sys_rst_n) i_valid && !o_ready |=> i_valid
+  ) else $error("[%m] environment dropped i_valid before o_ready at %0t", $time);
+
+  m_i_data_stable: assume property (
+    disable iff (!sys_rst_n) i_valid && !o_ready |=> $stable(i_data)
+  ) else $error("[%m] environment changed i_data while i_valid && !o_ready at %0t", $time);
+
   // ===========================================================================
-  // Output Assertions
+  // Output Assertions (what the DUT drives)
   // ===========================================================================
 
   // --- Handshake: valid hold until ready ---
-  a_valid_hold: assert property (
-    i_valid && !o_ready |=> i_valid
-  ) else $error("[%m] i_valid dropped before o_ready at %0t", $time);
+  a_o_valid_hold: assert property (
+    disable iff (!sys_rst_n) o_valid && !i_ready |=> o_valid
+  ) else $error("[%m] o_valid dropped before i_ready at %0t", $time);
 
-  // --- Handshake: data stable while valid ---
-  a_data_stable: assert property (
-    i_valid && !o_ready |=> $stable(i_data)
-  ) else $error("[%m] i_data changed while valid && !ready at %0t", $time);
+  // --- Handshake: data stable while stalled ---
+  a_o_data_stable: assert property (
+    disable iff (!sys_rst_n) o_valid && !i_ready |=> $stable(o_data)
+  ) else $error("[%m] o_data changed while o_valid && !i_ready at %0t", $time);
 
   // --- Output valid must not be unknown ---
   a_o_valid_no_x: assert property (
-    !$isunknown(o_valid)
+    disable iff (!sys_rst_n) !$isunknown(o_valid)
   ) else $error("[%m] o_valid is X/Z at %0t", $time);
 
   // --- Output data must not be unknown when valid ---
   a_o_data_no_x: assert property (
-    o_valid |-> !$isunknown(o_data)
+    disable iff (!sys_rst_n) o_valid |-> !$isunknown(o_data)
   ) else $error("[%m] o_data is X/Z while o_valid at %0t", $time);
 
   // ===========================================================================
@@ -90,21 +102,24 @@ module sva_{{MODULE_NAME}}_checker #(
   // ===========================================================================
   // Cover Properties (reachability)
   // ===========================================================================
+  // Skipped on Verilator, which rejects sequence delays and repetition.
+`ifndef VERILATOR
 
   // --- Basic operation cover ---
   c_single_transfer: cover property (
-    i_valid && o_ready ##1 o_valid && i_ready
+    disable iff (!sys_rst_n) i_valid && o_ready ##1 o_valid && i_ready
   );
 
   // --- Back-to-back transfer ---
   c_back_to_back: cover property (
-    (i_valid && o_ready)[*2]
+    disable iff (!sys_rst_n) (i_valid && o_ready)[*2]
   );
 
   // --- Backpressure scenario ---
   c_backpressure: cover property (
-    i_valid && !o_ready ##[1:10] i_valid && o_ready
+    disable iff (!sys_rst_n) i_valid && !o_ready ##[1:10] i_valid && o_ready
   );
+`endif
 
 endmodule
 

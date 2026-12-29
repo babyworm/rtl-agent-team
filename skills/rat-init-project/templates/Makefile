@@ -1,7 +1,7 @@
 # Shared runner functions require Bash.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 # =============================================================================
 # RTL Build System
 # =============================================================================
@@ -42,6 +42,10 @@ PREF_SYN    ?= yosys
 PREF_LINT   ?= verilator
 PREF_FORMAL ?= sby
 PREF_CDC    ?= structural
+
+# slang checks that `make lint` reports as warnings only, comma-separated:
+# inferred-latch,width-trunc,unassigned-variable,static-init-value
+LINT_NO_ERROR ?=
 
 # Regression
 SEEDS       ?= 42 123 456 789 1337
@@ -132,11 +136,36 @@ sim_regression:
 # =============================================================================
 .PHONY: lint lint_spyglass lint_xmvlog
 
+# All three tools always run, then the status is decided. Verilator and slang gate
+# the result. Verible checks style only, so its findings are advisory. No one has to
+# install every tool: a missing one is named as not run, and lint fails only when
+# neither gating tool ran. Status 64 means that the wrapper itself could not start,
+# for example without a filelist, so there is no lint result to report.
 lint:
-	@echo "=== Running all open-source linters ==="
-	-$(LINT_SCRIPT) --tool verilator -f $(FILELIST) $(_top_flag)
-	-$(LINT_SCRIPT) --tool verible   -f $(FILELIST)
-	-$(LINT_SCRIPT) --tool slang     -f $(FILELIST) $(_top_flag)
+	@failed=; ran=; notes=; \
+	for tool in verilator verible slang; do \
+	  status=0; \
+	  case $$tool in \
+	    verilator) "$(LINT_SCRIPT)" --tool verilator -f "$(FILELIST)" $(_top_flag) || status=$$? ;; \
+	    verible)   "$(LINT_SCRIPT)" --tool verible -f "$(FILELIST)" || status=$$? ;; \
+	    slang)     "$(LINT_SCRIPT)" --tool slang -f "$(FILELIST)" $(_top_flag) \
+	                 $(if $(LINT_NO_ERROR),--no-error "$(LINT_NO_ERROR)") || status=$$? ;; \
+	  esac; \
+	  if [[ $$status -eq 64 ]]; then \
+	    echo ""; echo "lint: could not start $$tool; see the error above"; exit 1; \
+	  fi; \
+	  case $$tool:$$status in \
+	    *:127)     notes="$$notes; not run: $$tool" ;; \
+	    verible:0) ;; \
+	    verible:*) notes="$$notes; advisory findings: verible" ;; \
+	    *:0)       ran=1 ;; \
+	    *)         ran=1; failed="$$failed $$tool" ;; \
+	  esac; \
+	done; \
+	[[ -n "$$ran" ]] || failed=" neither verilator nor slang ran"; \
+	echo ""; \
+	if [[ -n "$$failed" ]]; then echo "lint: FAIL ($${failed# })$$notes"; exit 1; fi; \
+	echo "lint: PASS$$notes"
 
 lint_spyglass:
 	$(call _require_top)
@@ -315,7 +344,7 @@ endif
 	@echo "    sim_regression    cocotb multi-seed regression"
 	@echo ""
 	@echo "  Lint (default: all open-source)"
-	@echo "    lint              Verilator + Verible + slang"
+	@echo "    lint              Verilator + slang must pass; Verible is advisory"
 	@echo "    lint_spyglass     Synopsys SpyGlass"
 	@echo "    lint_xmvlog       Cadence xmvlog (compile-check)"
 	@echo ""
@@ -356,6 +385,7 @@ endif
 	@echo "    FILELIST=<.f>     Source filelist (default: rtl/filelist_top.f)"
 	@echo "    TB=<file>         Testbench file"
 	@echo "    CPP_HARNESS=<cpp> Verilator C++ simulation main (optional)"
+	@echo "    LINT_NO_ERROR=<a,b> slang checks to keep as warnings (see the top of this file)"
 	@echo "    LIBERTY=<.lib>    Liberty file for technology mapping"
 	@echo "    SDC_FILE=<.sdc>   SDC constraints (default: syn/constraints/design.sdc)"
 	@echo "    SBY_FILE=<.sby>   SymbiYosys config (default: formal/\$$TOP.sby)"

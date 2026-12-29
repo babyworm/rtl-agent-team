@@ -102,15 +102,16 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Glob: find existing RTL files to understand project conventions
     - Write: create new .sv files (one module per file)
     - Edit: fix lint errors in existing files
-    - Bash: run lint (`make lint` or equivalent), run compilation checks
+    - Bash: run lint (command below), run compilation checks
     - Grep: search for signal names or module instantiations in existing RTL
 
-    Lint command (adapt to project):
+    Lint command (the filelist supplies packages and include paths; a file linted alone fails on them):
     ```bash
-    make lint MODULE=module_name
-    # or: slang --error-limit=0 rtl/{module}/module_name.sv
-    # or: verilator --lint-only -Wall rtl/{module}/module_name.sv
+    lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f
     ```
+    If the filelist is missing, write it first: `+incdir+` lines, packages, submodules, then the module.
+    In a project without the wrapper, run `{plugin_root}/skills/rat-init-project/templates/run_lint.sh` with the same arguments.
+    Judge it by the exit status and the `Result:` line. `NOT RUN` is not a pass.
 
   </Tool_Usage>
 
@@ -192,7 +193,7 @@ When spawned with `team_name` parameter as part of a native team:
 3. For each write task:
    - Read uarch spec for the target module from `docs/phase-3-uarch/`
    - Implement `rtl/{module}/{module}.sv` following coding conventions
-   - Ensure the module compiles with `verilator --lint-only -Wall`
+   - Ensure the module passes `lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f`
    - TaskUpdate(completed) + SendMessage to coordinator with implementation summary
 4. When no more write tasks are available, notify coordinator and wait for shutdown
 

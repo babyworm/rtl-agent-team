@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -82,6 +82,21 @@ Options:
   --cpp-harness <file>  Verilator C++ main that drives the DUT (also works on Verilator 4)
   -v, --verbose      Verbose output
   -h, --help         Show this help
+
+Verilator defaults (not applied with --cpp-harness):
+  Verilator has no X: registers without a reset start at 0, which hides a missing
+  reset to 0. So the same binary first runs once more with them at 1
+  (+verilator+rand+reset+1, assertions off), for at most 60 s or a shorter
+  RAT_TOOL_TIMEOUT_SECONDS. If it does not pass, a run with only the assertions off
+  tells whether the start value is the cause; then a warning names the log. The
+  verdict comes from the normal run alone.
+    To skip this, for example for a bench that appends to a file, set the start
+    value yourself: --sim-args "+verilator+rand+reset+0"
+  Assertions are on in every version. Turn them off with --tool-args "--no-assert".
+  Units and precision come from the sources. RTL without a `timescale compiles next
+  to a bench with one.
+    Another default:    --tool-args "--timescale 1ns/1ns" (a finer precision here
+                        also applies to files with their own `timescale)
 
 Examples:
   # Basic iverilog simulation
@@ -582,7 +597,11 @@ compile_verilator() {
       echo "Use --sim iverilog for a compatible SV bench, or select the DUT as --top and pass --cpp-harness <main.cpp> to drive it with this Verilator." >&2
       return 2
     fi
-    cmd="verilator --binary -j 0 --timing -sv"
+    # RTL without a `timescale next to a bench with one stops on TIMESCALEMOD.
+    # A default --timescale would also silence it, but its precision applies to every file.
+    # The bench templates name WIDTHEXPAND, which Verilator before 5.008 does not know.
+    # Before 5.038, assertions run only with --assert.
+    cmd="verilator --binary -j 0 --timing -sv --assert -Wno-TIMESCALEMOD -Wfuture-WIDTHEXPAND"
   fi
   cmd+=" ${DEFINE_FLAGS} ${PARAM_FLAGS} ${FILELIST_FLAGS}"
   if [[ $TRACE -eq 1 ]]; then
@@ -607,8 +626,73 @@ run_verilator() {
   local cmd="./vlt/${TOP}"
   cmd+=" ${PLUSARGS}"
 
+  local start_value_matters=""
+  if starts_at_zero; then start_value_matters=$(compare_start_values "$cmd"); fi
   log "Run: $cmd"
   run_cmd "run" "$cmd"
+  # Reached only when the run above exits 0.
+  if [[ "$start_value_matters" == yes && "$(classify_log 0 "${SIM_LOG_PREFIX}_run.log")" == PASS ]]; then
+    echo "[run_sim] WARNING: possible missing reset. This run passes only while registers without a reset start at 0. See ${SIM_LOG_PREFIX}_from_ones.log"
+    echo "[run_sim]   Look for a register without a reset, or a bench check that reads one before its reset. A reset that is active from time 0 may also be missed: start it inactive and assert it at #1."
+  elif [[ "$start_value_matters" == timeout ]]; then
+    echo "[run_sim] Missing resets not checked: the extra run took too long"
+  fi
+}
+
+# False if the user or the build decides the start value.
+starts_at_zero() {
+  local classes="vlt/V${TOP}_classes.mk"
+  [[ "$SIM_ARGS" != *+verilator+rand+reset+* && " $TOOL_ARGS " != *"-x-initial "* && -z "$CPP_HARNESS" ]] || return 1
+  # Only --binary generates a main; this also finds a harness build with --run-only.
+  [[ ! -f "$classes" ]] || grep -qF "V${TOP}__main" "$classes"
+}
+
+# Prints "yes" if the bench stops passing when registers start at 1. This cannot be the result:
+# a register may hold its start value legally, for example data qualified by a valid bit.
+# Assertions are off because they, and unique case, also see that value before reset; a bench
+# can depend on them, as in assert(randomize()), so that is ruled out. All this goes before the
+# normal run, which then overwrites the waveform and coverage.
+compare_start_values() {
+  local status=0 run_log="${SIM_LOG_PREFIX}_from_ones.log"
+  extra_run "$run_log" "$1 +verilator+rand+reset+1 +verilator+noassert" || status=$?
+  if [[ $status -eq 124 ]]; then echo timeout; return; fi
+  [[ "$(classify_log "$status" "$run_log")" != PASS ]] || return 0
+  status=0
+  extra_run "${SIM_LOG_PREFIX}_no_assert.log" "$1 +verilator+noassert" || status=$?
+  [[ "$(classify_log "$status" "${SIM_LOG_PREFIX}_no_assert.log")" != PASS ]] || echo yes
+}
+
+# Runs a command with a short limit, its output only in a log. The dots keep an outer stall
+# limit from ending this script. The inner timeout also ends a simulator in a container, which
+# can outlive its client.
+extra_run() {
+  "$RUNNER_PYTHON" -c 'import os, subprocess, sys
+limit = min(60, float(os.environ.get("RAT_TOOL_TIMEOUT_SECONDS") or 60))
+inner = "$(command -v timeout >/dev/null && echo timeout %g) " % limit
+with open(sys.argv[1], "wb") as log:
+    run = subprocess.Popen([sys.executable, *sys.argv[3:], "--timeout", str(limit + 2), "--stall", "0",
+                            "--", "bash", "-e", "-o", "pipefail", "-c", inner + sys.argv[2]],
+                           stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+    dots = 0
+    while True:
+        try:
+            status = run.wait(timeout=1)
+            break
+        except subprocess.TimeoutExpired:
+            dots += 1
+            print("." if dots > 1 else "[run_sim] looking for missing resets .", end="", file=sys.stderr, flush=True)
+if dots:
+    print(file=sys.stderr)
+sys.exit(status if status >= 0 else 128 - status)' \
+    "$1" "$2" "$RUNNER_HELPER" run --root "$PROJECT_ROOT"
+}
+
+classify_log() {
+  "$EVIDENCE_PYTHON" -B -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from verify_evidence import classify
+print(classify(int(sys.argv[2]), open(sys.argv[3], errors="replace").read()))' \
+    "$(dirname "$EVIDENCE_HELPER")" "$1" "$2" || true
 }
 
 compile_vcs() {

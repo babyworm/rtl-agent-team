@@ -28,7 +28,7 @@ module repro_tb;
   // 2. DUT instantiation (u_dut, all ports connected)
   // 3. Minimal stimulus sequence (reproduce failure only)
   // 4. Assertion / $display at failure point
-  // 5. $finish after pass or timeout
+  // 5. $fatal while the bug exists; RAT_SIM_PASS + $finish on fixed RTL; RAT_TIMEOUT on timeout
 endmodule
 ```
 
@@ -57,7 +57,7 @@ Clock domain: `{domain}_clk`. Reset: `{domain}_rst_n` (active-low async).
 
 ## Reproduction Confirmed
 repro_tb.sv reproduces failure at cycle {N}. Run:
-`scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/{bug_id} --trace ...`
+`scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/{bug_id} -D VCD_DUMP ...`
 ```
 
 ## 3. Length guidance

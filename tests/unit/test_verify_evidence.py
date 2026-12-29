@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -495,3 +496,317 @@ def test_experiment_results_are_not_rtl_sources(tmp_path, monkeypatch):
     # Tracking files written before this rule may still name fetched results.
     assert evidence.tracked_paths(tmp_path, ["experiment/run-1/syn/netlist.v", "rtl/top.sv"]) == {
         str((tmp_path / "rtl/top.sv").resolve())}
+
+
+def stop(root):
+    return run_hook(HOOKS_DIR / "rtl-verify-stop-gate.sh", {"cwd": str(root)})
+
+
+def write_files(root, files):
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+
+
+def test_starter_example_clears_only_the_memory_it_instantiates(simulation):
+    root = simulation[0] / "ip"
+    root.mkdir()
+    subprocess.run(["bash", str(REPO_ROOT / "skills/rat-init-project/scripts/install_project_templates.sh"),
+                    str(root)], check=True, capture_output=True)
+    common = root / "rtl/common"
+    for name in ("spreg.sv", "dpreg.sv"):
+        text = (common / name).read_text()
+        assert "i_wdata;" in text
+        (common / name).write_text(text.replace("i_wdata;", "~i_wdata;"))
+    env = {**os.environ, "PATH": f"{root.parent}/fake-bin{os.pathsep}{os.environ['PATH']}", "SIM": "iverilog"}
+    result = subprocess.run(["make", "sim_example"], cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "tb_top_module" in result.stdout and "rtl/common/dpreg.sv, rtl/common/tpreg.sv" in result.stdout
+    track = root / ".rat/state/rtl-modified-files.txt"
+    track.write_text("rtl/common/spreg.sv\nrtl/common/dpreg.sv\n")
+    blocked = stop(root)
+    assert blocked["decision"] == "block"
+    assert "1 RTL file needs passing functional verification: rtl/common/dpreg.sv." in blocked["reason"]
+    assert "run of tb_top_module compiles but never instantiates rtl/common/dpreg.sv" in blocked["reason"]
+    track.write_text("rtl/common/spreg.sv\n")
+    assert stop(root) == {"continue": True} and not track.exists()
+
+
+def begin_run(root, *flags, top="tb", sources=()):
+    """Start a record the way the wrappers do and return its path and content."""
+    names = sources or [str(path.relative_to(root)) for path in sorted(root.rglob("*.*v"))]
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "begin",
+                             "--root", str(root), "--outdir", str(root / "out"), "--tool", "iverilog", "--top", top,
+                             "--runner-pid", str(os.getpid()), *(arg for name in names for arg in ("--source", name)),
+                             *flags], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    path = Path(result.stdout.strip())
+    return path, json.loads(path.read_text())
+
+
+def finish_run(path, root, code=0):
+    log = root / f"{path.stem}.log"
+    log.write_text("RAT_SIM_PASS\n" if not code else "FAIL\n")
+    subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot", str(path),
+                    "--log", str(log), "--exit-code", str(code)], capture_output=True)
+
+
+TWO_BLOCKS = {"rtl/used.sv": "module used; endmodule\n", "rtl/spare.sv": "module spare; endmodule\n",
+              "sim/tb.sv": "module tb; used u_used (); endmodule\n"}
+
+
+def test_running_record_covers_only_reached_files(tmp_project):
+    write_files(tmp_project, TWO_BLOCKS)
+    track = tmp_project / ".rat/state/rtl-modified-files.txt"
+    begin_run(tmp_project)
+    track.write_text("rtl/used.sv\n")
+    assert stop(tmp_project) == {"continue": True} and track.exists()
+    track.write_text("rtl/used.sv\nrtl/spare.sv\n")
+    assert stop(tmp_project)["decision"] == "block"
+
+
+SPARE = "module spare(input a); endmodule\n"
+WRAP = "module wrap; spare u (.a(1'b0)); endmodule\n"
+WRAPPED = {"sim/tb.sv": "module tb; wrap w (); endmodule\n"}  # no source defines wrap
+DEFAULT_DUT = {"sim/tb.sv": "`ifndef DUT\n`define DUT used\n`endif\nmodule tb; `DUT u (); endmodule\n"}
+# The simulated top uses each spare block in a way that plain instantiation does not show.
+REACHED = {
+    "bind file": {"sva/bind.sv": "bind used spare u_spare (.a(1'b0));\n"},
+    "bind beside a module": {"sva/chk.sv": "module chk; endmodule\nbind used spare u_spare (.*);\n"},
+    "header macro": {"rtl/include/inst.svh": "`define SPARE(n) \\\n  spare n (.a(1'b0));\n",
+                     "sim/tb.sv": '`include "inst.svh"\nmodule tb; `SPARE(u) endmodule\n'},
+    "pasted name": {"rtl/include/inst.svh": "`define INST(n) sp``n u_``n (.a(1'b0));\n",
+                    "sim/tb.sv": '`include "inst.svh"\nmodule tb; `INST(are) endmodule\n'},
+    "pasted arguments": {"sim/tb.sv": "`define JOIN(a, b) a``b\nmodule tb; `JOIN(sp, are) u (); endmodule\n"},
+    "pasted onto a macro value": {"sim/tb.sv": "module tb; `INST(are) endmodule\n",
+                                  "rtl/include/inst.svh": "`define PFX sp\n`define INST(n) `PFX``n u ();\n"},
+    "macro suffix": {"sim/tb.sv": "`define N are\nmodule tb; sp`N u (); endmodule\n"},
+    "config block": {"sim/cfg.sv": "config cfg; design tb; instance tb.u use work.spare; endconfig\n"},
+    "config top": {"sim/cfg.sv": "config cfg; design work.tb; default liblist work; endconfig\n", "top": "cfg"},
+    "encrypted parent": {"rtl/used.sv": "module used;\n`pragma protect begin_protected\nx#$%\n"
+                                        "`pragma protect end_protected\nendmodule\n"},
+    "encrypted by a comment pragma": {"rtl/used.sv": "module used;\n//pragma protect begin\nx#$%\nendmodule\n"},
+    "include through a macro": {"sim/tb.sv": "module tb; used u ();\n`include `BODY\nendmodule\n"},
+    "escaped name": {"sim/tb.sv": "module tb; \\spare u (.a(1'b0)); endmodule\n"},
+    "generated module name": {"rtl/spare.sv": "`define ME spare\nmodule `ME (input a); endmodule\n"},
+    "module from a file-level macro": {"rtl/spare.sv": "module other; endmodule\n`MAKE_BLOCK(spare)\n"},
+    "shared macro": {"rtl/spare.sv": "`define LIMIT 3\n" + SPARE,
+                     "sim/tb.sv": "module tb; used #(`LIMIT) u (); endmodule\n"},
+    "shared typedef": {"rtl/spare.sv": "typedef logic [3:0] nibble_t;\n" + SPARE},
+    "package": {"rtl/spare.sv": "package spare_pkg; endpackage\n"},
+    "class": {"rtl/spare.sv": "interface class spare; endclass\n"},
+    "no design unit": {"rtl/spare.sv": "assign a = b;\n"},
+    "missing top": {"top": "absent"},
+    "no top": {"top": ""},
+    "one unknown of two tops": {"top": "tb glbl"},
+    "second top": {"top": "tb,spare"},
+    "command-line define": {"flags": ["--context", "iverilog|tb|DUT=spare||0|||-s tb"]},
+    "second top in tool arguments": {"flags": ["--context", "iverilog|tb|||0||-s spare|-s tb"]},
+    "library directory in tool arguments": {"flags": ["--context", "iverilog|tb|||0||-y vendor|-s tb"]},
+    "extra source in tool arguments": {"flags": ["--context", "iverilog|tb|||0||wrap.sv|-s tb"]},
+    "every module is a top": {"flags": ["--tool", "vcs", "--context", "uvm:base_test"]},
+    "included fragment": {"sim/body.inc": "spare u (.a(1'b0));\n",
+                          "sim/tb.sv": 'module tb;\n`include "body.inc"\nendmodule\n'},
+    "macro in an included fragment": {"sim/m.inc": "`define MK(n) spare n (.a(1'b0));\n",
+                                      "sim/tb.sv": '`include "m.inc"\nmodule tb; `MK(u) endmodule\n'},
+    "include inside a line": {"sim/body.inc": "spare u (.a(1'b0));\n",
+                              "sim/tb.sv": 'module tb; `include "body.inc"\nendmodule\n'},
+    "comment inside a macro": {"sim/tb.sv": "`define INST(n) \\\n// make one \\\nsp``n u_``n (.a(1'b0));\n"
+                                            "module tb; `INST(are) endmodule\n"},
+    "macro defined nowhere": {"sim/tb.sv": "module tb; `DUT u (); endmodule\n"},
+    "library encrypted by a directive": {"sim/tb.sv": "module tb;\n`protected\nx#$%\n`endprotected\nendmodule\n"},
+    "quoted define": {"sim/tb.sv": "module tb; `DUT u (); endmodule\n",
+                      "flags": ["--context", "iverilog|tb|||0||-DDUT='spare'|-s tb"]},
+    "define of several words": {"sim/tb.sv": "`ifndef DUT\n`define DUT used\n`endif\nmodule tb; `DUT u (); endmodule\n",
+                                "flags": ["--context", "iverilog|tb|||0||-DDUT='(*k*) spare'|-s tb"]},
+    "text after a macro call": {"sim/tb.sv": "`define P(x) x\nmodule tb; `P(sp)are u (); endmodule\n"},
+    "adjacent macros": {"sim/tb.sv": "`define A sp\n`define B are\nmodule tb; `A`B u (); endmodule\n"},
+    "nested parentheses in macro parameters": {
+        "sim/tb.sv": "`define INST(w=(1), n=are) sp``n u_``n ();\nmodule tb; `INST() endmodule\n"},
+    "parameter list too nested to read": {
+        "sim/tb.sv": "`define INST(w=((1)), n=are) sp``n u_``n ();\nmodule tb; `INST() endmodule\n"},
+    "default value of a macro parameter": {
+        "sim/tb.sv": "`define INST(m=spare) m u ();\nmodule tb; `INST() endmodule\n"},
+    "macro name pasted from an argument": {
+        "sim/tb.sv": "`define a_mk used u ();\n`define b_mk spare u ();\n`define MK(n) `n``_mk\n"
+                     "module tb; `MK(b) endmodule\n"},
+    "project macro with a UVM name": {"sim/tb.sv": "`define UVM_DUT spare\nmodule tb; `UVM_DUT u (); endmodule\n"},
+    "triple-quoted string": {
+        "sim/tb.sv": 'module tb; initial $display("""a " b"""); spare u (); initial $display(" "); endmodule\n'},
+    "blank after a continuation": {
+        "sim/tb.sv": "`define INST(n) wire q; \\ \nsp``n u ();\nmodule tb; `INST(are) endmodule\n"},
+    "conditional module name": {"rtl/spare.sv": "module\n`ifdef Q\na1\n`else\nspare\n`endif\n(input a); endmodule\n"},
+    "escaped second module": {"rtl/spare.sv": "module helper; endmodule\nmodule \\$x (input a); endmodule\n",
+                              "sim/tb.sv": "module tb; \\$x u (1'b0); endmodule\n"},
+    "escaped name with punctuation": {"rtl/spare.sv": "module helper; endmodule\nmodule \\a+b (input a); endmodule\n",
+                                      "sim/tb.sv": "module tb; \\a+b u (1'b0); endmodule\n"},
+    "command file in tool arguments": {"flags": ["--context", "iverilog|tb|||0||-c extra.f|-s tb"]},
+    "attached library directory": {"flags": ["--context", "iverilog|tb|||0||-yvendor|-s tb"]},
+    # Verilator loads a module that no source defines from an include directory or its working directory.
+    "module in an include directory": {**WRAPPED, "rtl/include/wrap.sv": WRAP, "flags": ["--tool", "verilator"]},
+    "module in an include directory of the tool arguments": {
+        **WRAPPED, "cells/wrap.v": WRAP, "flags": ["--tool", "verilator", "--context", "verilator|tb|||0||-I../cells"]},
+    "module in a quoted include directory": {
+        **WRAPPED, "cells/wrap.v": WRAP,
+        "flags": ["--tool", "verilator", "--context", "verilator|tb|||0||+incdir+../sim+'../cells'"]},
+    "module in the output directory": {**WRAPPED, "out/wrap.sv": WRAP, "flags": ["--tool", "verilator"]},
+    "pasted name of a module in an include directory": {
+        "sim/tb.sv": "`define INST(n) wr``n u ();\nmodule tb; `INST(ap) endmodule\n", "rtl/include/wrap.sv": WRAP,
+        "flags": ["--tool", "verilator"]},
+    "library extension in tool arguments": {
+        **WRAPPED, "cells/wrap.vlib": WRAP,
+        "flags": ["--tool", "verilator", "--context", "verilator|tb|||0||-I../cells +libext+.vlib"]},
+    "project file beside the UVM library": {
+        "verif/uvm_pkg.sv": "package uvm_pkg; endpackage\n", "verif/uvm_macros.svh": "`define uvm_info(a)\n",
+        "verif/uvm_env_wrap_top.sv": WRAP.replace("wrap", "uvm_env_wrap_top"),
+        "sim/tb.sv": '`include "uvm_macros.svh"\nmodule tb; uvm_env_wrap_top w (); endmodule\n',
+        "flags": ["--include-dir", "verif"]},
+    "option from a shell variable": {**DEFAULT_DUT, "flags": ["--context", "iverilog|tb|||0||$MYDEFS|-s tb"]},
+    "option from a command": {**DEFAULT_DUT, "flags": ["--context", "iverilog|tb|||0||`cat defs`|-s tb"]},
+}
+
+
+@pytest.mark.parametrize("case", REACHED.values(), ids=REACHED.keys())
+def test_undecidable_or_indirect_use_is_never_a_false_block(tmp_project, case):
+    files = {"rtl/spare.sv": SPARE, **{k: v for k, v in TWO_BLOCKS.items() if k != "rtl/spare.sv"},
+             **{k: v for k, v in case.items() if "/" in k}}
+    compiled = [name for name in files if name.endswith(".sv") and not name.endswith("/wrap.sv")]
+    write_files(tmp_project, {"rtl/include/empty.svh": "", "out/tool.log": "", **files})
+    path, record = begin_run(tmp_project, "--include-dir", "rtl/include", *case.get("flags", []),
+                             top=case.get("top", "tb"), sources=compiled)
+    assert "rtl/spare.sv" not in record.get("not_exercised", [])
+    finish_run(path, tmp_project)
+    (tmp_project / ".rat/state/rtl-modified-files.txt").write_text("rtl/spare.sv\n")
+    assert stop(tmp_project) == {"continue": True}
+
+
+@pytest.mark.parametrize("files", [
+    {"sim/tb.sv": "module tb; // spare\n  used u_used (); /* spare u (); */ endmodule\n"},
+    {"sva/bind.sv": "bind spare used u_used ();\n"},  # naming a target does not instantiate it
+    {"sim/tb.sv": 'module tb; used u (); initial $display("no spare here"); initial $dumpfile("spare.vcd"); endmodule\n'},
+    {"rtl/include/m.svh": "`define JOIN(a, b) a``b\n"},  # never included
+    # Macros that every testbench uses must not make the answer undecidable.
+    {"rtl/include/m.svh": "`define NAME(n) u_``n\n`define UNUSED(a, b) a``b``VENDOR\n`define CHECK(n, e) \\\n"
+                          "  n: assert property (@(posedge clk) e) else `log_``error(`\"n`\")\n`define log_error(m)\n",
+     "sim/tb.sv": '`include "m.svh"\n`timescale 1ns/1ps\nmodule tb; used `NAME(a) (); logic [`W-1:0] w = 8\'h`V;\n'
+                  "`CHECK(ok, w)\ninitial if(w)begin `uvm_info(`__FILE__, $sformatf(\"%0d\", `__LINE__), UVM_LOW) end\n"
+                  "endmodule\n",
+     "flags": ["--context", "iverilog|tb|W=8 V=3||0|||-s tb", "--include-dir", "rtl/include"]},
+    {"rtl/spare.sv": "`timescale 1ns/1ps\n/* verilator lint_off UNUSED */\n`default_nettype none\nimport p::*;\n"
+                     "(* keep *) module spare; endmodule : spare\n`default_nettype wire\n"},
+    # Include directories with modules that this design does not name.
+    {"cells/old.svh": "", "flags": ["--tool", "verilator", "--include-dir", "rtl", "--context",
+                                    "verilator|tb|W=8||0||-Wno-IMPLICIT -I../rtl +incdir+../cells -CFLAGS -O2"]},
+    {"verif/uvm_pkg.sv": 'package uvm_pkg;\n`include "uvm_macros.svh"\n`include "uvm_base.svh"\nendpackage\n',
+     "verif/uvm_macros.svh": "`define uvm_info(a) spare a``b\n", "verif/uvm_base.svh": "`VENDOR spare\n",
+     "sim/tb.sv": '`include "uvm_macros.svh"\nmodule tb; import uvm_pkg::*; used u (); initial `uvm_info(x) endmodule\n',
+     "flags": ["--include-dir", "verif", "--tool", "verilator"]},
+])
+def test_uninstantiated_block_gets_no_credit(tmp_project, files):
+    flags = files.get("flags", [])
+    write_files(tmp_project, {**TWO_BLOCKS, "out/tool.log": "", **{k: v for k, v in files.items() if k != "flags"}})
+    assert begin_run(tmp_project, *flags)[1]["not_exercised"] == ["rtl/spare.sv"]
+
+
+@pytest.mark.parametrize("line", [
+    'localparam string D = "host interface control";\n', "interface a;\n", "endmodule\n", "module `M ;\n", "/* x\n",
+    "`define A(\n", "sp``n `A`B )x\n", " " * 200 + "\n", '"\\"\n', "(*\n", "import p\n", '"""\n', "`include `X\n"])
+def test_source_scan_time_is_linear(tmp_path, monkeypatch, line):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    import verify_evidence as evidence
+    path = tmp_path / "big.sv"
+    path.write_text("package p;\n" + line * (1_000_000 // len(line)))
+    started = time.process_time()
+    evidence.not_exercised(tmp_path, "tb", [path], [path], "")
+    assert time.process_time() - started < 10  # about 1 s; the quadratic scan took minutes
+
+
+def test_filelist_libraries_and_defines_reach_blocks(tmp_project):
+    write_files(tmp_project, {**TWO_BLOCKS, "lib/cell.v": "module cell_a; spare u (); endmodule\n",
+                              "sim/tb.sv": "module tb; `DUT u (); endmodule\n",
+                              "plain.f": "rtl/used.sv rtl/spare.sv\n+define+DUT=used\n",
+                              "library.f": "rtl/used.sv rtl/spare.sv\n-y lib\n"})
+    source = ["sim/tb.sv"]
+    assert begin_run(tmp_project, "--filelist", "plain.f", sources=source)[1]["not_exercised"] == ["rtl/spare.sv"]
+    assert "not_exercised" not in begin_run(tmp_project, "--filelist", "library.f", sources=source)[1]
+
+
+@pytest.mark.parametrize("options,expected", [
+    ("", ["rtl/spare.sv"]), ("COMPILE_ARGS += -y vendor\n", None), ("COMPILE_ARGS += -DDUT=spare\n", None),
+    ("IMPL ?= x\nCOMPILE_ARGS += -DDUT=$(IMPL)\n", None), ("include ../common.mk\n", None),
+    ("include extra.mk\n", ["rtl/spare.sv"]),
+    ("COMPILE_ARGS += $(DEFS)\n", None), ("EXTRA_ARGS += -g2012 \\\n  $(addprefix -D,$(DEFINES))\n", None),
+    ("COMPILE_ARGS += +incdir+../cells -I$(CURDIR)/../cells\n", ["rtl/spare.sv"])])
+def test_cocotb_run_starts_at_the_dut_and_reads_makefile_options(tmp_project, options, expected):
+    template = (REPO_ROOT / "skills/rat-init-project/templates/cocotb-makefile").read_text()
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/Makefile": template + "TOPLEVEL = used\n" + options, "sim/extra.mk": "",
+                              "rtl/used.sv": "`ifndef DUT\n`define DUT leaf\n`endif\nmodule used; `DUT u (); endmodule\n"})
+    flags = ("--dependency", "sim/Makefile", "--dependency", "sim/extra.mk", "--context", "cocotb Makefile SIM=icarus")
+    assert begin_run(tmp_project, *flags, top="used", sources=["rtl/used.sv", "rtl/spare.sv"])[1].get(
+        "not_exercised") == expected
+
+
+@pytest.mark.parametrize("options,environment,expected", [
+    ("", {}, ["rtl/spare.sv"]), ("COMPILE_ARGS += +incdir+../rtl/include\n", {}, ["rtl/spare.sv"]),
+    ("COMPILE_ARGS += +incdir+../cells\n", {}, None), ("VERILOG_INCLUDE_DIRS += ../cells\n", {}, None),
+    ("COMPILE_ARGS += -I$(CELLS)\n", {}, None), ("VERILOG_INCLUDE_DIRS += $(CELLS)\n", {}, None),
+    ("", {"EXTRA_ARGS": "-I../cells"}, None), ("", {"COMPILE_ARGS": "$(CELLS)"}, None)])
+def test_cocotb_with_verilator_searches_include_directories(tmp_project, monkeypatch, options, environment, expected):
+    for name in ("COMPILE_ARGS", "EXTRA_ARGS"):
+        monkeypatch.setenv(name, environment.get(name, ""))
+    template = (REPO_ROOT / "skills/rat-init-project/templates/cocotb-makefile").read_text()
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/Makefile": template + "TOPLEVEL = used\n" + options, "cells/leaf.sv": "",
+                              "rtl/include/empty.svh": "", "rtl/used.sv": "module used; leaf u (); endmodule\n"})
+    flags = ("--dependency", "sim/Makefile", "--tool", "verilator", "--context", "cocotb Makefile SIM=verilator")
+    assert begin_run(tmp_project, *flags, top="used", sources=["rtl/used.sv", "rtl/spare.sv"])[1].get(
+        "not_exercised") == expected
+
+
+def test_a_rerun_resolves_an_older_failure_of_a_file_it_no_longer_credits(tmp_project):
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/tb_spare.sv": "module tb_spare; spare u (); endmodule\n"})
+    index = tmp_project / ".rat/state/verify-evidence.json"
+    for code in (1, 0):
+        finish_run(begin_run(tmp_project)[0], tmp_project, code)
+    data = json.loads(index.read_text())
+    del data["runs"][0]["not_exercised"]  # the failure was recorded before the field existed
+    index.write_text(json.dumps(data))
+    finish_run(begin_run(tmp_project, top="tb_spare")[0], tmp_project)
+    (tmp_project / ".rat/state/rtl-modified-files.txt").write_text("rtl/spare.sv\n")
+    assert stop(tmp_project) == {"continue": True}
+
+
+def test_a_failure_does_not_block_a_file_that_its_top_never_uses(tmp_project):
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/tb_spare.sv": "module tb_spare; spare u (); endmodule\n"})
+    finish_run(begin_run(tmp_project)[0], tmp_project, 1)
+    track = tmp_project / ".rat/state/rtl-modified-files.txt"
+    track.write_text("rtl/used.sv\n")
+    assert "unresolved failing case" in stop(tmp_project)["reason"]
+    track.write_text("rtl/spare.sv\n")
+    assert "unresolved failing case" not in stop(tmp_project)["reason"]
+    finish_run(begin_run(tmp_project, top="tb_spare")[0], tmp_project)
+    assert stop(tmp_project) == {"continue": True}
+
+
+def test_run_only_keeps_the_project_relative_unreached_files(tmp_project):
+    write_files(tmp_project, TWO_BLOCKS)
+    (tmp_project / "out").mkdir()
+    (tmp_project / "out/simv").write_text("binary")
+    path, _ = begin_run(tmp_project, "--artifact", str(tmp_project / "out/simv"))
+    finish_run(path, tmp_project)
+    _, record = begin_run(tmp_project, "--run-only")
+    assert record["not_exercised"] == ["rtl/spare.sv"]
+
+
+def test_evidence_from_an_execution_host_names_the_local_unreached_files(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    from eda_runner import import_remote_evidence
+    remote, local = tmp_path / "remote", tmp_path / "local"
+    for root in (remote, local):
+        write_files(root, {**TWO_BLOCKS, ".rat/state/keep": ""})
+    finish_run(begin_run(remote)[0], remote)
+    for log in remote.glob("*.log"):  # results are fetched before their evidence
+        (local / log.name).write_bytes(log.read_bytes())
+    assert import_remote_evidence(remote / ".rat/state/verify-evidence.json", local, str(remote), 0) == 1
+    (local / ".rat/state/rtl-modified-files.txt").write_text("rtl/used.sv\nrtl/spare.sv\n")
+    blocked = stop(local)
+    assert "verification: rtl/spare.sv." in blocked["reason"]
