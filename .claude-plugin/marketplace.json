@@ -40,8 +40,8 @@
       "source": {
         "source": "github",
         "repo": "babyworm/systemverilog-lsp",
-        "ref": "v1.2.0",
-        "sha": "9354319f46650b7f74f3b225ba7934a3ad8a664d"
+        "ref": "v1.3.0",
+        "sha": "88f1e7d04bbe89dbdcfe7cab26d42d935faa1452"
       },
       "description": "SystemVerilog/Verilog language server for Claude Code, powered by slang-server (hudson-trading). Provides diagnostics, hover, completion, go-to-definition, references, rename, and inlay hints for .sv/.svh/.v/.vh files.",
       "author": {

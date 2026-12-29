@@ -22,6 +22,8 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
   two, and none for edits to other files.
 - Agent descriptions follow the 160-character limit that skill descriptions have,
   which shortens the agent list loaded in every session.
+- The marketplace installs `systemverilog-lsp` v1.3.0. Its installer works on macOS
+  bash 3.2 and checks the SHA-256 of the release it downloads.
 
 ## [1.0.2] - 2026-12-09
 
