@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -382,6 +382,8 @@ def run(args, root: Path, config: dict) -> int:
         argv = ["bash", "-e", "-o", "pipefail", "-c", command]
     else:
         argv = [resolved, *wait_args, *rest_args]
+    if getattr(args, "probe", False):
+        argv = ["sh", "-c", 'command -v -- "$1" || exit 127', "rat-probe", resolved]
     env = {**os.environ, "RAT_PROJECT_ROOT": str(root)}
     if shims:
         env["PATH"] = shims.name + os.pathsep + env["PATH"]
@@ -1354,6 +1356,8 @@ def main() -> int:
     command.add_argument("--timeout", type=float)
     command.add_argument("--stall", type=float)
     command.add_argument("--shell-command")
+    command.add_argument("--probe", action="store_true",
+                         help="only look the tool up, in the environment and container that would run it; 127: not there")
     command.add_argument("argv", nargs=argparse.REMAINDER)
     trim = sub.add_parser("prune-sent", help=argparse.SUPPRESS)
     trim.add_argument("--workspace", required=True)

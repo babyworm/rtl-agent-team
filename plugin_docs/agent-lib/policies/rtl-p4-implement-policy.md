@@ -181,7 +181,7 @@ ALL of the following must be true before Phase 5:
 - [ ] rtl/filelist_top.f exists and includes all module filelists
 
 **Lint:**
-- [ ] All files pass `verilator --lint-only -Wall` with zero errors
+- [ ] `lint/scripts/run_lint.sh --tool both --top <module> -f rtl/filelist_{module}.f` exits 0 for every module
 - [ ] No module blocked after 3 lint fix rounds
 
 **Synthesizability (HARD — Wave 3.5):**

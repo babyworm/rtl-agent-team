@@ -35,18 +35,18 @@ module integration_tb_{{TOP_NAME}};
   initial {{DOMAIN}}_clk = 1'b0;
   always #(L_CLK_PERIOD / 2) {{DOMAIN}}_clk = ~{{DOMAIN}}_clk;
 
-  // ─── Waveform Dump ─────────────────────────────────────────────────────
+  // ─── Waveform Dump (run_sim.sh runs inside --outdir) ───────────────────
   initial begin
     `ifdef FSDB_DUMP
-      $fsdbDumpfile("sim/top/integration_tb.fsdb");
+      $fsdbDumpfile("integration_tb_{{TOP_NAME}}.fsdb");
       $fsdbDumpvars(0, integration_tb_{{TOP_NAME}}, "+all");
     `endif
     `ifdef SHM_DUMP
-      $shm_open("sim/top/integration_tb.shm");
+      $shm_open("integration_tb_{{TOP_NAME}}.shm");
       $shm_probe(integration_tb_{{TOP_NAME}}, "ASMC");
     `endif
     `ifdef VCD_DUMP
-      $dumpfile("sim/top/integration_tb.vcd");
+      $dumpfile("integration_tb_{{TOP_NAME}}.vcd");
       $dumpvars(0, integration_tb_{{TOP_NAME}});
     `endif
   end

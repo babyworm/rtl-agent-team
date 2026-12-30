@@ -281,3 +281,88 @@ class TestVerilatorDefaults:
         # A default --timescale would change the precision of sources that have their own.
         assert "-Wno-TIMESCALEMOD" in command and "--assert" in command
         assert re.findall(r"--timescale \S+", command) == ["--timescale 1us/1ns"]
+
+
+class TestRunThatNeverStarted:
+    """Only the runner can tell a missing tool from a failing one; exit codes overlap."""
+
+    def run(self, root, simulator, *args, tools=None, backend="auto", source="module tb; endmodule\n"):
+        folder = root / "bin"
+        folder.mkdir(exist_ok=True)
+        for name, body in {"docker": 'echo "failed to connect to the docker API"; exit 1', **(tools or {})}.items():
+            (folder / name).write_text("#!/bin/sh\n" + body + "\n")
+            (folder / name).chmod(0o755)
+        (root / "rat_config.json").write_text(json.dumps({"execution": {"backend": backend}}))
+        (root / "tb.sv").write_text(source)
+        # No other simulator may be found, whatever this machine has installed.
+        python = root / "py"
+        python.mkdir(exist_ok=True)
+        if not (python / "python3").exists():
+            (python / "python3").symlink_to(sys.executable)
+        env = {**os.environ, "PATH": os.pathsep.join([str(folder), str(python), "/usr/bin", "/bin"])}
+        result = subprocess.run(["bash", str(RUN_SIM), "--sim", simulator, "--top", "tb", *args, "tb.sv"],
+                                cwd=root, env=env, capture_output=True, text=True, timeout=60)
+        evidence, = re.findall(r"evidence=(.*)", result.stdout)
+        return result, json.loads(Path(evidence).read_text())
+
+    @pytest.mark.parametrize("backend", ["auto", "local"])
+    @pytest.mark.parametrize("simulator", ["xrun", "vcs", "questa", "verilator", "iverilog"])
+    def test_missing_tool_is_not_a_design_failure(self, tmp_path, simulator, backend):
+        result, record = self.run(tmp_path, simulator, backend=backend)
+        assert result.returncode != 0 and record["verdict"] == "NOT_RUN", result.stdout + result.stderr
+        assert result.stdout.count("nothing was simulated:") == 1 and "could not be started" in result.stdout
+
+    @pytest.mark.parametrize("code", [1, 2, 5, 126, 127])
+    def test_failing_compiler_stays_a_failure(self, tmp_path, code):
+        result, record = self.run(tmp_path, "iverilog", tools={"iverilog": f"echo 'tb.sv:1: error: bad'; exit {code}"})
+        assert result.returncode == code and record["verdict"] == "FAIL"
+        assert record["failed_before_simulation"] is True
+
+    def test_only_a_step_without_a_simulation_is_a_failed_build(self, tmp_path):
+        vcs = {"vcs": "echo mismatch; exit 1"}
+        _, record = self.run(tmp_path, "vcs", tools=vcs)
+        assert record["verdict"] == "FAIL" and record["failed_before_simulation"] is True
+        _, record = self.run(tmp_path, "vcs", "--tool-args", "-R", tools=vcs)
+        assert record["verdict"] == "FAIL" and "failed_before_simulation" not in record
+        tools = {"iverilog": 'while [ "$1" != -o ]; do shift; done; : > "$2"', "vvp": "echo mismatch; exit 1"}
+        _, record = self.run(tmp_path, "iverilog", tools=tools)
+        assert record["verdict"] == "FAIL" and "failed_before_simulation" not in record
+
+    def test_unknown_top_and_unknown_simulator(self, tmp_path):
+        tools = {"iverilog": "echo 'Unable to find the root module'; exit 1"}
+        result, record = self.run(tmp_path, "iverilog", tools=tools, source="module other; endmodule\n")
+        assert result.returncode == 1 and record["verdict"] == "NOT_RUN" and "contains tb." in result.stdout
+        result, record = self.run(tmp_path, "nosim")
+        assert result.returncode == 1 and record["verdict"] == "NOT_RUN" and "nosim is not a supported" in result.stdout
+
+
+class TestTraceArguments:
+    # Prints its arguments and writes the output file that run_sim.sh expects.
+    ICARUS = {"iverilog": 'while [ "$1" != -o ]; do shift; done; : > "$2"', "vvp": "echo RAT_SIM_PASS"}
+
+    def test_trace_leaves_the_evidence_identity_alone(self, tmp_path):
+        """An older failure with --trace must stay resolvable by the same command."""
+        result, record = TestRunThatNeverStarted().run(tmp_path, "iverilog", "--trace", tools=self.ICARUS)
+        assert result.returncode == 0 and record["context"] == "iverilog|tb|||1|||-s tb"
+        assert [Path(name).name for name in record["sources"]] == ["rat_config.json", "tb.sv"]
+        assert record["not_exercised"] == [] and record["filelist_defines"] == []
+
+    @pytest.mark.parametrize("harness,option", [
+        ('#include "bench.h"', "--trace-fst"), ("VerilatedFstC trace;", "--trace-fst"),
+        ("VerilatedVcdC trace;", "--trace"), ("VerilatedVcdC a; VerilatedFstC b;", "--trace-fst")])
+    def test_harness_gets_fst_unless_it_names_only_vcd(self, tmp_path, harness, option):
+        (tmp_path / "main.cpp").write_text(harness + "\n")
+        result, _ = TestRunThatNeverStarted().run(tmp_path, "verilator", "--trace", "--cpp-harness", "main.cpp",
+                                                  tools={"verilator": "exit 1"})
+        assert re.findall(r" (--trace\S*)", re.search(r"(?m)^\$ verilator .*", result.stdout)[0]) == [option]
+
+    def test_no_dump_is_one_warning_and_keeps_the_verdict(self, tmp_path):
+        run = TestRunThatNeverStarted().run
+        result, record = run(tmp_path, "iverilog", "--trace", tools=self.ICARUS)
+        assert (result.returncode, record["verdict"]) == (0, "PASS")
+        assert result.stdout.count("WARNING: no waveform") == 1 and "[run_sim] Waveform:" not in result.stdout
+        result, _ = run(tmp_path, "iverilog", tools=self.ICARUS)
+        assert "waveform" not in result.stdout.lower()
+        vcs = {"vcs": "printf '#!/bin/sh\\necho RAT_SIM_PASS\\n' > \"$PWD/tb\"; chmod +x \"$PWD/tb\""}
+        result, _ = run(tmp_path, "vcs", "--trace", tools=vcs)
+        assert result.returncode == 0 and "waveform" not in result.stdout.lower(), result.stdout + result.stderr

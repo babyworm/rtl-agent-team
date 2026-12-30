@@ -81,8 +81,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       Viewers: GTKWave, Surfer, Dinotrace, commercial tools.
     - **FST** (Fast Signal Trace): Compressed format, 5-20x smaller than VCD, faster writes.
       Viewers: GTKWave, Surfer only. Preferred for large designs.
-    - Use `--trace-fst` (Verilator) or `vvp -fst` (Icarus) to generate FST.
-    - For very large designs: use `--trace-depth N` to limit hierarchy depth.
+    - `scripts/run_sim.sh --trace` writes a VCD in its `--outdir` and prints the path. For FST with Verilator,
+      add `--tool-args "--trace-fst"`, or in cocotb `EXTRA_ARGS="--trace-fst"`. `--trace-depth N` in the same
+      place limits the hierarchy of a very large design.
 
     Waveform extraction pattern (VCD):
     ```bash

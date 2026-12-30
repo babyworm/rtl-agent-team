@@ -106,6 +106,16 @@ def test_templates_pass_the_plugin_convention_checker(tmp_path):
     )
 
 
+@pytest.mark.parametrize("template", [
+    path for path in (*SV_TEMPLATES, *sorted((REPO_ROOT / "domain-packages").glob("*/templates/*.sv")))
+    if re.search(r"\$(?:dumpfile|fsdbDumpfile|shm_open)", path.read_text())], ids=lambda p: str(p.relative_to(REPO_ROOT)))
+def test_waveform_goes_to_the_run_directory(template):
+    """run_sim.sh starts the simulator inside --outdir; a project path does not exist there."""
+    names = re.findall(r"\$(?:dumpfile|fsdbDumpfile|shm_open)\((.*)\);", template.read_text())
+    assert len(names) == 3
+    assert [name for name in names if not re.fullmatch(r'"[\w{}]+\.(?:vcd|fsdb|shm)"', name)] == []
+
+
 def test_oss_formal_harness_uses_immediate_assertions():
     """The OSS harness requires generated immediate checks, never SVA syntax."""
     template = SKILLS_DIR / "rtl-p5s-sva-check" / "templates" / "yosys-formal-harness-template.sv"

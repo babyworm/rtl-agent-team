@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -71,7 +71,7 @@ Options:
   -D KEY=VAL         Alias for --define
   --param KEY=VAL    Parameter override (repeatable, -P alias)
   -P KEY=VAL         Alias for --param
-  --trace            Enable waveform dump (VCD: iverilog, FST: verilator)
+  --trace            Write a waveform to the output directory (iverilog, verilator: VCD)
   --seed <N>         Random seed
   --timeout <cycles> Simulation timeout in cycles
   --tool-args <str>  Simulator-specific compile flags
@@ -82,6 +82,15 @@ Options:
   --cpp-harness <file>  Verilator C++ main that drives the DUT (also works on Verilator 4)
   -v, --verbose      Verbose output
   -h, --help         Show this help
+
+Waveforms:
+  With iverilog and verilator, --trace dumps the whole top to <outdir>/<top>.vcd. A bench
+  that already calls $dumpvars in this build keeps its own file name and scope.
+  FST with Verilator: --trace --tool-args "--trace-fst". A --cpp-harness opens its own trace:
+  FST, or VCD if it names VerilatedVcdC.
+
+A run that could not start, or whose top nothing drives, is recorded as NOT_RUN. It is
+neither a PASS nor a design failure.
 
 Verilator defaults (not applied with --cpp-harness):
   Verilator has no X: registers without a reset start at 0, which hides a missing
@@ -278,6 +287,8 @@ EOF
 run_cmd() {
   local phase="$1"
   local cmd="$2"
+  CURRENT_TOOL="${cmd%% *}"
+  if [[ "$phase" == run && $TRACE -eq 1 ]]; then : > "$WAVE_START"; fi
   log "${phase}: $cmd"
   echo "$ $cmd"
   record_replay_step "$phase" "$cmd"
@@ -445,6 +456,7 @@ fi
 for _i in "${!SV_FILES[@]}"; do
   [[ "${SV_FILES[$_i]}" == /* ]] || SV_FILES[$_i]="$PROJECT_ROOT/${SV_FILES[$_i]}"
 done
+[[ -z "$CPP_HARNESS" || "$CPP_HARNESS" == /* ]] || CPP_HARNESS="$PROJECT_ROOT/$CPP_HARNESS"
 # DPI library is referenced from compile commands that run after cd "$OUTDIR" —
 # resolve it against the project root while we still know it.
 [[ -n "$DPI_LIB" && "$DPI_LIB" != /* ]] && DPI_LIB="$PROJECT_ROOT/$DPI_LIB"
@@ -478,6 +490,9 @@ EVIDENCE_HELPER="${RAT_RUNTIME_HELPERS:+$RAT_RUNTIME_HELPERS/verify_evidence.py}
 for candidate in "$SCRIPT_HOME/verify_evidence.py" "$SCRIPT_HOME/../lib/verify_evidence.py" "$SCRIPT_HOME/../../lib/verify_evidence.py" "$PROJECT_ROOT/lib/verify_evidence.py"; do
   [[ -f "$EVIDENCE_HELPER" ]] || EVIDENCE_HELPER="$candidate"
 done
+BUILD_CONTEXT="$SIM|$TOP|${DEFINES[*]:-}|${PARAMS[*]:-}|$TRACE|$DPI_LIB|$TOOL_ARGS"
+[[ "$SIM" != iverilog ]] || BUILD_CONTEXT+="|-s $TOP"
+[[ "$SIM" != vcs ]] || BUILD_CONTEXT+="|-top $TOP"
 ORIGINAL_FILELIST="$FILELIST"
 FILELIST_FLAGS=""
 if [[ -n "$FILELIST" ]]; then
@@ -485,7 +500,7 @@ if [[ -n "$FILELIST" ]]; then
   metadata_status=0
   list_option=--relocate-filelist
   [[ "$SIM" != iverilog ]] || list_option=--write-filelist
-  RAT_CONTEXT_TOOL="$SIM" "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- "$RUNNER_PYTHON" "$EVIDENCE_HELPER" inputs --root "$PROJECT_ROOT" --filelist "$FILELIST" "$list_option" "$normalized" > "$OUTDIR/.rat-inputs.tsv" || metadata_status=$?
+  RAT_CONTEXT_TOOL="$SIM" "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- "$RUNNER_PYTHON" "$EVIDENCE_HELPER" inputs --root "$PROJECT_ROOT" --options "$BUILD_CONTEXT" --filelist "$FILELIST" "$list_option" "$normalized" > "$OUTDIR/.rat-inputs.tsv" || metadata_status=$?
   if [[ "$metadata_status" -ne 0 ]]; then cat "$OUTDIR/.rat-inputs.tsv" >&2; exit "$metadata_status"; fi
   FILELIST_FLAGS=$(read_filelist "$SIM" "$normalized")
 fi
@@ -514,10 +529,7 @@ if ! "$EVIDENCE_PYTHON" -c 'import sys; sys.exit(sys.version_info < (3, 9))'; th
   echo "ERROR: simulation evidence requires Python >= 3.9; set RAT_PYTHON." >&2
   exit 1
 fi
-BUILD_CONTEXT="$SIM|$TOP|${DEFINES[*]:-}|${PARAMS[*]:-}|$TRACE|$DPI_LIB|$TOOL_ARGS"
-[[ "$SIM" != iverilog ]] || BUILD_CONTEXT+="|-s $TOP"
-[[ "$SIM" != vcs ]] || BUILD_CONTEXT+="|-top $TOP"
-EVIDENCE_ARGS=(begin --root "$PROJECT_ROOT" --outdir "$OUTDIR" --tool "$SIM" --top "$TOP" --runner-pid "$$" --context "$BUILD_CONTEXT" --seeds="$SEED" --runtime-args="$SIM_ARGS")
+EVIDENCE_ARGS=(begin --root "$PROJECT_ROOT" --outdir "$OUTDIR" --tool "$SIM" --top "$TOP" --runner-pid "$$" --context "$BUILD_CONTEXT" --options "$BUILD_CONTEXT" --seeds="$SEED" --runtime-args="$SIM_ARGS")
 [[ -z "$ORIGINAL_FILELIST" ]] || EVIDENCE_ARGS+=(--filelist "$ORIGINAL_FILELIST")
 [[ -z "$DPI_LIB" ]] || EVIDENCE_ARGS+=(--dependency "$DPI_LIB")
 [[ ! -f "$PROJECT_ROOT/rat_config.json" ]] || EVIDENCE_ARGS+=(--dependency "$PROJECT_ROOT/rat_config.json")
@@ -539,18 +551,73 @@ capture_metadata_path() {
   printf '%s\n' "$output" | tail -n 1
 }
 EVIDENCE_SNAPSHOT=$(RAT_CONTEXT_TOOL="$SIM" capture_metadata_path "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- "$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" ${EVIDENCE_ARGS[@]+"${EVIDENCE_ARGS[@]}"})
+# Which step ended the run; finish_simulation reports from these.
+PHASE=""
+CURRENT_TOOL=""
+NOT_RUN=""
+WAVE_START="${OUTDIR}/.rat-wave-start"
+WAVE_MODULE=""
+# Why the run will test nothing, if the top has inputs that nothing drives.
+UNDRIVEN=$("$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" undriven --snapshot "$EVIDENCE_SNAPSHOT") || UNDRIVEN=""
+
+# Asks the runner after a failure, because an exit code cannot tell: Icarus returns its error count.
+tool_missing() {
+  local status=0
+  case "$1" in 0|124|129|130|143) return 1 ;; esac
+  [[ -n "$CURRENT_TOOL" ]] || return 1
+  # An older project helper cannot answer; its usage error says nothing about the tool.
+  "$RUNNER_PYTHON" "$RUNNER_HELPER" run --help 2>/dev/null | grep -q -e --probe || return 1
+  "$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" --timeout 60 --stall 0 --probe -- "$CURRENT_TOOL" >/dev/null 2>&1 || status=$?
+  # 127: the tool is not there. Other codes come from its environment or container, which may also
+  # have stopped after a simulation started.
+  case "$status" in
+    127) ;;
+    0|124|129|130|143) return 1 ;;
+    *) [[ "$PHASE" == compile ]] ;;
+  esac
+}
+
+report_waveform() {
+  local found
+  found=$(find "$OUTDIR" -type f \( -name '*.vcd' -o -name '*.fst' -o -name '*.fsdb' -o -name '*.vpd' -o -name '*.trn' \) \
+    -newer "$WAVE_START" -exec ls -t {} + 2>/dev/null | sed -n 1p) || true
+  rm -f "$WAVE_START"
+  if [[ -n "$found" ]]; then
+    echo "[run_sim] Waveform: $found"
+    if [[ "$SIM" == verilator && "$found" == *.fst && "$(head -c 1 "$found")" == '$' ]]; then
+      echo "[run_sim] WARNING: this file has VCD content, because the bench names it .fst. For FST add --tool-args \"--trace-fst\"."
+    fi
+  elif [[ -n "$CPP_HARNESS" ]]; then
+    echo "[run_sim] WARNING: no waveform file (.vcd, .fst) in ${OUTDIR}. The C++ harness must call Verilated::traceEverOn(true) and open the trace file."
+  elif [[ -z "$UNDRIVEN" && ( "$SIM" == iverilog || "$SIM" == verilator ) ]]; then
+    echo "[run_sim] WARNING: no waveform file (.vcd, .fst) in ${OUTDIR}. The bench controls its own dump. Check the path and extension in its \$dumpfile. If a plusarg or a macro guards its \$dumpvars, set it with --sim-args or --define and rerun with --trace."
+  fi
+}
+
 finish_simulation() {
   local status=$?
   trap - EXIT
+  if [[ $TRACE -eq 1 && -f "$WAVE_START" ]]; then report_waveform; fi
+  if [[ -z "$NOT_RUN" ]] && tool_missing "$status"; then
+    NOT_RUN="$CURRENT_TOOL could not be started. Run /rtl-agent-team:rat-setup, or pass --sim with an installed simulator"
+  fi
   local evidence_log="${SIM_LOG_PREFIX}_evidence.log"
   cat "${SIM_LOG_PREFIX}_compile.log" "${SIM_LOG_PREFIX}_run.log" > "$evidence_log" 2>/dev/null || true
-  local finish_args=(finish --snapshot "$EVIDENCE_SNAPSHOT" --exit-code "$status" --log "$evidence_log")
+  local finish_args=(finish --snapshot "$EVIDENCE_SNAPSHOT" --exit-code "$status" --log "$evidence_log" --not-run "$NOT_RUN")
+  # vcs -R simulates within the compile step.
+  [[ "$PHASE" == compile && " $TOOL_ARGS " == *" -R "* ]] || finish_args+=(--phase "$PHASE")
   if [[ $COMPILE_ONLY -eq 0 ]]; then finish_args+=(--runtime-log "${SIM_LOG_PREFIX}_run.log"); else finish_args+=(--compile-only); fi
   "$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" ${finish_args[@]+"${finish_args[@]}"} || status=$?
   finalize_replay || true
   exit "$status"
 }
 trap finish_simulation EXIT
+if [[ $TRACE -eq 1 && $RUN_ONLY -eq 0 && -z "$CPP_HARNESS$UNDRIVEN" && ( "$SIM" == iverilog || "$SIM" == verilator ) ]]; then
+  WAVE_FORMAT=vcd
+  [[ "$SIM" != verilator || " $TOOL_ARGS " != *"-trace-fst "* ]] || WAVE_FORMAT=fst
+  WAVE_MODULE=$("$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" waveform --snapshot "$EVIDENCE_SNAPSHOT" --format "$WAVE_FORMAT") || WAVE_MODULE=""
+  [[ -z "$WAVE_MODULE" ]] || WAVE_MODULE=" $(shell_path "$WAVE_MODULE")"
+fi
 echo "[run_sim] Working directory: $(pwd)"
 
 # ─── Per-Simulator Compile + Run ────────────────────────────────────────────
@@ -561,7 +628,8 @@ compile_iverilog() {
   if [[ $TRACE -eq 1 ]]; then
     cmd+=" -DTRACE_EN"
   fi
-  cmd+=" ${TOOL_ARGS} -o $(shell_path "$OUTDIR/$TOP") ${FILELIST_FLAGS} ${FILES}"
+  [[ -z "$WAVE_MODULE" ]] || cmd+=" -s rat_wave_dump"
+  cmd+=" ${TOOL_ARGS} -o $(shell_path "$OUTDIR/$TOP") ${FILELIST_FLAGS} ${FILES}${WAVE_MODULE}"
 
   log "Compile: $cmd"
   run_cmd "compile" "$cmd"
@@ -584,6 +652,7 @@ compile_verilator() {
   if [[ -n "$CPP_HARNESS" ]]; then
     cmd="verilator --cc --exe -sv"
   else
+    CURRENT_TOOL=verilator
     version=$("$RUNNER_PYTHON" "$RUNNER_HELPER" run --root "$PROJECT_ROOT" -- verilator --version) || {
       printf 'ERROR: could not query the configured Verilator: %s\n' "$version" >&2
       return 2
@@ -601,11 +670,16 @@ compile_verilator() {
     # A default --timescale would also silence it, but its precision applies to every file.
     # The bench templates name WIDTHEXPAND, which Verilator before 5.008 does not know.
     # Before 5.038, assertions run only with --assert.
-    cmd="verilator --binary -j 0 --timing -sv --assert -Wno-TIMESCALEMOD -Wfuture-WIDTHEXPAND"
+    # -j 0 would also verilate in threads, where 5.020 can abort ("destroy locked Thread Pool").
+    cmd="verilator --binary --build-jobs 0 --timing -sv --assert -Wno-TIMESCALEMOD -Wfuture-WIDTHEXPAND"
   fi
   cmd+=" ${DEFINE_FLAGS} ${PARAM_FLAGS} ${FILELIST_FLAGS}"
   if [[ $TRACE -eq 1 ]]; then
-    cmd+=" --trace-fst"
+    cmd+=" --trace"
+    # A harness is written for one format: FST, unless it names only the VCD class.
+    if [[ -n "$CPP_HARNESS" ]] && { grep -qiE 'verilated_?fst' "$CPP_HARNESS" || ! grep -qiE 'verilated_?vcd' "$CPP_HARNESS"; }; then
+      cmd+="-fst"
+    fi
   fi
   if [[ -n "$DPI_LIB" ]]; then
     # Verilator has no --dpi-lib option — link the prebuilt DPI library the
@@ -613,7 +687,7 @@ compile_verilator() {
     cmd+=" -LDFLAGS $(shell_path "$DPI_LIB")"
   fi
   cmd+=" --top-module ${TOP} --Mdir vlt -o ${TOP}"
-  cmd+=" ${TOOL_ARGS} ${FILES}"
+  cmd+=" ${TOOL_ARGS} ${FILES}${WAVE_MODULE}"
   if [[ -n "$CPP_HARNESS" ]]; then
     cmd+=" && make -C vlt -f V${TOP}.mk"
   fi
@@ -625,6 +699,13 @@ compile_verilator() {
 run_verilator() {
   local cmd="./vlt/${TOP}"
   cmd+=" ${PLUSARGS}"
+
+  # The main that Verilator 5.020 generates never ends a model without delays, such as a DUT alone.
+  if [[ -n "$UNDRIVEN" ]]; then
+    log "Run: $cmd"
+    RAT_TOOL_TIMEOUT_SECONDS=10 run_cmd "run" "$cmd"
+    return
+  fi
 
   local start_value_matters=""
   if starts_at_zero; then start_value_matters=$(compare_start_values "$cmd"); fi
@@ -793,6 +874,7 @@ echo "=== run_sim.sh: ${SIM} | top=${TOP} | outdir=${OUTDIR} ==="
 EXIT_CODE=0
 
 if [[ $RUN_ONLY -eq 0 ]]; then
+  PHASE=compile
   echo "--- Compile ---"
   case "$SIM" in
     iverilog)   compile_iverilog ;;
@@ -803,6 +885,7 @@ if [[ $RUN_ONLY -eq 0 ]]; then
     *)
       echo "ERROR: Unsupported simulator: $SIM" >&2
       echo "Supported: iverilog, verilator, vcs, xrun (xcelium), questa" >&2
+      NOT_RUN="$SIM is not a supported simulator. Pass --sim iverilog, verilator, vcs, xrun or questa"
       exit 1
       ;;
   esac
@@ -810,6 +893,7 @@ if [[ $RUN_ONLY -eq 0 ]]; then
 fi
 
 if [[ $COMPILE_ONLY -eq 0 ]]; then
+  PHASE=run
   echo "--- Run ---"
   case "$SIM" in
     iverilog)   run_iverilog ;;

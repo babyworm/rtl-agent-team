@@ -80,6 +80,7 @@ make test-integration
 |------------|----------|----------------|
 | `test_sim_live.py` | iverilog, verilator | 실제 컴파일+실행, define 전달, 파일리스트 통합 |
 | `test_lint_live.py` | verilator, verible | 실제 lint 결과, 경고 감지 |
+| `test_make_live.py` | iverilog, verilator, slang, yosys | 새 프로젝트에서 Make 타깃과 안내서 명령 실행 |
 | `test_sva_templates_live.py` | verilator | 제공 SVA 검사기를 정상 DUT와 결함 DUT에 적용 |
 | `test_synth_live.py` | yosys | 실제 합성, parse_yosys_stat 파이프라인 |
 
@@ -213,6 +214,7 @@ tests/
 └── integration/                 # EDA 도구 필요 (auto-skip)
     ├── conftest.py              # requires_* 마커
     ├── test_lint_live.py        # 실제 lint
+    ├── test_make_live.py        # 새 프로젝트의 Make 타깃
     ├── test_sim_live.py         # 실제 시뮬레이션
     └── test_synth_live.py       # 실제 합성
 ```

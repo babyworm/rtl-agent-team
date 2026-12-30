@@ -190,8 +190,12 @@ def test_filelist_options_reach_genus_generated_script(tmp_path: Path) -> None:
     ]
 
 
-def test_filelist_options_reach_sv2v_and_yosys_script(tmp_path: Path) -> None:
+@pytest.mark.parametrize("base", ["project root", "filelist"])
+def test_filelist_options_reach_sv2v_and_yosys_script(tmp_path: Path, base: str) -> None:
     flist = _write_filelist_project(tmp_path)
+    if base == "filelist":
+        flist.write_text(flist.read_text().replace("rtl/", ""))
+        (tmp_path / "rtl/nested.f").write_text("../rtl/leaf.sv\n")
     outdir = tmp_path / "syn_out"
     fake_bin = tmp_path / "bin"
     args_file = tmp_path / "sv2v.args"

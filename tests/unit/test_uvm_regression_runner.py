@@ -354,6 +354,18 @@ def test_filelist_is_passed_intact_to_simulator(tmp_path: Path) -> None:
     assert not any("-f rtl/nested.f" in arg for arg in calls[0])
 
 
+def test_vcs_simulates_only_the_named_top(tmp_path: Path) -> None:
+    """Without -top, VCS runs every module that nothing instantiates. No VCS here: arguments only."""
+    project, bin_dir = _project(tmp_path)
+    _fake_vcs(bin_dir)
+
+    result = _run(project, "--sim", "vcs", "--module", "dut", "--seeds", "42", "--parallel", "1", "--tb-top", "tb_dut")
+
+    assert result.returncode == 0, result.stderr
+    call = json.loads((project / "vcs.argv.jsonl").read_text().splitlines()[0])
+    assert call.count("-top") == 1 and call[call.index("-top") + 1] == "tb_dut"
+
+
 def test_xrun_elaborates_before_running(tmp_path: Path) -> None:
     project, bin_dir = _project(tmp_path)
     _fake_xrun(bin_dir)

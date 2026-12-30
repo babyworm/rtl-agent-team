@@ -45,6 +45,7 @@ tests/
     ├── conftest.py                # requires_iverilog, requires_verilator, …
     ├── test_docker_build.py       # Docker image build + EDA tool validation (33 tests)
     ├── test_lint_live.py          # Real verilator/verible lint
+    ├── test_make_live.py          # Make targets in a fresh project
     ├── test_sim_live.py           # Real iverilog/verilator simulation
     └── test_synth_live.py         # Real yosys synthesis
 ```

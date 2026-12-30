@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.1",
-      "sha256": "0ba640045f4d4c231115e61e8c24076c0062bbe896d65558e64d11fa03bbdced"
+      "version": "1.0.2",
+      "sha256": "9dc5f085d8fd33841465393f43808ba9706af74cd8c1c0c8110ba93b5f27f0ff"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -22,16 +22,16 @@
       "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.2",
-      "sha256": "494b021dbcc452dd1ac7c040ae52f3b814bf7c5277964aea71b106c7ebe321e7"
+      "version": "1.0.3",
+      "sha256": "4d68244208506a17ebd0ddc386c0e665439a923340b18de4f8ed88419888f8af"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.3",
-      "sha256": "cd65cad018fc27863f21eb1aa331e4b58d25d3a0ce705fc5a0647e146ad2322d"
+      "version": "1.0.4",
+      "sha256": "591bea49883507bf8e1a9fa9c45c0234f1fb424bd51f8ab5f4459a845ba54f78"
     },
     "skills/rat-init-project/templates/Makefile": {
-      "version": "1.0.3",
-      "sha256": "958c81eb079b2db640386efd9c58bed36417822d8655c293279f7ca92f30519d"
+      "version": "1.0.4",
+      "sha256": "871ae4dc3ff981232473845beca439790617829b435ddf2757d9f0e50c636dba"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",
@@ -54,8 +54,8 @@
       "sha256": "357faa9d9c9fcfff26c582878cf0647a0b73d5126ef40b76acc46a8aa6a03e03"
     },
     "skills/rat-init-project/templates/guides/sim-guide.md": {
-      "version": "1.0.0",
-      "sha256": "5cfb28deb07e5fc9f87d4e163d66329610444549fa32018393f76a0cc6d0d202"
+      "version": "1.0.1",
+      "sha256": "9364a4588ab1d78e8ed4bef6f68b9430e23a7d00fc73b7c44040f2bcbc7be9a3"
     },
     "skills/rat-init-project/templates/guides/syn-guide.md": {
       "version": "1.0.0",
@@ -90,16 +90,16 @@
       "sha256": "792c30b60212e8dec31fc27f71da0c0980171d01821bbf2eda0ba536b7adf09e"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
-      "version": "1.0.2",
-      "sha256": "944867e10ee9623cc0c9ae67dd0e72513bc3f67f330d6d6d9d2920565281b2b5"
+      "version": "1.0.3",
+      "sha256": "cfee7b4feb7589b293cf358edc55871f99f23c42b6d448f9dd7284583a66067c"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
       "version": "1.0.0",
       "sha256": "ca068ffdb5420eca46f0abf72bd2cd05ff380cd937e7b6f262c5d2735b156b91"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
-      "version": "1.0.0",
-      "sha256": "77a60a7f1b74eb97d340a70ff41307edd6ddf430beee23ba51e95fc1dc0724d9"
+      "version": "1.0.1",
+      "sha256": "84fa4cf74a187cdbf9007e4a98977331cac9b48185d03af6e9f146b2fb218291"
     }
   }
 }

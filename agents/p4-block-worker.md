@@ -156,8 +156,7 @@ If lint fails, fix and re-lint up to 3 rounds. After 3 failures, report to coord
 ```python
 # Create basic unit test if not exists
 # Run simulation — all paths relative to worktree
-Bash(f"cd {worktree_path} && verilator --binary -o sim/{block}/tb_{block} sim/{block}/tb_{block}.sv rtl/{block}/{block}.sv")
-Bash(f"cd {worktree_path} && sim/{block}/tb_{block}")
+Bash(f"cd {worktree_path} && scripts/run_sim.sh --sim auto --top tb_{block} --outdir sim/{block} -f rtl/filelist_{block}.f sim/{block}/tb_{block}.sv")
 ```
 
 ### 6. Report to Coordinator
@@ -401,7 +400,7 @@ ALL of the following must be true before Phase 5:
 - [ ] rtl/filelist_top.f exists and includes all module filelists
 
 **Lint:**
-- [ ] All files pass `verilator --lint-only -Wall` with zero errors
+- [ ] `lint/scripts/run_lint.sh --tool both --top <module> -f rtl/filelist_{module}.f` exits 0 for every module
 - [ ] No module blocked after 3 lint fix rounds
 
 **Synthesizability (HARD — Wave 3.5):**

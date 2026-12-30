@@ -44,6 +44,7 @@ tests/
     ├── conftest.py                # requires_iverilog, requires_verilator 등
     ├── test_docker_build.py       # Docker 이미지 빌드 + EDA 도구 검증 (33개)
     ├── test_lint_live.py          # verilator/verible 실제 lint
+    ├── test_make_live.py          # 새 프로젝트의 Make 타깃
     ├── test_sim_live.py           # iverilog/verilator 실제 시뮬레이션
     └── test_synth_live.py         # yosys 실제 합성
 ```

@@ -431,7 +431,7 @@ This rule applies to ALL tasks that modify `.sv/.svh/.v/.vh` files.
 | Step | Description | Required |
 |------|-------------|----------|
 | 1. Modify | Change RTL code | Required |
-| 2. Lint | Pass `verilator --lint-only -Wall` | Required |
+| 2. Lint | Pass `lint/scripts/run_lint.sh` with the module filelist | Required |
 | 3. TB | Create or update testbench for modified module | **Required** |
 | 4. Sim | Run cocotb/verilator simulation and PASS | **Required** |
 

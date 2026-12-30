@@ -81,6 +81,7 @@ make test-integration
 |-----------|----------------|----------------|
 | `test_sim_live.py` | iverilog, verilator | Real compile + run, define propagation, filelist integration |
 | `test_lint_live.py` | verilator, verible | Real lint results, warning detection |
+| `test_make_live.py` | iverilog, verilator, slang, yosys | Make targets and guide commands in a fresh project |
 | `test_sva_templates_live.py` | verilator | Bundled SVA checkers against correct and broken DUTs |
 | `test_synth_live.py` | yosys | Real synthesis, parse_yosys_stat pipeline |
 
@@ -214,6 +215,7 @@ tests/
 └── integration/                 # EDA tools required (auto-skip)
     ├── conftest.py              # requires_* markers
     ├── test_lint_live.py        # Real lint
+    ├── test_make_live.py        # Make targets in a fresh project
     ├── test_sim_live.py         # Real simulation
     └── test_synth_live.py       # Real synthesis
 ```

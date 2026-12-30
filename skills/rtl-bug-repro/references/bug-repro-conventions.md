@@ -9,7 +9,7 @@ A quick reference for `rtl-bug-repro`. Stays under 150 lines so it can be consul
 | Bug directory | `sim/bugs/{bug_id}/` | `sim/bugs/BUG-042/` |
 | Reproduction testbench | `repro_tb.sv` inside bug dir | `sim/bugs/BUG-042/repro_tb.sv` |
 | Root cause document | `root_cause.md` inside bug dir | `sim/bugs/BUG-042/root_cause.md` |
-| Waveform dump | `repro_tb.vcd` or `repro_tb.fst` | `sim/bugs/BUG-042/repro_tb.vcd` |
+| Waveform dump | `repro_tb.vcd` | `sim/bugs/BUG-042/repro_tb.vcd` |
 | Port prefix | `i_` input, `o_` output, `io_` inout | `i_data`, `o_valid` |
 | Clock port | `clk` (single) or `{domain}_clk` | `sys_clk`, `pixel_clk` |
 | Reset port | `rst_n` (single) or `{domain}_rst_n` (active-low async) | `sys_rst_n` |

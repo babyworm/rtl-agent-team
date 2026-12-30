@@ -1,6 +1,7 @@
 """Exercise the installed Make targets with a local stand-in for SSH/LSF."""
 import json
 import os
+import shutil
 import subprocess
 
 import pytest
@@ -87,3 +88,156 @@ sim:
     evidence = json.loads(receipt.read_text())
     assert evidence["top"] == top
     assert json.loads(evidence["runtime_args"])["COCOTB_TEST_MODULES"] == "test_block"
+
+
+def bench_project(root, *benches):
+    """A fresh project with module cnt; the simulator is a script that prints its arguments."""
+    install(root)
+    (root / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n")
+    for path in ("rtl/cnt/cnt.sv", *benches):
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("")
+    executable(root / "scripts/run_sim.sh", '#!/bin/sh\nprintf "<%s>" "$@"\n')
+
+
+def run_make(root, *args, **env):
+    base = {key: value for key, value in os.environ.items() if key not in ("FILELIST", "TB", "TOP", "CPP_HARNESS")}
+    return subprocess.run(["make", *args], cwd=root, env={**base, **env}, capture_output=True, text=True, timeout=40)
+
+
+BENCH, OTHER = "sim/cnt/tb_cnt.sv", "sim/blocks/tb_cnt.sv"
+
+
+@pytest.mark.parametrize(("benches", "args", "top", "filelist", "tail"), [
+    ([BENCH, OTHER], ["TOP=cnt"], "tb_cnt", "cnt", [BENCH]),
+    ([BENCH], ["TOP=tb_cnt"], "tb_cnt", "cnt", [BENCH]),
+    ([OTHER], ["TOP=cnt"], "tb_cnt", "cnt", [OTHER]),
+    ([BENCH], ["TOP=cnt", "FILELIST=rtl/filelist_top.f"], "tb_cnt", "top", [BENCH]),
+    ([], ["TOP=top_module"], "tb_top_module", "top", ["sim/top/tb_top_module.sv"]),  # no filelist_top_module.f
+    # What the user names is used as it is.
+    ([BENCH], ["TOP=tb_cnt", "FILELIST=rtl/filelist_cnt.f"], "tb_cnt", "cnt", []),
+    ([], ["TOP=bench", "FILELIST=rtl/filelist_cnt.f"], "bench", "cnt", []),
+    ([BENCH], ["TOP=mine", "TB=sim/a.sv sim/b.sv"], "mine", "top", ["sim/a.sv", "sim/b.sv"]),
+    ([BENCH], ["TOP=cnt", "CPP_HARNESS=sim/cnt/main.cpp"], "cnt", "cnt", ["--cpp-harness", "sim/cnt/main.cpp"]),
+])
+def test_sim_finds_the_filelist_and_the_bench_of_the_module(tmp_path, benches, args, top, filelist, tail):
+    root = tmp_path / "with space"
+    root.mkdir()
+    bench_project(root, *benches)
+    result = run_make(root, "sim_verilator", *args)
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = ["--sim", "verilator", "--top", top, "-f", f"rtl/filelist_{filelist}.f",
+                "--outdir", "sim/build/verilator", *tail]
+    assert "".join(f"<{word}>" for word in expected) == result.stdout.strip().splitlines()[-1]
+
+
+@pytest.mark.parametrize("source", ["environment", "config.mk"])
+def test_filelist_of_the_user_wins_over_the_one_of_the_module(tmp_path, source):
+    bench_project(tmp_path, BENCH)
+    env = {"FILELIST": "rtl/mine.f"} if source == "environment" else {}
+    if source == "config.mk":
+        (tmp_path / "config.mk").write_text("FILELIST = rtl/mine.f\n")
+    result = run_make(tmp_path, "sim_vcs", "TOP=tb_cnt", **env)
+    assert "<--top><tb_cnt><-f><rtl/mine.f>" in result.stdout and "tb_cnt.sv" not in result.stdout
+
+
+@pytest.mark.parametrize("top", ["cnt", "tb_cnt"])
+def test_bench_that_the_filelist_has_is_not_compiled_twice(tmp_path, top):
+    bench_project(tmp_path, BENCH)
+    (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n-f ../sim/bench.f\n")
+    (tmp_path / "sim/bench.f").write_text(BENCH + "\n")
+    result = run_make(tmp_path, "sim_vcs", f"TOP={top}")
+    assert result.returncode == 0 and "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
+    assert "tb_cnt.sv" not in result.stdout
+
+
+@pytest.mark.parametrize("bench", [BENCH, "tests/tb_cnt.sv"])
+@pytest.mark.parametrize("top", ["cnt", "tb_cnt"])
+def test_bench_in_a_filelist_that_make_cannot_resolve(tmp_path, bench, top):
+    """The variable is set only where the simulator runs; the include is in an inactive branch."""
+    bench_project(tmp_path, bench)
+    (tmp_path / "rtl/cnt/cnt.sv").write_text('`ifdef VENDOR_X\n`include "vendor_x_cells.svh"\n`endif\n')
+    (tmp_path / "rtl/filelist_cnt.f").write_text(f"$VIP_HOME/vip.sv\ncnt/cnt.sv\n{bench} // the bench\n")
+    result = run_make(tmp_path, "sim", f"TOP={top}")
+    assert result.returncode == 0 and "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
+    assert "tb_cnt.sv" not in result.stdout
+
+
+@pytest.mark.parametrize("bench", [BENCH, "tests/tb_cnt.sv"])
+@pytest.mark.parametrize("nested", [False, True])
+def test_bench_in_a_filelist_without_a_final_newline(tmp_path, bench, nested):
+    bench_project(tmp_path, bench)
+    (tmp_path / "rtl/filelist_cnt.f").write_text("-f all.f" if nested else f"cnt/cnt.sv\n{bench}")
+    (tmp_path / "rtl/all.f").write_text(f"cnt/cnt.sv\n{bench}")
+    result = run_make(tmp_path, "sim", "TOP=cnt")
+    assert result.returncode == 0 and "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
+    assert "tb_cnt.sv" not in result.stdout
+
+
+def test_a_similar_name_or_a_comment_is_not_the_bench(tmp_path):
+    bench_project(tmp_path, BENCH)
+    (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n// ../sim/cnt/tb_cnt.sv\ncnt/my_tb_cnt.sv\n-f filelist_cnt.f\n")
+    assert f"<{BENCH}>" in run_make(tmp_path, "sim", "TOP=cnt").stdout
+
+
+@pytest.mark.parametrize("args", [["TOP=cnt"], ["TOP=nolist", "SBY_FILE=formal/cnt.sby"]])
+def test_formal_runs_the_config_of_the_module(tmp_path, args):
+    bench_project(tmp_path)
+    executable(tmp_path / "bin/sby", '#!/bin/sh\nprintf "<%s>" "$@"\n')
+    result = run_make(tmp_path, "formal", *args, PATH=f"{tmp_path}/bin:{os.environ['PATH']}")
+    assert "<-f><formal/cnt.sby><bmc>" in result.stdout, result.stderr
+
+
+@pytest.mark.parametrize(("benches", "top", "named"), [
+    ([], "cnt", ["sim/cnt/tb_cnt.sv", "TB=", "CPP_HARNESS="]),
+    ([], "tb_cnt", ["sim/cnt/tb_cnt.sv", "TB=", "CPP_HARNESS="]),
+    ([OTHER, "sim/unit/tb_cnt.sv"], "cnt", [OTHER, "sim/unit/tb_cnt.sv", "TB="]),
+])
+def test_sim_stops_without_one_bench(tmp_path, benches, top, named):
+    bench_project(tmp_path, *benches)
+    result = run_make(tmp_path, "sim", f"TOP={top}")
+    assert result.returncode != 0 and "<--sim>" not in result.stdout
+    assert all(name in result.stderr for name in named), result.stderr
+
+
+@pytest.mark.parametrize("target", ["sim", "lint", "syn", "cdc", "sim_regression"])
+@pytest.mark.parametrize("top", ["$(shell touch pwned)", "$$(touch pwned)", ";touch pwned;", "a b", "../cnt"])
+def test_unsafe_top_never_reaches_a_shell(tmp_path, target, top):
+    install(tmp_path)
+    result = run_make(tmp_path, target, f"TOP={top}")
+    assert result.returncode != 0 and "TOP " in result.stderr, result.stdout + result.stderr
+    assert not (tmp_path / "pwned").exists()
+
+
+@pytest.mark.parametrize(("target", "script"), [
+    ("lint", "lint/scripts/run_lint.sh"), ("syn", "syn/scripts/run_syn.sh"), ("syn_dc", "syn/scripts/run_syn.sh"),
+    ("cdc", "lint/scripts/run_cdc.sh"), ("uvm_regression", "sim/uvm/scripts/run_regression_uvm.sh"),
+])
+def test_other_targets_read_the_filelist_of_the_module(tmp_path, target, script):
+    bench_project(tmp_path)
+    executable(tmp_path / script, '#!/bin/sh\nprintf "<%s>" "$@"\n')
+    for args, expected in ((["TOP=cnt"], "cnt"), (["TOP=cnt_top"], "cnt"), (["TOP=nolist"], "top"), (["TOP=cnt", "FILELIST=rtl/x.f"], None)):
+        result = run_make(tmp_path, target, *args)
+        assert f"<rtl/{'x' if expected is None else 'filelist_' + expected}.f>" in result.stdout, result.stderr
+
+
+@pytest.mark.parametrize(("toplevel", "expected"), [("cnt", "cnt"), ("tb_cnt", "cnt"), ("cnt_top", "cnt"), ("nolist", "top"), ("", "top")])
+def test_cocotb_makefile_reads_the_filelist_of_the_module(tmp_path, toplevel, expected):
+    bench_project(tmp_path)
+    executable(tmp_path / "bin/cocotb-config", f"#!/bin/sh\necho '{tmp_path}/bin'\n")
+    (tmp_path / "bin/Makefile.sim").write_text("sim: ; @echo '$(FILELIST)'\n")
+    (tmp_path / "sim/cnt").mkdir()
+    shutil.copy(REPO_ROOT / "skills/rat-init-project/templates/cocotb-makefile", tmp_path / "sim/cnt/Makefile")
+    result = run_make(tmp_path, "-C", "sim/cnt", "--no-print-directory", f"TOPLEVEL={toplevel}",
+                      PATH=f"{tmp_path}/bin:{os.environ['PATH']}")
+    assert result.stdout.strip() == f"../../rtl/filelist_{expected}.f", result.stderr
+
+
+@pytest.mark.parametrize("simulator", ["vcs", "xrun"])
+def test_uvm_compile_names_the_bench_top(tmp_path, simulator):
+    """No commercial simulator runs here; this checks the arguments only."""
+    bench_project(tmp_path)
+    executable(tmp_path / "bin" / simulator, '#!/bin/sh\nprintf "<%s>" "$@"\n')
+    result = run_make(tmp_path, "uvm_compile", "TOP=cnt", f"UVM_SIM={simulator}",
+                      PATH=f"{tmp_path}/bin:{os.environ['PATH']}")
+    assert result.returncode == 0 and "<-top><tb_top>" in result.stdout, result.stdout + result.stderr

@@ -284,7 +284,9 @@ def test_make_lint_passes_the_opt_out(tmp_path):
 
 # A per-file run cannot see the packages and include paths of the module, so it fails
 # on correct RTL. Only commands that name a source are rejected; "-Wall clean" is not.
-PER_FILE_LINT = re.compile(r"(verilator[^\n`]*--lint-only|\bslang +-)[^\n`]*\.sv\b|make lint MODULE=|slang --lint-only")
+# A pipe hides the status of the linter.
+PER_FILE_LINT = re.compile(r"(?:verilator[^\n`]*--lint-only|\bslang |verible-verilog-lint )[^\n`]*\.sv\b"
+                           r"|make lint MODULE=|slang --lint-only|(?:--lint-only|run_lint\.sh)[^\n`]*\|")
 
 
 @pytest.mark.parametrize("path", [
@@ -293,11 +295,55 @@ PER_FILE_LINT = re.compile(r"(verilator[^\n`]*--lint-only|\bslang +-)[^\n`]*\.sv
     REPO_ROOT / "agents/p4-block-worker.md",
     TEMPLATES / "guides/rtl-guide.md",
     TEMPLATES / "rules/rtl-verification-gate.md",
+    REPO_ROOT / "agents/eda-runner.md",
+    REPO_ROOT / "agents/integration-verifier.md",
+    SKILLS_DIR / "rtl-ip-instantiate/SKILL.md",
 ], ids=lambda path: path.name)
 def test_lint_commands_use_the_filelist_wrapper(path):
     text = path.read_text()
     assert not PER_FILE_LINT.findall(text)
-    assert re.search(r"run_lint\.sh --tool auto --top \S+ -f rtl/filelist_", text)
+    assert re.search(r"run_lint\.sh --tool (?:auto|both) --top \S+ -f rtl/filelist_", text)
+
+
+@pytest.mark.parametrize("command", [
+    "verilator --lint-only -Wall rtl/*/*.sv 2>&1 | grep WIDTH", "slang rtl/*/*.sv --top <top>", "slang -Wall rtl/a.sv",
+    "verible-verilog-lint rtl/a.sv && slang rtl/a.sv", "lint/scripts/run_lint.sh --tool both -f rtl/a.f | grep WIDTH",
+])
+def test_the_prompt_scan_finds_direct_lint_commands(command):
+    assert PER_FILE_LINT.search(command)
+
+
+SIM_COMMAND = re.compile(r"run_sim\.sh --sim (?:[^`]|\\`)*?(?=`|\n\n|\n[({A-Z]|\n- |\. )")
+
+
+every_prompt = pytest.mark.parametrize("path", [
+    *sorted((REPO_ROOT / "agents").glob("*.md")), *sorted(SKILLS_DIR.glob("*/SKILL.md")), TEMPLATES / "guides/sim-guide.md",
+], ids=lambda path: f"{path.parent.name}/{path.name}")
+
+
+@every_prompt
+def test_simulation_commands_pass_a_filelist_and_not_its_sources(path):
+    """The sources of a module need its packages, and a source that is also in the filelist is a duplicate."""
+    for command in SIM_COMMAND.findall(path.read_text()):
+        if "--top" in command:  # "run_sim.sh --sim auto" in prose names the tool only
+            assert re.search(r"(?:-f|--filelist) \S*filelist", command), command
+            assert not re.search(r"\srtl/\S+\.sv\b", command), command
+            assert re.search(r"\.sv\b|tb_file", command), command
+        assert "--dpi" not in command or "--sim auto" not in command, command  # auto can pick Icarus, which has no DPI-C
+
+
+@every_prompt
+def test_prompts_use_the_wrappers_and_their_waveform(path):
+    text = path.read_text()
+    assert "verilator --lint-only -Wall" not in text
+    assert not re.search(r"(?:verilator --binary|iverilog)[^\n`]*\brtl/\S*\.sv\b", text)
+    assert not re.search(r"make sim(?:_(?!example|regression)\w+)?\b(?! TOP=)[ `]", text)
+    for line in text.splitlines():
+        assert "--trace-fst" not in line or re.search("--tool-args|EXTRA_ARGS", line), line
+    traced = {f"{command[2]}/{command[1]}.vcd" for command in
+              re.finditer(r"run_sim\.sh --sim \S+ --top (\S+)[\s\\]+--outdir (\S+)[\s\\]+--trace", text)}
+    if traced:
+        assert set(re.findall(r"\bsim/\S+\.vcd\b", text)) <= traced
 
 
 def test_lint_policy_gates_on_the_result_not_on_the_error_count():

@@ -40,15 +40,18 @@ sim/top/                     # Tier 4: integration tests
 
 ```bash
 # SV testbench (simulator-agnostic)
-scripts/run_sim.sh --sim verilator --top tb_module --outdir sim/{module} --trace files...
+# The filelist has the RTL and its packages; add only the testbench
+make sim TOP={module}      # sim/{module}/tb_{module}.sv
+scripts/run_sim.sh --sim verilator --top tb_{module} --outdir sim/{module} --trace \
+  -f rtl/filelist_{module}.f sim/{module}/tb_{module}.sv
 scripts/run_sim.sh --help  # Full options
 
 # cocotb
 make -C sim/{module} sim SIM=verilator TOPLEVEL={module}_top MODULE=test_{module}
 # Fallback: SIM=icarus
 
-# Waveform viewer
-gtkwave sim/{module}/dump.vcd
+# Waveform viewer (--trace writes the VCD in --outdir)
+gtkwave sim/{module}/tb_{module}.vcd
 ```
 
 ## Phase 4 Parallel Streams
@@ -70,4 +73,4 @@ Merge: Phase 4→5 Gate (Stream A PASS + Stream B artifacts ready)
 - `sim/conformance/` — Conformance test outputs (RTL vs golden)
 - `sim/consistency/` — 3-way model consistency check outputs
 
-<!-- rat-version: 1.0.0 -->
+<!-- rat-version: 1.0.1 -->

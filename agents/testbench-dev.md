@@ -58,6 +58,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       - `ifdef FSDB_DUMP`: `$fsdbDumpfile`/`$fsdbDumpvars` (Synopsys VCS + Verdi)
       - `ifdef SHM_DUMP`: `$shm_open`/`$shm_probe` (Cadence Xcelium)
       - `ifdef VCD_DUMP`: `$dumpfile`/`$dumpvars` (open-source: iverilog, verilator)
+      - Use a plain file name such as `tb_{module}.vcd`: the simulator runs inside `--outdir`.
       - Default (no define): no dump for fastest regression. Enable per-run via `+define+FSDB_DUMP` etc.
   </Constraints>
 

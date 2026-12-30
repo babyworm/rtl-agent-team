@@ -22,12 +22,16 @@ reviews/        Phase gate review verdicts
 ### Build System
 
 ```
-make sim TOP=<module>        Simulate (verilator)
-make lint                    Lint (verilator + verible + slang)
+make sim TOP=<module>        Simulate sim/<module>/tb_<module>.sv
+make lint TOP=<module>       Lint (verilator + verible + slang)
 make syn TOP=<module>        Synthesize (yosys)
-make formal TOP=<module>     Formal verify (SymbiYosys)
+make formal TOP=<module>     Formal verify formal/<module>.sby (SymbiYosys)
 make help                    All targets + commercial EDA options (_xrun, _vcs, _dc, ...)
 ```
+
+These read `rtl/filelist_<module>.f`, for `x_top` also `rtl/filelist_x.f`, else
+`rtl/filelist_top.f`. Override with `FILELIST=<file>`, or `TB=<file> TOP=<bench module>`
+for another bench.
 
 ### Phase Pipeline → Directory Mapping
 

@@ -191,6 +191,7 @@ class TestVendorNameMapping:
         text = out.read_text()
         assert ".Dbg" in text and "(/* NC */)" in text
         assert "// TIED: TODO — document reason" in text
+        assert "lint/scripts/run_lint.sh --tool both --top ip_wrapper -f rtl/filelist_ip_wrapper.f" in result.stdout
 
 
 class TestErrorHandling:
