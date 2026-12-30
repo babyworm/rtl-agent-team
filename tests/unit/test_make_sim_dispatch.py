@@ -174,6 +174,26 @@ def test_bench_in_a_filelist_without_a_final_newline(tmp_path, bench, nested):
     assert "tb_cnt.sv" not in result.stdout
 
 
+@pytest.mark.parametrize("bench", [BENCH, "tests/tb_cnt.sv"])
+def test_bench_in_a_deeply_nested_filelist(tmp_path, bench):
+    """No depth limit; a list that another one already read is not read again."""
+    bench_project(tmp_path, bench)
+    (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n-f n0.f\n-f n1.f\n")
+    for level in range(12):
+        (tmp_path / f"rtl/n{level}.f").write_text(f"-f ../rtl/n{level + 1}.f\n-f n{level + 1}.f\n")
+    (tmp_path / "rtl/n12.f").write_text(f"../{bench}\n")
+    result = run_make(tmp_path, "sim", "TOP=cnt")
+    assert result.returncode == 0 and "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
+    assert "tb_cnt.sv" not in result.stdout
+
+
+def test_a_filelist_cycle_ends(tmp_path):
+    bench_project(tmp_path, BENCH)
+    (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n-f ../rtl/a.f\n")
+    (tmp_path / "rtl/a.f").write_text("-f ../rtl/filelist_cnt.f\n-f ../rtl/a.f\n")
+    assert f"<{BENCH}>" in run_make(tmp_path, "sim", "TOP=cnt").stdout
+
+
 def test_a_similar_name_or_a_comment_is_not_the_bench(tmp_path):
     bench_project(tmp_path, BENCH)
     (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n// ../sim/cnt/tb_cnt.sv\ncnt/my_tb_cnt.sv\n-f filelist_cnt.f\n")

@@ -7,6 +7,13 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-31
+
+- `run_sim.sh` compiles a file once when both the filelist and the command line name it,
+  at its place in the filelist.
+- `make sim TOP=<module>` finds a bench at any depth of nested filelists. A bench below
+  the fifth level was compiled twice, and the build failed.
+
 ## [1.1.1] - 2026-12-30
 
 - `make sim TOP=<module>` works for a new module. The Makefile reads

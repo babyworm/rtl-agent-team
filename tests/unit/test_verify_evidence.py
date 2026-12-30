@@ -984,6 +984,16 @@ def test_failed_build_on_an_execution_host_is_resolved_there(tmp_path, monkeypat
     assert gate(local, "rtl/cnt.sv") == "open"
 
 
+def test_a_file_named_twice_keeps_its_place_in_the_filelist(tmp_project):
+    """run_sim.sh compiles it there, and another order can give a macro another meaning."""
+    write_files(tmp_project, {**SYSTEM, "rtl/hard.sv": "`define HARD\n", "a.f": "rtl/hard.sv\nsim/tb_cnt.sv\nrtl/cnt.sv\n",
+                              "b.f": "sim/tb_cnt.sv\nrtl/hard.sv\nrtl/cnt.sv\n"})
+    failed = run_sim_record(tmp_project, "verilator", "tb_cnt", ("sim/tb_cnt.sv",), "--filelist", "a.f", code=1, phase="compile")
+    assert [Path(name).name for name in failed["hdl_files"]] == ["hard.sv", "tb_cnt.sv", "cnt.sv"]
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", ("sim/tb_cnt.sv",), "--filelist", "b.f")
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"
+
+
 def test_expanded_variable_does_not_resolve_a_failed_build(tmp_project):
     """The same text can mean another value in the later run."""
     write_files(tmp_project, SYSTEM)

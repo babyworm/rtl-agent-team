@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -544,10 +544,9 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     if uvm and (Path(uvm)/"src").is_dir(): declared.append(str(Path(uvm)/"src"))
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
     filelist_args.extend("+incdir+" + str(directory) for directory in include_dirs)
-    [add_source(resolve(path, root)) for path in sources]
-    named = len(ordered_sources)
-    if filelist:
+    if filelist:  # first, as on the command line
         read_list(resolve(filelist, root))
+    [add_source(resolve(path, root)) for path in sources]
     if details is not None:
         details.update(sources=ordered_sources, includes=include_dirs.copy(),
                        defines=defines, filelists=sorted(filelists), filelist_args=filelist_args)
@@ -562,7 +561,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         return next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
 
     # In the order of the command line, where the filelist comes first.
-    compiled = [path for path in ordered_sources[named:] + ordered_sources[:named]
+    compiled = [path for path in ordered_sources
                 if path.suffix.lower() not in (".c", ".cc", ".cpp", ".cxx")]
     pending = [*compiled, *(path for path in paths if path.suffix in HDL_SUFFIXES)]
     includes: dict[Path, list[Path]] = {}  # of every file that the simulator can read as HDL, whatever its suffix
