@@ -31,7 +31,7 @@
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.4",
-      "sha256": "871ae4dc3ff981232473845beca439790617829b435ddf2757d9f0e50c636dba"
+      "sha256": "69243e67fa6a374ec8fe31815be0692147f61f4200bce581b621d00032c80479"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",

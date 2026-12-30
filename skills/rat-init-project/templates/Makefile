@@ -121,12 +121,13 @@ _run_tool     = . lib/tool-runner.sh 2>/dev/null && run_tool
 # lists_bench compares file names only, because paths may resolve only where the simulator runs.
 define _find_bench
   lists_bench() { \
-    local entry; [[ -f "$$1" && $$2 -lt 5 ]] || return 1; \
+    local entry previous=""; [[ -f "$$1" && $$2 -lt 5 ]] || return 1; \
     while read -r entry || [[ -n "$$entry" ]]; do \
-      case "$$entry" in \
-        "$$bench"|*/"$$bench") return 0 ;; \
-        *.f) if lists_bench "$${1%/*}/$$entry" $$(($$2 + 1)) || lists_bench "$$entry" $$(($$2 + 1)); then return 0; fi ;; \
-      esac; \
+      if [[ "$${entry##*/}" == "$$bench" ]]; then return 0; fi; \
+      if [[ "$$entry" == *.f || "$$previous" == -[fF] ]]; then \
+        if lists_bench "$${1%/*}/$$entry" $$(($$2 + 1)) || lists_bench "$$entry" $$(($$2 + 1)); then return 0; fi; \
+      fi; \
+      previous="$$entry"; \
     done < <(sed -E 's,(^|[[:space:]])(//|#).*,,' "$$1" | tr -s '[:space:]"' '\n'); \
     return 1; \
   }; \

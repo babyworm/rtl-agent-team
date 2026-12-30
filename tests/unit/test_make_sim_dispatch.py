@@ -164,11 +164,11 @@ def test_bench_in_a_filelist_that_make_cannot_resolve(tmp_path, bench, top):
 
 
 @pytest.mark.parametrize("bench", [BENCH, "tests/tb_cnt.sv"])
-@pytest.mark.parametrize("nested", [False, True])
+@pytest.mark.parametrize("nested", [None, "all.f", "all.list"])
 def test_bench_in_a_filelist_without_a_final_newline(tmp_path, bench, nested):
     bench_project(tmp_path, bench)
-    (tmp_path / "rtl/filelist_cnt.f").write_text("-f all.f" if nested else f"cnt/cnt.sv\n{bench}")
-    (tmp_path / "rtl/all.f").write_text(f"cnt/cnt.sv\n{bench}")
+    (tmp_path / "rtl/filelist_cnt.f").write_text(f"-f {nested}" if nested else f"cnt/cnt.sv\n{bench}")
+    (tmp_path / "rtl" / (nested or "all.f")).write_text(f"cnt/cnt.sv\n{bench}")
     result = run_make(tmp_path, "sim", "TOP=cnt")
     assert result.returncode == 0 and "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
     assert "tb_cnt.sv" not in result.stdout
