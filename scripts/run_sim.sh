@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -362,11 +362,10 @@ read_filelist() {
   fi
 
   if [[ "$sim" == "iverilog" ]]; then
-    # iverilog: convert +incdir+ to -I, skip comments and empty lines
+    # iverilog: convert +incdir+ to -I, skip empty lines
     # Resolve relative paths against filelist directory for cd-safety
     while IFS= read -r line || [[ -n "$line" ]]; do
-      # Strip comments and whitespace
-      line="${line%%//*}"
+      # The normalized filelist has no comments; a // belongs to a value.
       line="${line#"${line%%[![:space:]]*}"}"
       line="${line%"${line##*[![:space:]]}"}"
       [[ -z "$line" ]] && continue
@@ -379,8 +378,12 @@ read_filelist() {
         result+=" -I$(shell_path "$dir")" || return 1
       elif [[ "$line" == +define+* ]]; then
         local define="${line#+define+}"
-        validate_shell_safe "filelist define" "$define"
-        result+=" -D${define}"
+        if ! [[ "${define//[\'#]/_}" =~ ^[A-Za-z0-9_./+=@:,-]+$ ]]; then
+          echo "ERROR: filelist define contains shell-unsafe characters: '$define'" >&2
+          echo "       Allowed: letters, digits, and _ . / + = @ : , - # '" >&2
+          return 1
+        fi
+        result+=" -D$(printf '%q' "$define")"
       elif [[ "$line" == -* || "$line" == +* ]]; then
         # Skip other directives not supported by iverilog
         log "Skipping unsupported directive for iverilog: $line"

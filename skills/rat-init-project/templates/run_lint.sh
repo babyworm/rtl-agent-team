@@ -214,7 +214,7 @@ validate_shell_safe "source file path" ${SRC_FILES[@]+"${SRC_FILES[@]}"}
 [[ ${#INPUT_INCLUDE_DIRS[@]} -eq 0 ]] || validate_shell_safe "filelist include directory" ${INPUT_INCLUDE_DIRS[@]+"${INPUT_INCLUDE_DIRS[@]}"}
 # Validate the flattened definitions on the execution host, including nested lists.
 for definition in ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}; do
-  if [[ ! "$definition" =~ ^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_./+=@:,\'-]*)?$ ]]; then
+  if [[ ! "$definition" =~ ^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_./+=@:,#\'-]*)?$ ]]; then
     echo "ERROR: unsupported filelist define: $definition" >&2
     exit 1
   fi
@@ -448,4 +448,4 @@ UNKNOWN_CHECKS=$(sed -n "s/.*unknown warning option '-Werror=\([^']*\)'.*/\1/p" 
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.2
+# rat-version: 1.0.3

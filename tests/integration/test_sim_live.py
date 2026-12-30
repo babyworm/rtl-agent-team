@@ -542,6 +542,114 @@ def test_a_file_in_the_filelist_and_on_the_command_line_is_compiled_once(simulat
     assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
 
 
+def test_filelist_comments_and_a_delay_in_a_define(simulate):
+    """DLY=#5 became an empty macro without any message."""
+    (simulate.root / "all.f").write_text("+define+DLY=#5 // don't drop the delay\n/* old.sv */ tb.sv # bench\n")
+    result, record = simulate("--top", "tb", "-f", "all.f", tb="""\
+`timescale 1ns / 1ns
+module tb;
+  initial begin
+    `DLY if ($time != 5) $fatal(1, "t=%0d", $time);
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+    assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("definition", ["CHECK#on", "CHECK//on"])
+def test_a_comment_glued_to_a_macro_never_passes(simulate, definition):
+    (simulate.root / "all.f").write_text(f"+define+{definition}\ntb.sv\n")
+    result, _ = simulate("--top", "tb", "-f", "all.f", tb="""\
+module tb;
+  initial begin
+`ifdef CHECK
+    $fatal(1, "defect found");
+`endif
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+    assert result.returncode != 0 and "put a space before the comment" in result.stderr, result.stdout + result.stderr
+
+
+def test_sized_literals_in_defines(simulate):
+    (simulate.root / "all.f").write_text("+define+INIT='1 +define+RST='0+HEX=8'h3c\ntb.sv\n")
+    result, record = simulate("--top", "tb", "-f", "all.f", tb="""\
+module tb;
+  logic [7:0] init, rst;
+  initial begin
+    init = `INIT;
+    rst = `RST;
+    if (init != 8'hff || rst != 8'h00 || `HEX != 8'd60) $fatal(1, "init=%h rst=%h", init, rst);
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+""")
+    assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+
+
+CODEC_DUT = """\
+module dut #(parameter int unsigned DATA_WIDTH = 8) (
+  input logic clk, rst_n, i_valid, input logic [DATA_WIDTH-1:0] i_data,
+  output logic o_ready, o_valid, output logic [DATA_WIDTH-1:0] o_data);
+  logic [2:0] valid, busy;
+  logic [DATA_WIDTH-1:0] data [3];
+  wire accept = i_valid && o_ready;
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) begin valid <= '0; busy <= '0; end
+    else begin valid <= {valid[1:0], accept}; busy <= accept ? 3'd2 : busy - 3'(busy != 0); end
+  always_ff @(posedge clk) begin data[0] <= i_data + 1'b1; data[1] <= data[0]; data[2] <= data[1]; end
+  %s
+endmodule
+"""
+CODEC_BODIES = {
+    "latency 1": "assign o_ready = busy == 0; assign o_valid = valid[0]; assign o_data = data[0];",
+    "latency 3": "assign o_ready = 1'b1; assign o_valid = valid[2]; assign o_data = data[2];",
+    "ready after valid": "assign o_ready = i_valid && busy == 0; assign o_valid = valid[0]; assign o_data = data[0];",
+    "no valid": "assign o_ready = 1'b1; assign o_data = data[0];",
+    "second output": "assign o_ready = busy == 0; assign o_valid = |valid[1:0]; assign o_data = data[0];",
+}
+
+
+@pytest.mark.parametrize("body,inputs,expected,verdict,message", [
+    ("latency 1", 16, 16, "PASS", "ALL 16 CHECKS"), ("latency 3", 10, 10, "PASS", "ALL 10 CHECKS"),
+    ("ready after valid", 16, 16, "PASS", "ALL 16 CHECKS"),
+    ("latency 1", 16, "wrong", "FAIL", "1 failures in 16"), ("latency 1", 16, "xx", "FAIL", "'x' is not a hexadecimal digit"),
+    ("latency 1", 16, 10, "FAIL", "16 inputs, but 10 expected"), ("latency 1", 0, 0, "FAIL", "cannot open"),
+    ("latency 1", 16, "bad", "FAIL", "'q' is not a hexadecimal digit"),
+    ("latency 1", 16, "wide", "FAIL", "expected.hex: a word does not fit in 8 bits"),
+    ("no valid", 16, 16, "TIMEOUT", "RAT_TIMEOUT"), ("second output", 16, 16, "FAIL", "32 outputs for 16"),
+    (None, 0, 0, "FAIL", "0 failures in 0"),
+])
+def test_codec_bench_template(simulate, body, inputs, expected, verdict, message):
+    """With its examples uncommented it compares every output; as delivered it has no checks and fails."""
+    text = (SCRIPTS_DIR.parent / "domain-packages/video-codec/templates/sv-testbench-template.sv").read_text()
+    text = text.replace("{MODULE_NAME}", "dut").replace("{DATA_WIDTH}", "8")
+    dut = "module dut #(parameter int unsigned DATA_WIDTH = 8) (input logic clk, rst_n);\nendmodule\n"
+    if body:
+        dut = CODEC_DUT % CODEC_BODIES[body]
+        # Prose starts with a capital or names a script; every other comment in the module is code.
+        code = r"^( +)//(?! *(?:=|[A-Z]|run_sim\.sh|\$readmemh)) ?(.*)$"
+        text, count = re.subn(code, r"\1\2", text, flags=re.M)
+        assert count > 40
+        ports = "".join(f", .{name}({name})" for name in ("i_data", "i_valid", "o_ready", "o_data", "o_valid"))
+        text = text.replace(".rst_n  (rst_n)", ".rst_n(rst_n)" + ports)
+    if inputs:
+        words = [f"{(value * 17 + 1) & 255:02x}" for value in range(16)]
+        if expected in ("wrong", "xx", "bad", "wide"):
+            words[3] = {"wrong": "ee", "xx": "xx", "bad": "0q", "wide": "1" + "0" * 40 + "34"}[expected]
+            expected = 16
+        (simulate.root / "inputs.hex").write_text("".join(f"{value * 17:02x}\n" for value in range(inputs)))
+        (simulate.root / "expected.hex").write_text("\n".join(words[:expected]) + "\n")
+    result, record = simulate("--top", "tb_dut", "--tool-args", "-Wno-UNDRIVEN" if simulate.simulator == "verilator" else "",
+                              "--sim-args", f"+VECTORS={simulate.root}", "dut.sv", "tb.sv", dut=dut, tb=text)
+    assert record["verdict"] == verdict and message in result.stdout, result.stdout + result.stderr
+
+
 def test_a_link_to_a_file_in_the_filelist_is_compiled_once(simulate):
     (simulate.root / "all.f").write_text("counter.sv\nlink.sv\n")
     (simulate.root / "link.sv").symlink_to("tb.sv")

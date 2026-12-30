@@ -725,6 +725,42 @@ def test_source_scan_time_is_linear(tmp_path, monkeypatch, line):
     assert time.process_time() - started < 10  # about 1 s; the quadratic scan took minutes
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("a.sv // don't use b.sv\nc.sv # nor \"d.sv\n", ["a.sv", "c.sv"]),
+    ("/* old:\n b.sv // x\n*/ a.sv /* b.sv */ c.sv\n/**/ d.sv", ["a.sv", "c.sv", "d.sv"]),
+    (".//a.sv rtl//b.sv", [".//a.sv", "rtl//b.sv"]),
+    ("+define+DLY=#5+N=1 +define+U=a//b", ["+define+DLY=#5+N=1", "+define+U=a//b"]),
+    ("\"my dir // x/a.sv\" '# b.sv' +define+S=\\\"q\\\"", ["my dir // x/a.sv", "# b.sv", '+define+S="q"']),
+    ("//a.sv\n#b.sv\n", []),
+    ("/* a *//* b */ a.sv /* c */// d\n\f\n\vc.sv\r\n", ["a.sv", "c.sv"]),
+    ("+define+INIT='1 +define+RST='0+W=8'h3c b.sv", ["+define+INIT='1", "+define+RST='0+W=8'h3c", "b.sv"]),
+    ("+define+N='hello'+D='d0'+P='{1,2}' +define+R='8'\"'\"'h1'+Q={'1,'0}",
+     ["+define+N=hello+D=d0+P={1,2}", "+define+R=8'h1+Q={'1,'0}"]),
+    ("+define+A='0+B='1 + 2 '+C='h1 b.sv", ["+define+A='0+B=1 + 2 +C='h1", "b.sv"]),
+    ("+define+W='1 << 4'+S=' ' // don't\n+define+V='h1 // 2'+A='1 +define+B='0 a.sv",
+     ["+define+W=1 << 4+S= ", "+define+V=h1 // 2+A='1", "+define+B='0", "a.sv"]),
+    ("+define+S='\"a b\"'+N='1' '+define+V=8'\\''d1' +incdir+'my dir'",
+     ['+define+S="a b"+N=1', "+define+V=8'd1", "+incdir+my dir"]),
+])
+def test_filelist_comments_start_only_where_an_entry_could(tmp_path, text, expected):
+    (tmp_path / "x.f").write_text(text)
+    assert evidence.filelist_tokens(tmp_path / "x.f") == expected
+
+
+@pytest.mark.parametrize("definition,accepted", [
+    ("CHECK#on", False), ("CHECK//on", False), ("DLY=5//ns", False), ("DLY=5/*ns*/", False),
+    ("DLY=#5", True), ("HALF=W/2", True), ('URL=\\"http://x\\"', True), ("${NAME}=1", True)])
+def test_a_comment_glued_to_a_macro_stops(tmp_path, definition, accepted):
+    """The macro would get another name, and the check behind its `ifdef would vanish from a PASS."""
+    (tmp_path / "a.sv").touch()
+    (tmp_path / "x.f").write_text(f"+define+A+{definition}\na.sv\n")
+    if accepted:
+        assert evidence.source_paths(tmp_path, [], "x.f")
+    else:
+        with pytest.raises(ValueError, match="put a space before the comment"):
+            evidence.source_paths(tmp_path, [], "x.f")
+
+
 def test_filelist_libraries_and_defines_reach_blocks(tmp_project):
     write_files(tmp_project, {**TWO_BLOCKS, "lib/cell.v": "module cell_a; spare u (); endmodule\n",
                               "sim/tb.sv": "module tb; `DUT u (); endmodule\n",

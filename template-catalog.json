@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.2",
-      "sha256": "d9e93edabc869a39a9146f4444a39a7211cf54fe2bd787dc7f8e10627cb91dac"
+      "version": "1.0.3",
+      "sha256": "eb6c99bedc66090390d9e8db1584031b4b58cc45931033caa34421ac4605dc9e"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -22,16 +22,16 @@
       "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.4",
-      "sha256": "c0409103ee91f85ff4736fc13c069d4c914233f996ab88831795127319c18ebc"
+      "version": "1.0.5",
+      "sha256": "ae57bdc85b5cbb8cdae8e8ba09570d0a6229042fcc69a7b987a0d03a28e20495"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.5",
-      "sha256": "5e3d73d39f714324bfaa4b1bd800b8fde930bbc18ae0a87449294f6b1cc9ee5f"
+      "version": "1.0.6",
+      "sha256": "44c0cb254846fa0eb52201d34320fbfb243ff78d3c062c1709f709d18a32e193"
     },
     "skills/rat-init-project/templates/Makefile": {
-      "version": "1.0.5",
-      "sha256": "7d5fc6fb87c457b31ae4e9fe146ec32c4538b41dc7b2772ce085ffa7819f63b6"
+      "version": "1.0.6",
+      "sha256": "3dc6bb821dc0c1c031d6dc9742f94912aa77e99aafff4ffa3dc37b1a74fa46ab"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",
@@ -74,8 +74,8 @@
       "sha256": "616832c0aa2ff5450734237cbe8086b81947409af95087166ff76f6934a36365"
     },
     "skills/rat-init-project/templates/run_cdc.sh": {
-      "version": "1.0.0",
-      "sha256": "9e4833c72ce740482e6a274b029995fd4c113685476f176c0f3e10a587ad3a2a"
+      "version": "1.0.1",
+      "sha256": "18180ea851e5eea6b318ab692c8a2c1167894de5e2a78193637747f305ed6ac6"
     },
     "skills/rat-init-project/templates/run_conformal.sh": {
       "version": "1.0.1",
@@ -86,8 +86,8 @@
       "sha256": "edb1f9323f4441cb94aeddc63968d195fa9c7df9e2d14c7961a467527a9dc17c"
     },
     "skills/rat-init-project/templates/run_lint.sh": {
-      "version": "1.0.2",
-      "sha256": "792c30b60212e8dec31fc27f71da0c0980171d01821bbf2eda0ba536b7adf09e"
+      "version": "1.0.3",
+      "sha256": "96901b6ad0df911507cb5eaff66465e3cf7be35a4c6beed4f082b8d02ab5e3cb"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
       "version": "1.0.3",

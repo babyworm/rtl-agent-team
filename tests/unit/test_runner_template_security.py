@@ -12,6 +12,8 @@ Covers three contracts introduced by the eval-hardening pass:
 import os
 import subprocess
 
+import pytest
+
 from tests.conftest import SCRIPTS_DIR, SKILLS_DIR, run_script
 
 TEMPLATES = SKILLS_DIR / "rat-init-project" / "templates"
@@ -359,7 +361,7 @@ class TestValidInputsStillWork:
     def test_nested_filelist_defines_survive_lint_replay(self, tmp_path):
         (tmp_path / "top.sv").write_text("module top; endmodule\n")
         (tmp_path / "rtl.f").write_text('-f nested.f\ntop.sv\n')
-        (tmp_path / "nested.f").write_text('"+define+ENABLE+RESET_VALUE=8\'h3c"\n')
+        (tmp_path / "nested.f").write_text('"+define+ENABLE+RESET_VALUE=8\'h3c+DLY=#5"\n')
         fake_bin = tmp_path / "bin"
         _make_fake_tool(fake_bin, "verilator", 'printf "%s\\n" "$@" > tool.args')
         env = _env_with(fake_bin, RAT_REMOTE_ACTIVE="1")
@@ -368,11 +370,34 @@ class TestValidInputsStillWork:
         assert result.returncode == 0, result.stderr
         argv = tmp_path / "output/tool.args"
         original = argv.read_text().splitlines()
-        assert "-DENABLE" in original and "-DRESET_VALUE=8'h3c" in original
+        assert {"-DENABLE", "-DRESET_VALUE=8'h3c", "-DDLY=#5"} <= set(original)
         argv.unlink()
         replay = tmp_path / "output/replay/run_lint_verilator_latest.sh"
         subprocess.run(["bash", str(replay)], cwd=tmp_path, env={**os.environ, **env}, check=True)
         assert argv.read_text().splitlines() == original
+
+    @pytest.mark.parametrize("tool", ["svlens", "structural"])
+    def test_svlens_never_sees_a_commented_define(self, tmp_path, tool):
+        """svlens knows no block comments: it applied ONE_CLOCK and reported no violation."""
+        (tmp_path / "top.sv").write_text("module top; endmodule\n")
+        (tmp_path / "rtl.f").write_text("/* old\n+define+ONE_CLOCK\n*/\n+define+DLY=#5+S=\\\"hi\\\" // delay\ntop.sv\n")
+        fake_bin = tmp_path / "bin"
+        _make_fake_tool(fake_bin, "svlens", """\
+while [ $# -gt 0 ]; do if [ "$1" = -f ]; then sed 's/^/LIST /' "$2"; fi; shift; done""")
+        result = run_script(RUN_CDC, "--tool", tool, "--top", "top", "-f", "rtl.f", "--outdir", "output",
+                            cwd=tmp_path, env=_env_with(fake_bin, RAT_REMOTE_ACTIVE="1"))
+        listed = [line[5:] for line in result.stdout.splitlines() if line.startswith("LIST ")]
+        assert listed == ['+define+DLY=#5+S=\\"hi\\"', str(tmp_path / "top.sv")], result.stdout + result.stderr
+
+    def test_spyglass_cdc_gets_a_delay_define(self, tmp_path):
+        (tmp_path / "top.sv").write_text("module top; endmodule\n")
+        (tmp_path / "rtl.f").write_text("+define+DLY=#5 // delay\ntop.sv\n")
+        fake_bin = tmp_path / "bin"
+        _make_fake_tool(fake_bin, "sg_shell", "exit 0")
+        result = run_script(RUN_CDC, "--tool", "spyglass", "--top", "top", "-f", "rtl.f", "--outdir", "output",
+                            cwd=tmp_path, env=_env_with(fake_bin, RAT_REMOTE_ACTIVE="1"))
+        scripts = "".join(path.read_text() for path in (tmp_path / "output").rglob("*.tcl"))
+        assert "set_option define { DLY=#5 }" in scripts, result.stdout + result.stderr
 
     def test_lint_declines_invalid_filelist_macro_name_before_replay(self, tmp_path):
         (tmp_path / "top.sv").write_text("module top; endmodule\n")

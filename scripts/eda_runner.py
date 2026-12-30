@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.2
+# rat-version: 1.0.3
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import tempfile
 import time
 import uuid
 
-from verify_evidence import (atomic_json, classify, digest, unchanged, pre_init_state_root, process_identity,
+from verify_evidence import (atomic_json, classify, digest, filelist_tokens, unchanged, pre_init_state_root, process_identity,
                              runtime_state_root, source_paths, state_within_bounds)
 
 
@@ -693,10 +693,10 @@ def require_relative_filelists(root: Path, filelists: list[Path], variables: boo
         filelist=filelists.pop()
         if filelist in checked:continue
         checked.add(filelist)
-        tokens=shlex.split(filelist.read_text(),comments=True)
+        tokens=filelist_tokens(filelist)
         for index,token in enumerate(tokens):
             paths=token[8:].split("+") if token.startswith("+incdir+") else [token[2:]] if token.startswith("-I") else [token]
-            if any(path.startswith("/") and not path.startswith("//") for path in paths):
+            if any(path.startswith("/") for path in paths):
                 raise ValueError(f"remote filelists require project-relative inputs: {filelist}")
             if not variables and "$" in token:  # expanded here, but the host may expand it differently
                 raise ValueError(f"remote filelists cannot use environment variables: {filelist}: {token}")

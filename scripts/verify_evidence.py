@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -460,6 +460,34 @@ def atomic_json(path: Path, value: dict) -> None:
             os.unlink(temporary)
 
 
+# In a macro value, two apostrophes are a quote as in '1 << 4', unless another macro starts between
+# them or text follows the second one. Then they belong to literals: '1 +define+B='0.
+VALUE_QUOTE = r"""'(?:(?!\+\w+[+=])[^'\n])*'(?=[\s+"'\\]|\Z)"""
+FILELIST_TEXT = re.compile(r'''
+    (?P<define>(?:(?<!\S)|(?<=\*/))\+define\+(?:"(?:\\.|[^"\\])*"|\\.|''' + VALUE_QUOTE + r'''|[^\s"\\])*)
+  | (?P<quoted>"(?:\\.|[^"\\])*"|'[^']*'|\\.)
+  | (?:(?<!\S)|(?<=\*/))(?:(?://|\#)[^\n]*|/\*.*?\*/)''', re.S | re.X)
+SV_LITERAL = re.compile(r"""("(?:\\.|[^"\\])*"|\\.|""" + VALUE_QUOTE + r""")|'(?=[01xXzZ](?![\w'])|\{
+    |[sS]?(?:[bB][01xXzZ?_]|[oO][0-7xXzZ?_]|[dD][0-9xXzZ?_]|[hH][0-9a-fA-FxXzZ?_]))""", re.S | re.X)
+
+
+def filelist_tokens(path: Path) -> list[str]:
+    """Entries of a filelist. A comment starts only where an entry could: DLY=#5 and .//cnt.sv have none."""
+    def entry(match) -> str:
+        if match["define"]:  # the apostrophe of 8'h3c or '1 is no quote
+            return SV_LITERAL.sub(lambda part: part[1] or "\\'", match["define"])
+        return match["quoted"] or " "
+    text = "\n".join(path.read_text().splitlines())  # also at a form feed
+    return shlex.split(FILELIST_TEXT.sub(entry, text))
+
+
+def check_define(definition: str, path: Path) -> None:
+    """A comment without a space before it would rename the macro or comment out code that uses it."""
+    name, _, value = definition.partition("=")
+    if re.search("[#/]", name) or re.search("/[/*]", re.sub(r'"(?:\\.|[^"\\])*"', "", value)):
+        raise ValueError(f"{path}: macro {definition!r} contains a comment; put a space before the comment")
+
+
 def source_paths(root: Path, sources: list[str], filelist: str = "", details: dict | None = None,
                  extra_includes: list[str] | None = None, options: str | None = None) -> list[Path]:
     """Every input of a run. options holds all defines and tool arguments as "<tool>|..."; None if unknown."""
@@ -495,9 +523,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         visited.add(path)
         paths.add(path)
         filelists.add(path)
-        lines = [line for line in path.read_text().splitlines()
-                 if not line.lstrip().startswith(("//", "#"))]
-        tokens = shlex.split("\n".join(lines), comments=True)
+        tokens = filelist_tokens(path)
         index = 0
         while index < len(tokens):
             token = tokens[index]
@@ -510,7 +536,10 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
                     add_include(directory)
                 filelist_args.append("+incdir+" + "+".join(map(str, directories)))
             elif token.startswith("+define+"):
-                defines.extend(part for part in token[8:].split("+") if part)
+                definitions = [part for part in token[8:].split("+") if part]
+                for definition in definitions:
+                    check_define(definition, path)
+                defines.extend(definitions)
                 filelist_args.append(token)
             elif token in ("-I", "-y"):
                 index += 1
