@@ -139,12 +139,18 @@ SRC_FILES=()
 INPUT_INCLUDE_DIRS=()
 INPUT_DEFINES=()
 INPUT_ARGS=(inputs --root "$PROJECT_ROOT")
-[[ -z "$FILELIST" ]] || INPUT_ARGS+=(--filelist "$FILELIST")
+# svlens reads this copy: it would apply a +define+ inside a block comment.
+NORMALIZED_LIST="$OUTDIR/.rat-inputs.f"
+[[ -z "$FILELIST" ]] || INPUT_ARGS+=(--filelist "$FILELIST" --relocate-filelist "$NORMALIZED_LIST")
 if [[ ${#FILES[@]} -gt 0 ]]; then
   for input_source in ${FILES[@]+"${FILES[@]}"}; do INPUT_ARGS+=(--source "$input_source"); done
 fi
 _INPUT_HELPER="$(dirname "${_TOOL_RUNNER_RUNTIME}")/verify_evidence.py"
 INPUT_RECORDS=$("${_TOOL_RUNNER_PYTHON}" "$_INPUT_HELPER" ${INPUT_ARGS[@]+"${INPUT_ARGS[@]}"})
+if [[ -n "$FILELIST" ]]; then  # svlens takes a plain " in a value as grouping
+  sed '/^+define+/s/[\\"]/\\&/g' "$NORMALIZED_LIST" > "$NORMALIZED_LIST.tmp"
+  mv "$NORMALIZED_LIST.tmp" "$NORMALIZED_LIST"
+fi
 while IFS=$'\t' read -r input_kind input_value; do
   case "$input_kind" in
     sources) SRC_FILES+=("$input_value") ;;
@@ -198,7 +204,7 @@ case "$TOOL" in
       SVLENS_ARGS=(svlens cdc --format all -o "$SVLENS_OUTDIR")
       [[ -n "$TOP" ]] && SVLENS_ARGS+=(--top "$TOP")
       if [[ -n "$FILELIST" ]]; then
-        SVLENS_ARGS+=(-f "$FILELIST")
+        SVLENS_ARGS+=(-f "$NORMALIZED_LIST")
         for f in ${FILES[@]+"${FILES[@]}"}; do
           case "$f" in /*) SVLENS_ARGS+=("$f") ;; *) SVLENS_ARGS+=("$PROJECT_ROOT/$f") ;; esac
         done
@@ -243,7 +249,7 @@ case "$TOOL" in
     SVLENS_ARGS=(svlens cdc --format all -o "$OUTDIR")
     [[ -n "$TOP" ]] && SVLENS_ARGS+=(--top "$TOP")
     if [[ -n "$FILELIST" ]]; then
-      SVLENS_ARGS+=(-f "$FILELIST")
+      SVLENS_ARGS+=(-f "$NORMALIZED_LIST")
       for f in ${FILES[@]+"${FILES[@]}"}; do
         case "$f" in /*) SVLENS_ARGS+=("$f") ;; *) SVLENS_ARGS+=("$PROJECT_ROOT/$f") ;; esac
       done
@@ -297,7 +303,7 @@ case "$TOOL" in
         fi
         if [[ ${#INPUT_DEFINES[@]} -gt 0 ]]; then
           for definition in ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}; do
-            [[ "$definition" =~ ^[A-Za-z0-9_./=:+,\'-]+$ ]] || { echo "ERROR: unsupported Tcl define: $definition" >&2; exit 1; }
+            [[ "$definition" =~ ^[A-Za-z0-9_./=:+,#\'-]+$ ]] || { echo "ERROR: unsupported Tcl define: $definition" >&2; exit 1; }
           done
           printf 'set_option define {'
           printf ' %s' ${INPUT_DEFINES[@]+"${INPUT_DEFINES[@]}"}
@@ -390,4 +396,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1

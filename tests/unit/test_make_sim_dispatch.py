@@ -194,6 +194,20 @@ def test_a_filelist_cycle_ends(tmp_path):
     assert f"<{BENCH}>" in run_make(tmp_path, "sim", "TOP=cnt").stdout
 
 
+@pytest.mark.parametrize("text,listed", [
+    (f"cnt/cnt.sv\n/* ../{BENCH} */\n", False), (f"/*\n * old\n ../{BENCH}\n */\ncnt/cnt.sv\n", False),
+    (f"/* # 1 */\ncnt/cnt.sv\n/* // old.sv */\n../{BENCH}\n", True), (f"/* a\n b */../{BENCH}\n", True),
+    (f'cnt/cnt.sv\n+define+DLY="#5"+P="/*" "../{BENCH}"\n', True),
+    (f"/**/ cnt/cnt.sv /* the bench */ ../{BENCH}\n", True), (f"cnt/cnt.sv // the DUT\n../{BENCH} // the bench\n", True),
+])
+def test_comments_in_a_filelist(tmp_path, text, listed):
+    bench_project(tmp_path, BENCH)
+    (tmp_path / "rtl/filelist_cnt.f").write_text(text)
+    result = run_make(tmp_path, "sim", "TOP=cnt")
+    assert "<--top><tb_cnt>" in result.stdout, result.stdout + result.stderr
+    assert (f"<{BENCH}>" not in result.stdout) == listed
+
+
 def test_a_similar_name_or_a_comment_is_not_the_bench(tmp_path):
     bench_project(tmp_path, BENCH)
     (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n// ../sim/cnt/tb_cnt.sv\ncnt/my_tb_cnt.sv\n-f filelist_cnt.f\n")

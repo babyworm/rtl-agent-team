@@ -1,7 +1,7 @@
 # Shared runner functions require Bash.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 # =============================================================================
 # RTL Build System
 # =============================================================================
@@ -130,7 +130,16 @@ define _find_bench
         if lists_bench "$${1%/*}/$$entry" || lists_bench "$$entry"; then return 0; fi; \
       fi; \
       previous="$$entry"; \
-    done < <(sed -E 's,(^|[[:space:]])(//|#).*,,' "$$1" | tr -s '[:space:]"' '\n'); \
+    done < <(awk '{ gsub(/[\r\f\v]/, " "); gsub(/"/, "\001"); n = split($$0, word); \
+      for (i = 1; i <= n; i++) { \
+        if (comment) { \
+          end = index(word[i], "*/"); if (!end) continue; \
+          comment = 0; word[i] = substr(word[i], end + 2); \
+        } \
+        if (word[i] ~ "^(//|#)") break; \
+        if (substr(word[i], 1, 2) == "/*") { comment = 1; word[i] = substr(word[i], 3); i--; continue } \
+        gsub("\001", "", word[i]); if (word[i] != "") print word[i]; \
+      } }' "$$1"); \
     return 1; \
   }; \
   top="$(TOP)"; \

@@ -800,6 +800,17 @@ def test_remote_hashing_covers_project_files_only(runner_project, tmp_path):
     assert not (runner_project / ".rat/state/verify-runs").exists()
 
 
+def test_remote_filelist_check_ignores_comments_only(tmp_path):
+    source = tmp_path / "top.sv"
+    source.touch()
+    listing = tmp_path / "x.f"
+    listing.write_text(f"top.sv // don't use {source}\n/* {source} */\n// {source} $OLD\n")
+    eda_runner.require_relative_filelists(tmp_path, [listing], variables=False)
+    listing.write_text(f"+incdir+/{tmp_path}\n")
+    with pytest.raises(ValueError, match="project-relative"):
+        eda_runner.require_relative_filelists(tmp_path, [listing])
+
+
 def test_remote_filelists_must_stay_project_relative(runner_project):
     (runner_project / "rtl/files.f").write_text(str(runner_project / "rtl/top.sv") + "\n")
     result = verify_run(runner_project, "-f", "rtl/files.f", "--remote-host", "fixture", "--remote-root", "/remote/ws",

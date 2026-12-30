@@ -7,6 +7,26 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-31
+
+- In a filelist, a comment after an entry (`cnt.sv // DUT`) and a block comment
+  (`/* ... */`) work with `run_sim.sh`, `run_lint.sh`, `run_cdc.sh`, the cocotb Makefile
+  and remote runs. Before, they stopped with an error. `run_syn.sh`, `run_conformal.sh`
+  and `run_formality.sh` still reject block comments.
+- With the same scripts, `+define+DLY=#5` in a filelist keeps its value. The macro was
+  empty before, without any message. The apostrophes in `+define+A='1 +define+B='0` and
+  `8'h3c` also stay. `run_syn.sh` still rejects a value with `#`. `run_conformal.sh` and
+  `run_formality.sh` still drop the text from `#` on.
+- With the same scripts, a comment in a filelist needs a space before it. `cnt.sv#note` is
+  now a file name, and `+define+CHECK#note` or `+define+CHECK//note` stops with an error.
+- `run_cdc.sh` gives svlens the resolved filelist, so svlens and the script read the same
+  entries. A `$` in a macro value now always names an environment variable there, also
+  after a backslash.
+- The video codec testbench template compiles with Verilator and prints the marker that a
+  PASS needs. It fails without any check, with a missing or short vector file, with a
+  word that is up to 64 bits wider than `DATA_WIDTH`, and when the DUT sends more outputs
+  than expected.
+
 ## [1.1.2] - 2026-12-31
 
 - `run_sim.sh` compiles a file once when both the filelist and the command line name it,
