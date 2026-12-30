@@ -460,11 +460,14 @@ def atomic_json(path: Path, value: dict) -> None:
             os.unlink(temporary)
 
 
+# In a macro value, two apostrophes are a quote as in '1 << 4', unless another macro starts between
+# them or text follows the second one. Then they belong to literals: '1 +define+B='0.
+VALUE_QUOTE = r"""'(?:(?!\+\w+[+=])[^'\n])*'(?=[\s+"'\\]|\Z)"""
 FILELIST_TEXT = re.compile(r'''
-    (?P<define>(?:(?<!\S)|(?<=\*/))\+define\+(?:"(?:\\.|[^"\\])*"|\\.|[^\s"\\])*)
+    (?P<define>(?:(?<!\S)|(?<=\*/))\+define\+(?:"(?:\\.|[^"\\])*"|\\.|''' + VALUE_QUOTE + r'''|[^\s"\\])*)
   | (?P<quoted>"(?:\\.|[^"\\])*"|'[^']*'|\\.)
   | (?:(?<!\S)|(?<=\*/))(?:(?://|\#)[^\n]*|/\*.*?\*/)''', re.S | re.X)
-SV_LITERAL = re.compile(r"""("(?:\\.|[^"\\])*"|\\.|'[^'\s+]*'(?=$|[+"'\\]))|'(?=[01xXzZ](?![\w'])|\{
+SV_LITERAL = re.compile(r"""("(?:\\.|[^"\\])*"|\\.|""" + VALUE_QUOTE + r""")|'(?=[01xXzZ](?![\w'])|\{
     |[sS]?(?:[bB][01xXzZ?_]|[oO][0-7xXzZ?_]|[dD][0-9xXzZ?_]|[hH][0-9a-fA-FxXzZ?_]))""", re.S | re.X)
 
 

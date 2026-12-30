@@ -736,6 +736,9 @@ def test_source_scan_time_is_linear(tmp_path, monkeypatch, line):
     ("+define+INIT='1 +define+RST='0+W=8'h3c b.sv", ["+define+INIT='1", "+define+RST='0+W=8'h3c", "b.sv"]),
     ("+define+N='hello'+D='d0'+P='{1,2}' +define+R='8'\"'\"'h1'+Q={'1,'0}",
      ["+define+N=hello+D=d0+P={1,2}", "+define+R=8'h1+Q={'1,'0}"]),
+    ("+define+A='0+B='1 + 2 '+C='h1 b.sv", ["+define+A='0+B=1 + 2 +C='h1", "b.sv"]),
+    ("+define+W='1 << 4'+S=' ' // don't\n+define+V='h1 // 2'+A='1 +define+B='0 a.sv",
+     ["+define+W=1 << 4+S= ", "+define+V=h1 // 2+A='1", "+define+B='0", "a.sv"]),
     ("+define+S='\"a b\"'+N='1' '+define+V=8'\\''d1' +incdir+'my dir'",
      ['+define+S="a b"+N=1', "+define+V=8'd1", "+incdir+my dir"]),
 ])
