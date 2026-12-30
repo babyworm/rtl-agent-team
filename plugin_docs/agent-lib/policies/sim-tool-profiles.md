@@ -2,6 +2,8 @@
 
 ## Common Contract
 - Prefer wrapper: `{plugin_root}/scripts/run_sim.sh`
+- Pass the filelist plus the testbench file. Use `rtl/filelist_{module}.f` for one module. Do not also list a source that the filelist has.
+- With iverilog and verilator, `--trace` writes a VCD in `--outdir`: `<tb_top>.vcd`, or the name that the bench gives. The run prints the path. A large design with verilator can use FST: add `--tool-args "--trace-fst"`.
 - Every run must emit:
   - primary log path
   - replay script path
@@ -9,17 +11,17 @@
 
 ## Open-Source Baseline
 - `verilator`:
-  - `{plugin_root}/scripts/run_sim.sh --sim verilator --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports --trace`
+  - `{plugin_root}/scripts/run_sim.sh --sim verilator --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports --trace <tb_file>`
 - `iverilog`:
-  - `{plugin_root}/scripts/run_sim.sh --sim iverilog --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim iverilog --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 
 ## Commercial Profiles
 - `vcs`:
-  - `{plugin_root}/scripts/run_sim.sh --sim vcs --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim vcs --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 - `xrun`:
-  - `{plugin_root}/scripts/run_sim.sh --sim xrun --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim xrun --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 - `questa`:
-  - `{plugin_root}/scripts/run_sim.sh --sim questa --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim questa --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 
 ## Invocation Reference
 

@@ -73,9 +73,9 @@ Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Run RTL conformance simulation via Bash CLI for each vector in "
             "sim/conformance/vectors/. Compile and run: "
             "scripts/run_sim.sh --sim iverilog --top tb_cabac_conformance "
-            "--outdir sim/conformance --trace rtl/cabac_encoder/cabac_encoder.sv "
-            "sim/top/tb_cabac_conformance.sv. "
-            "Compare output with JM 19.0: "
+            "--outdir sim/conformance --trace -f rtl/filelist_cabac_encoder.f "
+            "sim/top/tb_cabac_conformance.sv "
+            "Then compare output with JM 19.0: "
             "cmp -l sim/conformance/rtl_output.bin sim/conformance/ref/jm_output.bin. "
             "Report PASS/FAIL per vector with divergence byte offset.")
 

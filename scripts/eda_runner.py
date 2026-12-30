@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.1
+# rat-version: 1.0.2
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -382,6 +382,8 @@ def run(args, root: Path, config: dict) -> int:
         argv = ["bash", "-e", "-o", "pipefail", "-c", command]
     else:
         argv = [resolved, *wait_args, *rest_args]
+    if getattr(args, "probe", False):
+        argv = ["sh", "-c", 'command -v -- "$1" || exit 127', "rat-probe", resolved]
     env = {**os.environ, "RAT_PROJECT_ROOT": str(root)}
     if shims:
         env["PATH"] = shims.name + os.pathsep + env["PATH"]
@@ -639,6 +641,11 @@ def import_remote_evidence(path: Path, root: Path, workspace: str, since: float,
         for field in ("sources", "source_identity"):
             if field in record:
                 record[field] = {local_path(key, root): value for key, value in record[field].items()}
+        if "hdl_files" in record:
+            record["hdl_files"] = [local_path(name, root) for name in record["hdl_files"]]
+        if "search" in record:  # a directory without headers may lie outside the workspace
+            record["search"] = [re.sub(rf"^(-[vy] )?{re.escape(workspace.rstrip('/'))}(?=/|$)",
+                                       lambda match: (match[1] or "") + str(root), value) for value in record["search"]]
         output_root = remote_outputs or workspace
         record["log"] = local_path(record["log"], generated, output_root)
         if record.get("runtime_log"):
@@ -1354,6 +1361,8 @@ def main() -> int:
     command.add_argument("--timeout", type=float)
     command.add_argument("--stall", type=float)
     command.add_argument("--shell-command")
+    command.add_argument("--probe", action="store_true",
+                         help="only look the tool up, in the environment and container that would run it; 127: not there")
     command.add_argument("argv", nargs=argparse.REMAINDER)
     trim = sub.add_parser("prune-sent", help=argparse.SUPPRESS)
     trim.add_argument("--workspace", required=True)

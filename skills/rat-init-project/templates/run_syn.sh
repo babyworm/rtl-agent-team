@@ -298,6 +298,16 @@ resolve_project_path() {
   case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "$PROJECT_ROOT/$1" ;; esac
 }
 
+# Like the simulation and lint wrappers: from the directory of the filelist, else from the project root.
+resolve_filelist_path() {
+  local from_list="${2%/*}/$1"
+  if [[ "$1" != /* && -e "$from_list" ]]; then
+    printf '%s/%s\n' "$(cd "${from_list%/*}" && pwd)" "${from_list##*/}"
+  else
+    resolve_project_path "$1"
+  fi
+}
+
 validate_file_define_token() {
   local d="$1"
   case "$d" in
@@ -361,10 +371,10 @@ parse_filelist() {
           [[ $# -gt 0 ]] || { echo "ERROR: malformed filelist: -f without path in $list_path" >&2; exit 1; }
           next_token="$1"
           shift
-          parse_filelist "$(resolve_project_path "$next_token")"
+          parse_filelist "$(resolve_filelist_path "$next_token" "$list_path")"
           ;;
         -f*)
-          parse_filelist "$(resolve_project_path "${token#-f}")"
+          parse_filelist "$(resolve_filelist_path "${token#-f}" "$list_path")"
           ;;
         +incdir+*)
           inc_body="${token#+incdir+}"
@@ -372,11 +382,11 @@ parse_filelist() {
           while [[ "$inc_body" == *+* ]]; do
             inc_part="${inc_body%%+*}"
             [[ -n "$inc_part" ]] || { echo "ERROR: malformed +incdir+ token in $list_path" >&2; exit 1; }
-            append_include_dir "$(resolve_project_path "$inc_part")"
+            append_include_dir "$(resolve_filelist_path "$inc_part" "$list_path")"
             inc_body="${inc_body#*+}"
           done
           [[ -n "$inc_body" ]] || { echo "ERROR: malformed +incdir+ token in $list_path" >&2; exit 1; }
-          append_include_dir "$(resolve_project_path "$inc_body")"
+          append_include_dir "$(resolve_filelist_path "$inc_body" "$list_path")"
           ;;
         +define+*)
           define_body="${token#+define+}"
@@ -392,7 +402,7 @@ parse_filelist() {
             echo "ERROR: unsupported synthesis filelist source '$token' in $list_path" >&2
             exit 1
           fi
-          append_synth_file "$(resolve_project_path "$token")"
+          append_synth_file "$(resolve_filelist_path "$token" "$list_path")"
           ;;
       esac
     done
@@ -970,4 +980,4 @@ echo ""
 echo "Exit:     $EXIT_CODE"
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.2
+# rat-version: 1.0.3

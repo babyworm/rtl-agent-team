@@ -78,7 +78,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   <Tool_Usage>
     - Read: read io_definition.json, docs/phase-3-uarch/*.md for interface details
     - Write: create formal/module_name_axi4.sva, formal/module_name_proto.sby
-    - Bash: run simulation with protocol assertions: `make sim ASSERT=1`
+    - Bash: run simulation with protocol assertions: `make sim_verilator TOP=tb_<module> TB="sim/<module>/tb_<module>.sv <bind file>"`
            run formal: `sby -f module_name_proto.sby`
     - Grep: find port names for AXI channels in io_definition.json
     - Glob: find existing protocol SVA files for reference

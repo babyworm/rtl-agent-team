@@ -476,3 +476,154 @@ endmodule
             capture_output=True, text=True, timeout=30,
         )
         assert result.returncode == 0
+
+
+COUNTER = """\
+module counter (input logic clk, rst_n, i_en, output logic [3:0] o_count);
+  always_ff @(posedge clk or negedge rst_n)
+    if (!rst_n) o_count <= '0;
+    else if (i_en) o_count <= o_count + 4'd1;
+endmodule
+"""
+
+
+def counter_bench(name, dump="", expected=3):
+    return f"""\
+module {name};
+  logic clk = 0, rst_n = 0, i_en = 0;
+  logic [3:0] o_count;
+  counter u_dut (.*);
+  always #5 clk = ~clk;
+  {dump}
+  initial begin
+    repeat (2) @(posedge clk);
+    rst_n = 1;
+    @(negedge clk) i_en = 1;
+    repeat (3) @(negedge clk);
+    if (o_count !== 4'd{expected}) $fatal(1, "got %0d", o_count);
+    $display("RAT_SIM_PASS");
+    $finish;
+  end
+endmodule
+"""
+
+
+@pytest.fixture(params=[
+    pytest.param("iverilog", marks=requires_iverilog),
+    pytest.param("verilator", marks=requires_verilator),
+])
+def simulate(request, tmp_path):
+    """Run run_sim.sh in a project with counter.sv and return its output and record."""
+    if request.param == "verilator":
+        version = subprocess.check_output(["verilator", "--version"], text=True)
+        if tuple(map(int, re.search(r"Verilator (\d+)\.(\d+)", version).groups())) < (5, 2):
+            pytest.skip("this Verilator cannot run a timed SV bench")
+    (tmp_path / "counter.sv").write_text(COUNTER)
+
+    def run(*args, **files):
+        for name, text in files.items():
+            (tmp_path / f"{name}.sv").write_text(text)
+        result = run_script(RUN_SIM, "--sim", request.param, *args, cwd=tmp_path, timeout=120)
+        evidence = re.search(r"evidence=(.*)", result.stdout)
+        return result, json.loads(open(evidence[1]).read()) if evidence else {}
+
+    run.simulator, run.root = request.param, tmp_path
+    return run
+
+
+class TestTraceLive:
+    @staticmethod
+    def waveform(result):
+        path, = re.findall(r"^\[run_sim\] Waveform: (.*)$", result.stdout, re.M)
+        return path
+
+    @pytest.mark.parametrize("dump,name", [
+        ("", "tb.vcd"),
+        ('`ifdef VCD_DUMP\n  initial begin $dumpfile("sim/tb/other.vcd"); $dumpvars(0, tb); end\n`endif', "tb.vcd"),
+        ("// $dumpvars(0, tb);", "tb.vcd"),
+        ('initial begin $dumpfile("waves/own.vcd"); $dumpvars(0, tb); end', "waves/own.vcd"),
+    ], ids=["none", "guarded", "comment", "own-directory"])
+    def test_any_bench_leaves_a_vcd_of_the_design(self, simulate, dump, name):
+        result, record = simulate("--top", "tb", "--trace", "counter.sv", "tb.sv", tb=counter_bench("tb", dump))
+        assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+        path = self.waveform(result)
+        assert path == str((simulate.root / "sim/build" / name).resolve())
+        text = open(path).read()
+        assert "$enddefinitions" in text and "o_count" in text and re.search(r"^#[1-9]", text, re.M)
+        assert sorted(map(str, record["sources"])) == [str((simulate.root / file).resolve())
+                                                       for file in ("counter.sv", "tb.sv")]
+        assert record["not_exercised"] == []
+
+    def test_failing_run_has_its_waveform_too(self, simulate):
+        result, record = simulate("--top", "tb", "--trace", "counter.sv", "tb.sv", tb=counter_bench("tb", expected=7))
+        assert result.returncode != 0 and record["verdict"] == "FAIL"
+        assert "$enddefinitions" in open(self.waveform(result)).read()
+
+    def test_compile_and_run_in_separate_calls(self, simulate):
+        args = ("--top", "tb", "--trace")
+        built, _ = simulate(*args, "--compile-only", "counter.sv", "tb.sv", tb=counter_bench("tb"))
+        assert built.returncode == 0 and "aveform" not in built.stdout, built.stdout + built.stderr
+        result, record = simulate(*args, "--run-only")
+        assert record["verdict"] == "PASS" and self.waveform(result).endswith("/tb.vcd"), result.stdout + result.stderr
+
+    def test_dump_behind_a_plusarg_warns_and_keeps_the_verdict(self, simulate):
+        bench = counter_bench("tb", 'initial if ($test$plusargs("dump")) begin $dumpfile("p.vcd"); $dumpvars(0, tb); end')
+        args = ("--top", "tb", "--trace", "counter.sv", "tb.sv")
+        result, record = simulate(*args, tb=bench)
+        assert (result.returncode, record["verdict"]) == (0, "PASS"), result.stdout + result.stderr
+        assert result.stdout.count("WARNING: no waveform") == 1 and "Waveform:" not in result.stdout
+        result, _ = simulate(*args, "--sim-args", "+dump")
+        assert self.waveform(result).endswith("/p.vcd")
+
+    def test_dump_header_of_an_unused_bench_does_not_count(self, simulate):
+        (simulate.root / "dump.svh").write_text('$dumpfile("other.vcd"); $dumpvars(0, other);\n')
+        other = counter_bench("other", 'initial begin\n`include "dump.svh"\nend')
+        (simulate.root / "all.f").write_text("+incdir+.\ncounter.sv\nother.sv\ntb.sv\n")
+        result, _ = simulate("--top", "tb", "--trace", "-f", "all.f", other=other, tb=counter_bench("tb"))
+        assert self.waveform(result).endswith("/tb.vcd"), result.stdout + result.stderr
+        result, _ = simulate("--top", "other", "--trace", "-f", "all.f")
+        assert self.waveform(result).endswith("/other.vcd"), result.stdout + result.stderr
+
+    def test_dump_outside_the_output_directory_is_named_as_a_cause(self, simulate):
+        bench = counter_bench("tb", 'initial begin $dumpfile("../../far.vcd"); $dumpvars(0, tb); end')
+        result, _ = simulate("--top", "tb", "--trace", "counter.sv", "tb.sv", tb=bench)
+        assert (simulate.root / "far.vcd").exists() and "path and extension in its $dumpfile" in result.stdout
+
+    def test_verilator_fst_has_the_matching_name(self, simulate):
+        if simulate.simulator != "verilator":
+            pytest.skip("a Verilator format")
+        result, _ = simulate("--top", "tb", "--trace", "--tool-args", "--trace-fst", "counter.sv", "tb.sv",
+                             tb=counter_bench("tb"))
+        path = self.waveform(result)
+        assert path.endswith("/tb.fst") and not open(path, "rb").read(16).startswith(b"$"), result.stdout
+
+
+class TestVerdictLive:
+    def test_design_without_a_bench_is_not_run(self, simulate):
+        """Verilator 5.020 never ends such a model, so the script does not wait, and a waveform would grow until it stops."""
+        result, record = simulate("--trace", "--top", "counter", "counter.sv")
+        assert result.returncode != 0 and record["verdict"] == "NOT_RUN", result.stdout + result.stderr
+        assert "Waveform" not in result.stdout and "no waveform" not in result.stdout
+        assert "missing resets" not in result.stderr
+        assert "nothing was simulated: counter has input ports" in result.stdout
+
+    def test_top_missing_from_the_file_list_is_not_run(self, simulate):
+        result, record = simulate("--top", "elsewhere", "counter.sv")
+        assert result.returncode != 0 and record["verdict"] == "NOT_RUN", result.stdout + result.stderr
+        assert "no compiled source contains elsewhere" in result.stdout
+
+    def test_renamed_port_stays_a_failure(self, simulate):
+        bench = counter_bench("tb").replace("(.*)", "(.clk, .rst_n, .i_enable(i_en), .o_count)")
+        result, record = simulate("--top", "tb", "counter.sv", "tb.sv", tb=bench)
+        assert result.returncode != 0 and record["verdict"] == "FAIL"
+        assert record["failed_before_simulation"] is True
+
+    def test_inactive_vendor_include_does_not_stop_the_run(self, simulate):
+        guarded = '`ifdef VENDOR_X\n`include "vendor_x_cells.svh"\n`endif\n' + COUNTER
+        args = ("--top", "tb", "counter.sv", "tb.sv")
+        result, record = simulate(*args, counter=guarded, tb=counter_bench("tb"))
+        assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+        assert record["not_exercised"] == []
+        result, _ = simulate(*args, "-D", "VENDOR_X")
+        assert result.returncode != 0 and "unresolved include 'vendor_x_cells.svh'" in result.stderr
+        assert "verification.include_dirs" in result.stderr

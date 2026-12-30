@@ -61,7 +61,7 @@ endmodule
 - Every IP port must appear in the instantiation — either connected to a wrapper port
   or tied off with a `// TIED: reason` comment. No silent unconnected ports.
 - Parameter comments (`// PARAM: ...`) must describe purpose, not restate the name.
-- Lint must pass (Verible + slang) before the wrapper is delivered. Fix all errors;
+- Lint must pass (`run_lint.sh --tool both`) before the wrapper is delivered. Fix all errors;
   do not suppress warnings without documenting rationale.
 - Multi-domain wrappers: list each clock domain in a header comment block at the
   top of the module with its source and frequency (if known).

@@ -544,11 +544,15 @@ def begin_run(root, *flags, top="tb", sources=()):
     return path, json.loads(path.read_text())
 
 
-def finish_run(path, root, code=0):
+def finish_run(path, root, code=0, *flags, output=None):
     log = root / f"{path.stem}.log"
-    log.write_text("RAT_SIM_PASS\n" if not code else "FAIL\n")
-    subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot", str(path),
-                    "--log", str(log), "--exit-code", str(code)], capture_output=True)
+    log.write_text(output if output is not None else "RAT_SIM_PASS\n" if not code else "FAIL\n")
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot",
+                             str(path), "--log", str(log), "--exit-code", str(code), *flags],
+                            capture_output=True, text=True)
+    record = json.loads(path.read_text())
+    assert result.returncode == (code or (0 if record["verdict"] == "PASS" else 3))
+    return record
 
 
 TWO_BLOCKS = {"rtl/used.sv": "module used; endmodule\n", "rtl/spare.sv": "module spare; endmodule\n",
@@ -732,7 +736,7 @@ def test_filelist_libraries_and_defines_reach_blocks(tmp_project):
 
 
 @pytest.mark.parametrize("options,expected", [
-    ("", ["rtl/spare.sv"]), ("COMPILE_ARGS += -y vendor\n", None), ("COMPILE_ARGS += -DDUT=spare\n", None),
+    ("", ["rtl/spare.sv"]), ("COMPILE_ARGS += -y vendor\n", None), ("COMPILE_ARGS += -DDUT=spare\n", []),
     ("IMPL ?= x\nCOMPILE_ARGS += -DDUT=$(IMPL)\n", None), ("include ../common.mk\n", None),
     ("include extra.mk\n", ["rtl/spare.sv"]),
     ("COMPILE_ARGS += $(DEFS)\n", None), ("EXTRA_ARGS += -g2012 \\\n  $(addprefix -D,$(DEFINES))\n", None),
@@ -810,3 +814,322 @@ def test_evidence_from_an_execution_host_names_the_local_unreached_files(tmp_pat
     (local / ".rat/state/rtl-modified-files.txt").write_text("rtl/used.sv\nrtl/spare.sv\n")
     blocked = stop(local)
     assert "verification: rtl/spare.sv." in blocked["reason"]
+
+
+CNT = "module cnt(input clk, output o_q); endmodule\n"
+SYSTEM = {"rtl/cnt.sv": CNT, "rtl/sys.sv": "module sys; cnt u (); endmodule\n",
+          "sim/tb_cnt.sv": "module tb_cnt; cnt u (); endmodule\n", "sim/tb_sys.sv": "module tb_sys; sys u (); endmodule\n"}
+SYSTEM_RUN = ("rtl/cnt.sv", "rtl/sys.sv", "sim/tb_sys.sv")
+
+
+def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run"):
+    """A finished record with the context that run_sim.sh writes."""
+    context = f"{tool}|{top}|{defines}|{parameters}|0|{library}|{arguments}" + (f"|-s {top}" if tool == "iverilog" else "")
+    path, _ = begin_run(root, "--tool", tool, "--context", context, "--options", context, *flags, top=top, sources=sources)
+    return finish_run(path, root, code, "--phase", phase)
+
+
+def gate(root, *tracked):
+    track = root / ".rat/state/rtl-modified-files.txt"
+    track.write_text("".join(name + "\n" for name in tracked))
+    for budget in (root / ".rat/state").glob("stop-budget*"):
+        budget.unlink()
+    answer = stop(root)
+    if answer == {"continue": True} and not track.exists():
+        return "open"
+    return answer["decision"]
+
+
+@pytest.mark.parametrize("sources,options,expected", [
+    (SYSTEM_RUN, {}, "open"),  # everything that the failed run would have used, on another simulator
+    (SYSTEM_RUN, {"arguments": "-Wno-WIDTH --trace -j 4"}, "open"),
+    (("rtl/cnt.sv", "sim/tb_cnt.sv"), {"top": "tb_cnt"}, "block"),
+    (("rtl/cnt.sv", "rtl/sys.sv", "sim/tb_sys.sv", "sim/tb_cnt.sv"), {"top": "tb_cnt"}, "block"),  # compiled only
+    (SYSTEM_RUN, {"defines": "FAST"}, "block"), (SYSTEM_RUN, {"parameters": "W=4"}, "block"),
+    (SYSTEM_RUN, {"arguments": "-DFAST"}, "block"), (SYSTEM_RUN, {"arguments": "-GW=4"}, "block"),
+    (SYSTEM_RUN, {"filelist": "+define+FAST\n"}, "block"),
+])
+def test_failed_build_is_resolved_only_by_a_pass_of_the_same_design(tmp_project, sources, options, expected):
+    write_files(tmp_project, SYSTEM)
+    failure = run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=2, phase="compile")
+    assert failure["verdict"] == "FAIL" and failure["failed_before_simulation"] is True
+    options, flags = dict(options), ()
+    if "filelist" in options:
+        (tmp_project / "defines.f").write_text(options.pop("filelist"))
+        flags = ("--filelist", "defines.f")
+    passed = run_sim_record(tmp_project, "verilator", options.pop("top", "tb_sys"), sources, *flags, **options)
+    assert passed["verdict"] == "PASS"
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+def test_failure_in_the_simulation_or_after_the_pass_stays_open(tmp_project):
+    write_files(tmp_project, SYSTEM)
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=2, phase="compile")
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"  # the PASS is older
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN)
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"
+    failed = run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=1)
+    assert "failed_before_simulation" not in failed
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN)
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"
+
+
+@pytest.mark.parametrize("files", [
+    {"rtl/sys.sv": "package sys_pkg; endpackage\n" + SYSTEM["rtl/sys.sv"]},  # a package makes the file count as used
+    {"rtl/cnt.sv": CNT + SYSTEM["rtl/sys.sv"], "rtl/sys.sv": ""},
+    {"sim/tb_cnt.sv": "module tb_cnt; cnt u ();\n`ifdef FULL\n sys s ();\n`endif\nendmodule\n"},
+    {"sim/tb_cnt.sv": "module tb_cnt; cnt u (); if (0) begin sys s (); end endmodule\n"},
+    {"sim/tb_cnt.sv": "module tb_cnt; sys s (); endmodule\n"},
+])
+def test_pass_of_another_top_never_resolves_a_failed_build(tmp_project, files):
+    """The names in a file cannot show that the PASS elaborated the failed top."""
+    write_files(tmp_project, {**SYSTEM, **files})
+    sources = ("rtl/cnt.sv", "rtl/sys.sv")
+    run_sim_record(tmp_project, "iverilog", "sys", sources, code=2, phase="compile")
+    passed = run_sim_record(tmp_project, "iverilog", "tb_cnt", (*sources, "sim/tb_cnt.sv"))
+    assert passed["verdict"] == "PASS" and "rtl/cnt.sv" not in passed.get("not_exercised", ())
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"
+
+
+@pytest.mark.parametrize("cnt,failed,passed,expected", [
+    (CNT, ("sim/tb_cnt.sv",), ("rtl/cnt.sv", "sim/tb_cnt.sv"), "open"),  # the first call lacked a file
+    (CNT, ("rtl/cnt.sv", "sim/tb_cnt.sv"), ("sim/tb_cnt.sv", "rtl/cnt.sv"), "open"),
+    ("`define FAST\n" + CNT, ("sim/tb_cnt.sv",), ("rtl/cnt.sv", "sim/tb_cnt.sv"), "block"),
+    ("`define FAST\n" + CNT, ("rtl/cnt.sv", "sim/tb_cnt.sv"), ("sim/tb_cnt.sv", "rtl/cnt.sv"), "block"),
+])
+def test_another_file_list_resolves_a_failed_build_unless_macros_can_leak(tmp_project, cnt, failed, passed, expected):
+    write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": cnt, "rtl/unread.svh": "`define OTHER\n"})
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", failed, code=2, phase="compile")
+    run_sim_record(tmp_project, "verilator", "tb_cnt", passed)
+    assert gate(tmp_project, "sim/tb_cnt.sv") == expected
+
+
+def test_pass_with_other_include_directories_does_not_resolve_a_failed_build(tmp_project):
+    write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": '`include "size.svh"\n' + CNT, "rtl/big/size.svh": "`define BIG\n",
+                              "rtl/small/size.svh": "", "big.f": "+incdir+rtl/big\n", "small.f": "+incdir+rtl/small\n"})
+    sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", sources, "--filelist", "big.f", code=2, phase="compile")
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", sources, "--filelist", "small.f")
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"
+    run_sim_record(tmp_project, "verilator", "tb_cnt", sources, "--filelist", "big.f")
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"
+
+
+@pytest.mark.parametrize("macro,expected", [("__ICARUS__", "block"), ("VERILATOR", "block"), ("FAST", "open"),
+                                            ("__CNT_SV__\n`define __CNT_SV__", "open"),
+                                            ("FAST\nlocalparam V = `__VERILATOR_VERSION_INTEGER__;", "block"),
+                                            ("FAST\nlocalparam V = `__LINE__;", "open"),
+                                            # A default for a macro of a simulator is no include guard.
+                                            ("__VERILATOR_VERSION_INTEGER__\n`define __VERILATOR_VERSION_INTEGER__ 0", "block"),
+                                            ("VERILATOR\n`define VERILATOR", "block"),
+                                            ("SYSTEMVERILOG\n`define SYSTEMVERILOG 0", "block"),
+                                            ("__SYNC_FUNC_SV__\n`define __SYNC_FUNC_SV__", "open")])
+def test_another_simulator_does_not_resolve_a_file_that_tests_for_simulators(tmp_project, macro, expected):
+    write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": f"`ifndef {macro}\n`endif\n{CNT}"})
+    sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
+    run_sim_record(tmp_project, "verilator", "tb_cnt", sources, code=2, phase="compile")
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", sources)
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+@pytest.mark.parametrize("failed,passed,expected", [
+    (("--source", "sim/a.cpp"), ("--source", "sim/b.cpp"), "block"),
+    (("--source", "sim/a.cpp"), ("--source", "sim/a.cpp"), "open"),
+    ((), ("--source", "sim/a.cpp"), "block"),  # a harness replaces the bench
+    ((), ("--source", "sim/model.c"), "open"),  # a DPI model was forgotten
+    (("--runtime-args", "+HARD"), (), "block"), (("--runtime-args", "+HARD"), ("--runtime-args", "+HARD"), "open"),
+    (("--runtime-args", "+$T"), ("--runtime-args", "+$T"), "block"), ((), ("--seeds=1",), "block"),
+    (("--seeds=7",), ("--seeds=1",), "block"), (("--seeds=7",), ("--seeds=7",), "open"),
+    ({"library": "a.so"}, {"library": "b.so"}, "block"), ({"library": "a.so"}, {}, "block"),
+    ({}, {"library": "a.so"}, "open"),
+])
+def test_another_harness_or_library_does_not_resolve_a_failed_build(tmp_project, failed, passed, expected):
+    write_files(tmp_project, {**SYSTEM, "sim/a.cpp": "int main() {}\n", "sim/b.cpp": "int main() {}\n", "l.f": "\n",
+                              "sim/model.c": "int model(void) { return 0; }\n", "a.so": "", "b.so": ""})
+    sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
+    for given, code, extra in ((failed, 1, ()), (passed, 0, ("--filelist", "l.f"))):  # not the same case, by the list
+        flags, options = ((), given) if isinstance(given, dict) else (given, {})
+        flags += ("--dependency", options["library"]) if options else ()
+        run_sim_record(tmp_project, "verilator", "tb_cnt", sources, *flags, *extra, code=code,
+                       phase="run" if not code else "compile", **options)
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+def test_forgotten_harness_of_a_dut_resolves_its_failed_build(tmp_project):
+    write_files(tmp_project, {**SYSTEM, "main.cpp": "int main() {}\n", "l.f": "\n"})
+    run_sim_record(tmp_project, "verilator", "cnt", ("rtl/cnt.sv",), code=1, phase="compile")
+    run_sim_record(tmp_project, "verilator", "cnt", ("rtl/cnt.sv",), "--source", "main.cpp", "--filelist", "l.f")
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"
+
+
+def test_failed_build_on_an_execution_host_is_resolved_there(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    from eda_runner import import_remote_evidence
+    remote, local = tmp_path / "remote", tmp_path / "local"
+    for root in (remote, local):
+        write_files(root, {**SYSTEM, "l.f": "+incdir+inc\n", "inc/a.svh": "", "m.so": "", ".rat/state/keep": ""})
+    run = ("tb_cnt", ("rtl/cnt.sv", "sim/tb_cnt.sv"), "--filelist", "l.f", "--dependency", "m.so")
+    run_sim_record(remote, "verilator", *run, library=f"{remote}/m.so", code=1, phase="compile")
+    run_sim_record(remote, "iverilog", *run, library="/another/workspace/m.so")
+    for log in remote.glob("*.log"):
+        (local / log.name).write_bytes(log.read_bytes())
+    evidence = remote / ".rat/state/verify-evidence.json"
+    assert import_remote_evidence(evidence, local, str(remote), 0) == 2
+    evidence.rename(tmp_path / "gone.json")
+    (remote / "rtl").rename(tmp_path / "gone")  # the host's files cannot be read here
+    for record in json.loads((local / ".rat/state/verify-evidence.json").read_text())["runs"]:
+        assert str(remote) not in json.dumps([record["hdl_files"], record["search"]])
+        assert str(local / "inc") in record["search"]
+    assert gate(local, "rtl/cnt.sv") == "open"
+
+
+def test_expanded_variable_does_not_resolve_a_failed_build(tmp_project):
+    """The same text can mean another value in the later run."""
+    write_files(tmp_project, SYSTEM)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, defines="W=$WIDTH", code=2, phase="compile")
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN, defines="W=$WIDTH")
+    assert gate(tmp_project, "rtl/cnt.sv") == "block"
+
+
+def test_not_run_neither_clears_nor_blocks(tmp_project):
+    write_files(tmp_project, SYSTEM)
+    sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
+    for flags, code, phase in ((("--not-run", "the tool is missing"), 1, "compile"), ((), 3, "compile")):
+        path, _ = begin_run(tmp_project, top="nowhere", sources=sources)
+        record = finish_run(path, tmp_project, code, "--phase", phase, *flags)
+        assert record["verdict"] == "NOT_RUN" and record["not_run_reason"]
+    track = tmp_project / ".rat/state/rtl-modified-files.txt"
+    track.write_text("rtl/cnt.sv\n")
+    blocked = stop(tmp_project)
+    assert blocked["decision"] == "block" and "unresolved failing" not in blocked["reason"]
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", sources)
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"
+
+
+@pytest.mark.parametrize("files,flags", [
+    ({"tb.sv": "module `NAME; endmodule\n"}, ()),  # a macro can form the name
+    ({"tb.sv": "`define MK(n) module n``_x; endmodule\n"}, ()),
+    ({"tb.sv": "module other; endmodule // top_x\n"}, ()),
+    ({"tb.sv": "module other; endmodule\n`pragma protect begin\n"}, ()),
+    ({"tb.sv": "module other; endmodule\n"}, ("--context", "iverilog|top_x|||0||-f more.f|-s top_x")),
+    ({"tb.sv": "module other; endmodule\n", "l.f": "-y cells\n", "cells/a.v": ""}, ("--filelist", "l.f")),
+    ({"tb.sv": '`include "a.inc"\n', "a.inc": '`include "b.inc"\n', "b.inc": "module top_x; endmodule\n"}, ()),
+    ({"tb.sv": "`include `BODY\nmodule other; endmodule\n"}, ()),
+])
+def test_a_top_that_may_exist_keeps_the_compile_failure(tmp_project, files, flags):
+    write_files(tmp_project, files)
+    path, _ = begin_run(tmp_project, *flags, top="top_x", sources=["tb.sv"])
+    assert finish_run(path, tmp_project, 1, "--phase", "compile")["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("module,expected", [("module t(input clk);", "NOT_RUN"), ("module t; initial forever #1;", None)])
+@pytest.mark.parametrize("limit", ["TIMEOUT", "STALL"])
+def test_time_limit_of_an_undriven_design_is_no_hang(tmp_project, limit, module, expected):
+    write_files(tmp_project, {"t.sv": module + "\nendmodule\n"})
+    path, _ = begin_run(tmp_project, top="t", sources=["t.sv"])
+    assert finish_run(path, tmp_project, 124 if limit == "TIMEOUT" else 125, "--phase", "run", output=f"RAT_{limit}\n")["verdict"] == (
+        expected or limit)
+
+
+def test_library_form_of_a_top_keeps_the_compile_failure(tmp_project):
+    write_files(tmp_project, {"tb.sv": "module tb_cnt; endmodule\n"})
+    path, _ = begin_run(tmp_project, top="worklib.tb_cnt", sources=["tb.sv"])
+    assert finish_run(path, tmp_project, 1, "--phase", "compile")["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize("module,flags,expected", [
+    ("module t(input logic clk);", (), "NOT_RUN"), ("module t #(parameter W = 1) (input [W-1:0] a, b);", (), "NOT_RUN"),
+    ("module t import p::*; (input a);", (), "NOT_RUN"), ("module t(a);\ninput a;", (), "NOT_RUN"),
+    ("module t; task drive(input logic a); endtask", (), "INCONCLUSIVE"), ("module t(output a);", (), "INCONCLUSIVE"),
+    ("module t(input a = 1'b0);", (), "INCONCLUSIVE"), ("module t(input clk); initial #9 $finish;", (), "INCONCLUSIVE"),
+    ("module t(\n`ifdef COCOTB\n input clk\n`endif\n);", (), "INCONCLUSIVE"),
+    ("module t(\n`ifdef PG\n inout vdd,\n`ifdef VB\n input vb,\n`endif\n`endif\n input clk);", (), "NOT_RUN"),
+    ("module t(input clk);\nsub #(4) a();\nsub #(.W(4)) b();\nalways @(posedge clk) q <= #1 d;", (), "NOT_RUN"),
+    # The bench drives itself and one of its other modules reports, or it checks at time 0.
+    ("module t(input dbg); check u();\nendmodule\nmodule check; initial begin #20 $finish; end", (), "INCONCLUSIVE"),
+    ("module t(input dbg); logic c = 0; always #(5) c = ~c;", (), "INCONCLUSIVE"),
+    ("module t(input dbg); initial begin : main #(5) c = 1; end", (), "INCONCLUSIVE"),
+    ("module t(input dbg); initial $display(\"mismatch\");", (), "INCONCLUSIVE"),
+    ("module t(input dbg); always @(n) begin n <= #5 n + 1; $fdisplay(1, \"mismatch\"); end", (), "INCONCLUSIVE"),
+    ("module t(input dbg);\nimport \"DPI-C\" context function int c_test();\ninitial void'(c_test());", (), "INCONCLUSIVE"),
+    ("module t; // input\n", (), "INCONCLUSIVE"),
+    ("module t(input a);", ("--runtime-args", "-do drive.do"), "INCONCLUSIVE"),
+    ("module t(input a);", ("--source", "main.cpp"), "INCONCLUSIVE"),
+])
+def test_silent_run_of_an_undriven_design_did_not_run(tmp_project, module, flags, expected):
+    write_files(tmp_project, {"t.sv": module + "\nendmodule\n", "main.cpp": "int main() {}\n"})
+    path, _ = begin_run(tmp_project, *flags, top="t", sources=["t.sv"])
+    assert finish_run(path, tmp_project, 0, "--phase", "run", output="")["verdict"] == expected
+
+
+ICARUS = "iverilog|tb|||0|||-s tb"
+
+
+@pytest.mark.parametrize("header,files,options", [
+    ("`ifdef VENDOR_X\n`include \"none.svh\"\n`endif", {}, ICARUS),
+    ("`ifndef VENDOR_X\n`else\n  `include \"none.svh\"\n`endif", {}, ICARUS),
+    ("`ifdef VENDOR_X\n`elsif VENDOR_Y\n`include \"none.svh\"\n`endif", {}, ICARUS),
+    ("`ifndef VENDOR_X\n`elsif LOCAL\n`include \"none.svh\"\n`endif\n`define LOCAL", {}, ICARUS),
+    ("`ifdef VENDOR_X\n`ifdef LOCAL\n`include \"none.svh\"\n`endif\n`endif\n`define LOCAL", {}, ICARUS),
+    ("`ifdef VERILATOR\n`include \"none.svh\"\n`endif", {}, ICARUS),
+    ("// `include \"none.svh\"\n/*\n`include \"none.svh\"\n*/", {}, None),
+    ("`ifdef VENDOR_X // `define VENDOR_X\n`include \"none.svh\"\n`endif", {}, ICARUS),
+])
+def test_include_in_an_inactive_branch_may_be_missing(tmp_project, header, files, options):
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/tb.sv": header + "\n" + TWO_BLOCKS["sim/tb.sv"], **files})
+    flags = ("--options", options, "--context", options) if options else ()
+    _, record = begin_run(tmp_project, *flags)
+    assert record["not_exercised"] == ["rtl/spare.sv"]
+
+
+VENDOR = "`ifdef VENDOR_X\n`include \"none.svh\"\n`endif\n"
+
+
+@pytest.mark.parametrize("files,options", [
+    ({}, None),  # the caller does not know its options
+    ({}, "cocotb Makefile SIM=icarus"),
+    ({}, "iverilog|tb|VENDOR_X||0|||-s tb"), ({}, "iverilog|tb|VENDOR_X=1||0|||-s tb"),
+    ({}, "iverilog|tb|||0||-DVENDOR_X|-s tb"), ({}, "iverilog|tb|||0||-D 'VENDOR_X=1'|-s tb"),
+    ({}, "xrun|tb|||0||+define+A+VENDOR_X"), ({}, "iverilog|tb|||0||-c more.f|-s tb"),
+    ({}, "iverilog|tb|||0||-cmore.f|-s tb"), ({}, "iverilog|tb|||0||$EXTRA|-s tb"),
+    ({}, "iverilog|tb|||0||more.sv|-s tb"),
+    ({"rtl/spare.sv": "`define VENDOR_X\nmodule spare; endmodule\n"}, ICARUS),
+    ({"rtl/defs.svh": "`define VENDOR_X\n"}, ICARUS),
+    ({"sim/body.inc": "`define VENDOR_X\n", "rtl/used.sv": "module used; `include \"body.inc\"\nendmodule\n"}, ICARUS),
+    ({"sim/body.inc": "`include \"deep.inc\"\n", "sim/deep.inc": "`define VENDOR_X\n",
+      "rtl/used.sv": "`include \"body.inc\"\nmodule used; endmodule\n"}, ICARUS),
+    ({"rtl/used.sv": "`include `BODY\nmodule used; endmodule\n"}, ICARUS),
+    ({"sim/config.h": "`define VENDOR_X\n", "rtl/used.sv": '`include "config.h"\nmodule used; endmodule\n'}, ICARUS),
+    ({}, "iverilog|tb|||0||-Ivendor|-s tb"), ({}, "xrun|tb|||0||+incdir+vendor"),
+    ({"rtl/used.sv": "`define SET(n) `define n 1\nmodule used; endmodule\n"}, ICARUS),
+    ({"rtl/used.sv": "module used;\n//pragma protect begin\nx#$\nendmodule\n"}, ICARUS),
+    ({"list.f": "+define+VENDOR_X=1\n"}, ICARUS), ({"list.f": "-y cells\n", "cells/a.v": ""}, ICARUS),
+    ({"list.f": "+define+$RAT_TEST_MACRO\n"}, ICARUS),
+    ({"sim/tb.sv": "`ifndef VENDOR_X\n`include \"none.svh\"\n`endif\nmodule tb; endmodule\n"}, ICARUS),
+    ({"sim/tb.sv": "`ifdef VENDOR_X\n`else\n`include \"none.svh\"\n`endif\nmodule tb; endmodule\n"}, ICARUS),
+    ({"sim/tb.sv": "`ifdef VENDOR_X\n`endif\n`include \"none.svh\"\nmodule tb; endmodule\n"}, ICARUS),
+    ({"sim/tb.sv": "`ifdef (VENDOR_X)\n`include \"none.svh\"\n`endif\nmodule tb; endmodule\n"}, ICARUS),
+    ({"sim/tb.sv": "`endif\n" + VENDOR + "module tb; endmodule\n"}, ICARUS),
+    ({"sim/tb.sv": VENDOR.replace("VENDOR_X", "VERILATOR") + "module tb; endmodule\n"}, "verilator|tb|||0||"),
+    ({"sim/tb.sv": VENDOR.replace("VENDOR_X", "TRACE_EN") + "module tb; endmodule\n"}, "iverilog|tb|||1|||-s tb"),
+    ({"sim/tb.sv": VENDOR.replace("VENDOR_X", "XCELIUM") + "module tb; endmodule\n"}, "xrun|tb|||0||"),
+])
+def test_missing_include_that_may_be_read_is_an_error(tmp_project, files, options):
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/tb.sv": VENDOR + TWO_BLOCKS["sim/tb.sv"], **files})
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "begin", "--root",
+                             str(tmp_project), "--outdir", str(tmp_project / "out"), "--tool", "iverilog", "--top", "tb",
+                             "--include-dir", "sim", *(arg for path in TWO_BLOCKS for arg in ("--source", path)),
+                             *(("--options", options) if options else ()),
+                             *(("--filelist", "list.f") if "list.f" in files else ())], capture_output=True, text=True)
+    assert result.returncode == 2 and "unresolved include 'none.svh'" in result.stderr
+    assert "+incdir+" in result.stderr and "verification.include_dirs" in result.stderr
+
+
+def test_filelist_inputs_accept_an_inactive_include_with_known_options(tmp_project):
+    write_files(tmp_project, {**TWO_BLOCKS, "sim/tb.sv": VENDOR + TWO_BLOCKS["sim/tb.sv"], "list.f": "sim/tb.sv\n"})
+    command = [sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "inputs", "--root", str(tmp_project),
+               "--filelist", "list.f"]
+    assert subprocess.run(command, capture_output=True).returncode == 2
+    known = subprocess.run([*command, "--options", ICARUS], capture_output=True, text=True)
+    assert known.returncode == 0 and "sim/tb.sv" in known.stdout, known.stderr

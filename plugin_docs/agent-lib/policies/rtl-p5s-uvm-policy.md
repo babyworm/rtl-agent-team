@@ -121,7 +121,7 @@ vcs -full64 -sverilog -ntb_opts uvm-1.2 \
     -cm_hier sim/uvm/coverage/hier.cfg \
     -timescale=1ns/1ps -f rtl/filelist_top.f \
     sim/uvm/agents/*/*.sv sim/uvm/env/*.sv sim/uvm/seq/*.sv \
-    sim/uvm/tests/*.sv sim/uvm/tb/*.sv -o simv
+    sim/uvm/tests/*.sv sim/uvm/tb/*.sv -top tb_top -o simv
 ./simv +UVM_TESTNAME={test} +ntb_random_seed={seed} \
     -cm line+cond+fsm+tgl+branch -cm_dir sim/uvm/coverage/seed_{seed}.vdb
 

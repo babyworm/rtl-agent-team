@@ -25,4 +25,4 @@ reset-related — it reproduces after clean reset with a 2-bin stimulus.
 
 ## Reproduction Confirmed
 repro_tb.sv reproduces failure at cycle 247. Run:
-`scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/BUG-042 --trace rtl/cabac_encoder/cabac_encoder.sv sim/bugs/BUG-042/repro_tb.sv`
+`scripts/run_sim.sh --sim iverilog --top repro_tb --outdir sim/bugs/BUG-042 --trace -f rtl/filelist_cabac_encoder.f sim/bugs/BUG-042/repro_tb.sv`

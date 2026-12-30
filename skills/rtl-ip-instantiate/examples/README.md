@@ -27,8 +27,8 @@ documentation table. Ports/params it cannot interpret get `TODO` markers.
 Lint check (all pass on the committed output):
 
 ```sh
-verilator --lint-only -Wall --top-module sram_2p_wrapper \
-    vendor_sram_2p/sram_2p_wrapper.sv vendor_sram_2p/vendor_sram_2p.v
+bash ../../rat-init-project/templates/run_lint.sh --tool both --top sram_2p_wrapper \
+    --outdir /tmp/ip-lint vendor_sram_2p/vendor_sram_2p.v vendor_sram_2p/sram_2p_wrapper.sv
 ```
 
 ## Step 2 — hand-tune (LLM/rtl-coder)
@@ -47,5 +47,5 @@ verilator --lint-only -Wall --top-module sram_2p_wrapper \
 
 The vendor macro (`vendor_sram_2p`) is illustrative — in a real project its
 port list comes from the vendor deliverable or the IP-XACT descriptor at
-`docs/ip/{ip_name}.xml`, and the wrapper must pass Verible + slang lint
+`docs/ip/{ip_name}.xml`, and the wrapper must pass `run_lint.sh --tool both`
 (Execution step 5) before delivery.

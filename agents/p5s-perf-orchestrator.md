@@ -104,7 +104,7 @@ Vectors must stress: (1) max throughput (back-to-back i_valid high) and
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Compile and run performance simulation via Bash CLI:
 scripts/run_sim.sh --sim auto --top tb_{module}_perf --outdir sim/{module} --trace \
-  rtl/{module}/{module}.sv sim/{module}/tb_{module}_perf.sv
+  -f rtl/filelist_{module}.f sim/{module}/tb_{module}_perf.sv
 Generate waveform trace for metric extraction.
 Save output to sim/{module}/{module}_perf_run.log.
 Report compilation errors immediately if any.",
@@ -117,7 +117,7 @@ After simulation completes:
 
 ```
 Task(subagent_type="rtl-agent-team:waveform-analyzer",
-     prompt="Analyze sim/{module}/{module}_perf.vcd.
+     prompt="Analyze sim/{module}/tb_{module}_perf.vcd.
 Extract the following metrics:
   - Throughput: bits/cycle on o_data (or equivalent output port)
   - Average latency: sys_clk cycles from i_valid to o_valid

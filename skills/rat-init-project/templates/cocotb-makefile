@@ -22,8 +22,9 @@ SIM ?= icarus
 # MODULE   = test_my_module
 
 # ─── Source files ───────────────────────────────────────────────────────────
-# Option 1: Read from filelist (recommended)
-FILELIST := $(wildcard ../../rtl/filelist_top.f)
+# Option 1: Read the filelist of TOPLEVEL (filelist_x.f for x or x_top), else filelist_top.f (recommended)
+module_name := $(patsubst tb_%,%,$(TOPLEVEL))
+FILELIST := $(firstword $(foreach name,$(module_name) $(module_name:_top=) top,$(wildcard ../../rtl/filelist_$(name).f)))
 ifneq ($(FILELIST),)
   # Use the simulator runner's filelist resolver to preserve nested source order.
   filelist_sources := $(shell \
@@ -48,7 +49,7 @@ ifeq ($(SIM),icarus)
 endif
 
 ifeq ($(SIM),verilator)
-  COMPILE_ARGS += --timing -sv -j0
+  COMPILE_ARGS += --timing -sv
   COMPILE_ARGS += $(addprefix +incdir+,$(VERILOG_INCLUDE_DIRS))
   # Verilator trace support
   ifdef TRACE

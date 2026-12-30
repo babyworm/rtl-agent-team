@@ -46,7 +46,7 @@ If missing: WARNING — halt and ask user for IP descriptor location before gene
 </Assets>
 
 <Responsibility_Boundary>
-- **Scripts** (`gen_instantiation.py`) handle deterministic skeleton generation — vendor-name translation, parameter pass-through, tie-off scaffolding; lint validation (Verible + slang) runs via Bash CLI.
+- **Scripts** (`gen_instantiation.py`) handle deterministic skeleton generation — vendor-name translation, parameter pass-through, tie-off scaffolding; lint validation runs through `lint/scripts/run_lint.sh`.
 - **LLM** handles port mapping design, tie-off decisions, clock-domain merging, polarity adaptation, and parameter documentation.
 - Contract surface: every IP port either connects to a wrapper port or carries a `// TIED: reason` comment; no silent unconnected ports.
 </Responsibility_Boundary>
@@ -56,7 +56,11 @@ If missing: WARNING — halt and ask user for IP descriptor location before gene
 2. Spawn `rtl-architect` to read the IP descriptor — list all ports, tie-off requirements, and parameter settings; design wrapper interface mapping vendor names to project conventions (`i_`/`o_`/`io_` prefixes, `{domain}_clk`, `{domain}_rst_n`).
 3. If the vendor Verilog/SV header file is available, generate the deterministic skeleton first: `python3 {plugin_root}/skills/rtl-ip-instantiate/scripts/gen_instantiation.py <vendor_header.v> -o rtl/ip_wrappers/{ip_name}_wrapper.sv --tie "PORT=VALUE:reason" ...` (`{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`; one `--tie` per port the architect marked unused). If only a datasheet/IP-XACT exists, start from `templates/ip-wrapper-template.sv` instead.
 4. Spawn `rtl-coder` to hand-tune `rtl/ip_wrappers/{ip_name}_wrapper.sv` per architect spec — merge/rename clock domains, give mapped ports functional names, adapt polarities, resolve all TODO markers. `logic` types only, `u_{ip_name}` instance, all ports connected or `// TIED:`, parameters documented with `// PARAM:`.
-5. Run lint: `verible-verilog-lint rtl/ip_wrappers/{ip_name}_wrapper.sv && slang rtl/ip_wrappers/{ip_name}_wrapper.sv` — fix all errors before delivering.
+5. Write `rtl/filelist_{ip_name}_wrapper.f`: the vendor simulation model, then `rtl/ip_wrappers/{ip_name}_wrapper.sv`. Run lint: `lint/scripts/run_lint.sh --tool both --top {ip_name}_wrapper -f rtl/filelist_{ip_name}_wrapper.f`. Fix all errors in the wrapper before delivering.
+   - An unknown module (`MODMISSING`) means the vendor model is not in the filelist. Ask the user for its path. If it is not available or is encrypted, write a black box: `vendor/{ip_name}/{ip_name}_bb.v` with only the vendor module header (parameters and ports) and `endmodule`. Say in the report that lint used a black box. Never simulate with it.
+   - Verilator also reports style findings of the vendor file and the black box. Do not edit the vendor file. Add `--waiver lint/vendor.vlt`, a file with the lines `` `verilator_config `` and `lint_off -file "*/vendor/*"` (use the directory of the vendor files). Findings in the wrapper stay visible.
+   - An output that is open on purpose (`/* NC */` with a `// TIED: reason`) gives `PINCONNECTEMPTY`. Put `// verilator lint_off PINCONNECTEMPTY` on the line before it and `lint_on` on the line after it, as gen_instantiation.py does.
+   - Style check, advisory: `lint/scripts/run_lint.sh --tool verible rtl/ip_wrappers/{ip_name}_wrapper.sv`.
 6. Report wrapper path to the user.
 
 Apply steps 1-6 to every requested IP — do not stop after the first.
@@ -109,6 +113,7 @@ Task(subagent_type="rtl-agent-team:rtl-coder",
 ## Output
 
 - `rtl/ip_wrappers/{ip_name}_wrapper.sv` — convention-compliant wrapper module.
+- `rtl/filelist_{ip_name}_wrapper.f` — vendor model (or black box) and wrapper.
 
 <Final_Checklist>
 - [ ] IP port list fully read from descriptor before writing wrapper.
@@ -119,6 +124,6 @@ Task(subagent_type="rtl-agent-team:rtl-coder",
 - [ ] IP instance uses `u_` prefix (e.g., `u_{ip_name}`).
 - [ ] `logic` types only — no `reg`/`wire`.
 - [ ] Parameters documented with `// PARAM:` comments.
-- [ ] Lint passes (Verible + slang) on generated wrapper.
+- [ ] `run_lint.sh --tool both` passes on the wrapper filelist; a black box or waiver is named in the report.
 - [ ] Wrapper path reported: `rtl/ip_wrappers/{ip_name}_wrapper.sv`.
 </Final_Checklist>

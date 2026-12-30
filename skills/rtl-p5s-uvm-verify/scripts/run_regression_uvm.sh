@@ -311,6 +311,7 @@ compile_uvm() {
         ${COMPILE_COVERAGE[@]+"${COMPILE_COVERAGE[@]}"} \
         -timescale=1ns/1ps \
         ${SV_ARGS[@]+"${SV_ARGS[@]}"} \
+        -top "$TB_TOP" \
         -o "$RUN_DIR/simv") \
         2>&1 | tee "$compile_log" || {
         local rc=$?
@@ -835,4 +836,4 @@ echo "========================================"
 [[ "$VERDICT" != "INCONCLUSIVE" ]] || exit 3
 exit 1
 
-# rat-version: 1.0.0
+# rat-version: 1.0.1

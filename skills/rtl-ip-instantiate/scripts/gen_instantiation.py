@@ -412,8 +412,12 @@ def emit_wrapper(ip_name, wrapper_name, params, mapped, ties, tie_order):
                            indent="    ").lstrip(), None, None))
         for t in tie_order:
             value, reason = ties[t]
-            conn = "/* NC */" if value.upper() == "NC" else value
-            conns.append((t, conn, f"// TIED: {reason}"))
+            if value.upper() == "NC":
+                conns += [("// verilator lint_off PINCONNECTEMPTY", None, None),
+                          (t, "/* NC */", f"// TIED: {reason}"),
+                          ("// verilator lint_on PINCONNECTEMPTY", None, None)]
+            else:
+                conns.append((t, value, f"// TIED: {reason}"))
             if "TODO" in reason:
                 todo_count += 1
     real = [c for c in conns if c[1] is not None]
@@ -544,7 +548,8 @@ def main(argv=None):
           f"ports={len(ports)} (mapped={len(mapped)}, tied={len(tie_order)}) "
           f"parameters={len(params)} todo_markers={todo_count}")
     print("Reminder: lint before delivery — "
-          f"verible-verilog-lint {out} && slang {out}")
+          f"list the vendor model and {out} in rtl/filelist_{wrapper_name}.f, then run "
+          f"lint/scripts/run_lint.sh --tool both --top {wrapper_name} -f rtl/filelist_{wrapper_name}.f")
     return 0
 
 

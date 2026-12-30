@@ -278,7 +278,7 @@ endmodule
 
 1. **RTL First**: Write synthesizable RTL, then create testbench
 2. **Verify Everything**: Never consider a module complete without passing tests
-3. **Lint Clean**: All code must pass `verilator --lint-only -Wall`
+3. **Lint Clean**: All code must pass `lint/scripts/run_lint.sh` with the module filelist
 4. **No CamelCase**: All identifiers are snake_case or ALL_CAPS
 5. **Parameterize**: Use parameters for configurable modules, L_ prefix for internal
 6. **Reset Properly**: Always active-low async reset, proper reset values

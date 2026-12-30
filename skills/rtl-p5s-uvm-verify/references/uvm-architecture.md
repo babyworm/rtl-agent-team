@@ -81,7 +81,7 @@ endclass
 # Compile
 vcs -full64 -sverilog -ntb_opts uvm-1.2 \
   +incdir+sim/uvm/ rtl/*/*.sv sim/uvm/*.sv \
-  -timescale=1ns/1ps -o simv
+  -timescale=1ns/1ps -top tb_top -o simv
 
 # Run
 ./simv +UVM_TESTNAME={module}_base_test +ntb_random_seed=42 \

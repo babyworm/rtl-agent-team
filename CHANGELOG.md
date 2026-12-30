@@ -7,6 +7,39 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-30
+
+- `make sim TOP=<module>` works for a new module. The Makefile reads
+  `rtl/filelist_<module>.f` when it exists, finds `tb_<module>.sv` under `sim/`, and
+  simulates that bench. `lint`, `syn`, `cdc` and the cocotb Makefile use the same
+  filelist. `make formal TOP=<module>` no longer stops while reading the Makefile.
+  If a bench has another name and only `rtl/filelist_top.f` lists it, add
+  `FILELIST=rtl/filelist_top.f`.
+- `run_sim.sh --trace` writes `<outdir>/<top>.vcd` with Icarus and Verilator, also for
+  a bench without `$dumpvars`. A bench with its own dump keeps its file. If no waveform
+  appears, the script says so. With Verilator, `--trace` wrote FST data before and now
+  writes VCD. A bench that names a `.fst` file needs `--tool-args "--trace-fst"`.
+- A run in which nothing was simulated gets the verdict `NOT_RUN` instead of a design
+  failure: the tool cannot start, no source contains the `--top` name, or the DUT
+  runs without a bench. The script still exits non-zero, and completion still needs a
+  PASS. Verilator 5.020 never ends a DUT alone, so that run stops after 10 seconds.
+- Verilator 5.020 could abort at random while compiling on machines with many cores, and
+  the run counted as a design failure. `run_sim.sh` now uses threads only for the C++ build.
+- A failed build no longer blocks completion after a later PASS of the same top with the
+  same defines, parameters, include directories, C++ harness, DPI library, plusargs and
+  seed, even with another simulator or a corrected file list. It stays blocking when the
+  sources could have compiled differently.
+- A missing include file in a branch that is certainly compiled out no longer stops a
+  simulation. Lint and CDC checks still need the file or its directory. In any other branch, including inside an included `.h` or `.inc` file, it is an
+  error that names the fix.
+- `run_syn.sh` resolves filelist entries from the directory of the filelist first, then
+  from the project root, as simulation and lint do.
+- The unit-test, block-worker, performance and conformance prompts pass the
+  filelist to the simulator, so benches for modules with packages compile. The IP
+  instantiation, EDA runner and integration agents lint through `run_lint.sh`.
+- The VCS UVM runner passes `-top`. The bench templates write their waveform into the
+  run directory.
+
 ## [1.1.0] - 2026-12-30
 
 - A passing simulation counts as verification only for files that its top can reach.

@@ -43,23 +43,23 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   4. Select the appropriate CLI tool and construct the Bash command:
 
      **Verilator (simulation + lint):**
-     - Lint: `verilator --lint-only -Wall -Wpedantic -sv rtl/*/*.sv`
-     - Simulation: `verilator --binary -j 0 --trace-fst --timing -sv -o sim_out rtl/*/*.sv`
-     - Waiver generation: `verilator --lint-only -Wall --waiver-output verilator.vlt *.sv`
+     - Lint, both engines with one result: `lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f`
+     - Read the findings in the output. Do not pipe the command; a pipe hides its exit status.
+     - Apply a reviewed waiver file: add `--waiver <file>.vlt`
+     - Simulation: use `run_sim.sh` below
      - Key warning categories: BLKANDNBLK (blocking+nonblocking mix), LATCH (inferred latch),
        UNDRIVEN, UNUSED, SYNCASYNCNET, WIDTH (width mismatch), CASEINCOMPLETE
-     - Use `--trace-fst` (not `--trace`) for smaller waveform files (FST vs VCD)
-     - Use `--trace-depth N` to limit hierarchy depth and reduce dump size
 
      **Simulator-Agnostic Script (preferred for SV testbenches):**
-     - `scripts/run_sim.sh --sim iverilog --top tb_module --outdir sim/{module} --trace files...`
-     - `scripts/run_sim.sh --sim auto --top tb_module -f rtl/filelist_top.f --dpi ref.so`
+     - `scripts/run_sim.sh --sim auto --top tb_{module} --outdir sim/{module} --trace -f rtl/filelist_{module}.f sim/{module}/tb_{module}.sv`
+     - With a DPI-C reference model: `--sim verilator` or a commercial simulator, plus `--dpi ref.so`. Icarus has no DPI-C, and `auto` can pick it.
+     - Waveform: see `--trace` under Simulation Tool Profiles
      - Supports: iverilog, verilator, vcs, xrun, questa
      - Use `--help` for full option list
 
      **Icarus Verilog (direct invocation, when run_sim.sh not available):**
-     - Compile: `iverilog -g2012 -o sim_out rtl/*/*.sv sim/*/*.sv`
-     - Run: `vvp sim_out -fst` (prefer FST format over VCD)
+     - Compile: `iverilog -g2012 -I rtl/include -s tb_{module} -o sim_out <packages> <rtl files> sim/{module}/tb_{module}.sv`, with the sources of `rtl/filelist_{module}.f` in order
+     - Run: `vvp sim_out -fst` (a bench that calls `$dumpfile` then writes FST)
 
      **Yosys (synthesis):**
      - Generic: `yosys -p "read_verilog -sv *.sv; synth -top <mod>; stat"`
@@ -92,18 +92,14 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   - Glob: discover .sv/.v/.f/.sby/.py files
   - Read: read filelists, configuration files, .sby formal configuration
   - Bash: primary execution method for all EDA CLI tools
-    - verilator: simulation and lint (`verilator --binary`, `verilator --lint-only -Wall -Wpedantic`)
-    - iverilog + vvp: Icarus Verilog simulation (`iverilog -g2012`, `vvp -fst`)
+    - `lint/scripts/run_lint.sh`: verilator, slang and verible lint
+    - `scripts/run_sim.sh`: verilator, iverilog and commercial simulation
     - yosys: synthesis (`yosys -p "synth -top <mod>"`) with optional tech lib mapping
     - sby: SymbiYosys formal verification (`sby -f <config>.sby bmc/prove/cover`)
     - cocotb: Python testbench execution via Makefile (`make SIM=icarus` or `SIM=<configured-cocotb-simulator>`)
   - Use Bash in parallel for independent tool runs when possible
   - Check tool availability with `which <tool>` or `<tool> --version` before invocation
-  - Prefer FST waveform format over VCD (smaller files, faster writes):
-    - Verilator: `--trace-fst` instead of `--trace`
-    - Icarus: `vvp -fst` instead of default VCD
-    - FST viewers: GTKWave, Surfer (open-source)
-    - Use `--trace-depth N` to limit hierarchy depth for large designs
+  - GTKWave and Surfer read VCD and FST. FST files are smaller and faster to write.
 </Tool_Usage>
 
 <Execution_Policy>
@@ -206,6 +202,8 @@ When spawned WITHOUT `team_name` (traditional Task() mode), ignore this section 
 
 ## Common Contract
 - Prefer wrapper: `{plugin_root}/scripts/run_sim.sh`
+- Pass the filelist plus the testbench file. Use `rtl/filelist_{module}.f` for one module. Do not also list a source that the filelist has.
+- With iverilog and verilator, `--trace` writes a VCD in `--outdir`: `<tb_top>.vcd`, or the name that the bench gives. The run prints the path. A large design with verilator can use FST: add `--tool-args "--trace-fst"`.
 - Every run must emit:
   - primary log path
   - replay script path
@@ -213,17 +211,17 @@ When spawned WITHOUT `team_name` (traditional Task() mode), ignore this section 
 
 ## Open-Source Baseline
 - `verilator`:
-  - `{plugin_root}/scripts/run_sim.sh --sim verilator --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports --trace`
+  - `{plugin_root}/scripts/run_sim.sh --sim verilator --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports --trace <tb_file>`
 - `iverilog`:
-  - `{plugin_root}/scripts/run_sim.sh --sim iverilog --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim iverilog --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 
 ## Commercial Profiles
 - `vcs`:
-  - `{plugin_root}/scripts/run_sim.sh --sim vcs --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim vcs --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 - `xrun`:
-  - `{plugin_root}/scripts/run_sim.sh --sim xrun --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim xrun --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 - `questa`:
-  - `{plugin_root}/scripts/run_sim.sh --sim questa --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports`
+  - `{plugin_root}/scripts/run_sim.sh --sim questa --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
 
 ## Invocation Reference
 

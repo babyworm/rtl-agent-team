@@ -60,11 +60,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     4. **Width Matching**:
        a. Compare every port width with its connected signal width.
        b. Flag any mismatch: truncation (signal wider than port) or extension (port wider).
-       c. Use slang or Verilator lint to detect width mismatches automatically:
-          ```bash
-          verilator --lint-only -Wall rtl/*/*.sv 2>&1 | grep "WIDTH"
-          slang --lint-only rtl/*/*.sv 2>&1 | grep -i "width\|truncat"
-          ```
+       c. Use Verilator and slang lint to detect width mismatches automatically
+          (command under Tool_Usage).
     5. **Clock/Reset Distribution**:
        a. For each instance, identify which clock port connects to which clock signal.
        b. Verify the clock domain matches the parent's assignment in the architecture spec.
@@ -102,15 +99,17 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     Automated connectivity checks:
     ```bash
-    # Verilator width check
-    verilator --lint-only -Wall --top-module <top> rtl/*/*.sv 2>&1 | grep -E "WIDTH|UNDRIVEN|UNUSED"
-
-    # slang connectivity check
-    slang rtl/*/*.sv --top <top> 2>&1 | grep -iE "unconnect|width|unused|undriven"
+    # Width and connection check with Verilator and slang. Do not pipe it: a pipe hides the exit status.
+    lint/scripts/run_lint.sh --tool both --top <top> -f rtl/filelist_top.f
 
     # Find all instantiations
     grep -rn "^\s*\w\+ \+u_" rtl/*/*.sv
     ```
+    Read the findings in the output or in the two `Report:` files:
+    - Verilator: WIDTHTRUNC, WIDTHEXPAND, PINMISSING, PINCONNECTEMPTY, UNDRIVEN, UNUSED
+    - slang: `port-width-trunc`, `port-width-expand`, `unconnected-port`, `undriven-port`, `unused-port`.
+      These are warnings, so slang can report PASS with a real mismatch.
+    Status 64 or 127 means that no lint ran; report it as not checked, not as clean.
   </Tool_Usage>
 
   <Output_Format>

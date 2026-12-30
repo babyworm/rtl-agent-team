@@ -110,9 +110,9 @@ Auto-select mode based on availability:
 **Mode A: DPI-C** (when `refc/build/lib{module}_ref.so` exists):
 ```
 Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Run Tier 2 unit test via run_sim.sh:
-scripts/run_sim.sh --sim auto --top tb_{module} --outdir sim/{module} --trace
---dpi refc/build/lib{module}_ref.so rtl/{module}/{module}.sv sim/{module}/tb_{module}.sv.
+     prompt="Run Tier 2 unit test via run_sim.sh, with Verilator or the configured commercial simulator (Icarus has no DPI-C):
+scripts/run_sim.sh --sim verilator --top tb_{module} --outdir sim/{module} --trace
+--dpi refc/build/lib{module}_ref.so -f rtl/filelist_{module}.f sim/{module}/tb_{module}.sv
 Report pass/fail per feature and reference mismatches.")
 ```
 
@@ -122,7 +122,7 @@ Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Run Tier 2 unit test:
 (1) refc/build/{module}_ref --input test_vectors.txt --output sim/{module}/{module}_ref_out.txt
 (2) scripts/run_sim.sh --sim auto --top tb_{module} --outdir sim/{module} --trace
-    rtl/{module}/{module}.sv sim/{module}/tb_{module}.sv
+    -f rtl/filelist_{module}.f sim/{module}/tb_{module}.sv
 (3) diff sim/{module}/{module}_ref_out.txt sim/{module}/{module}_rtl_out.txt.
 Report per-feature pass/fail and mismatches.")
 ```
