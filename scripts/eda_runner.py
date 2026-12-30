@@ -641,6 +641,11 @@ def import_remote_evidence(path: Path, root: Path, workspace: str, since: float,
         for field in ("sources", "source_identity"):
             if field in record:
                 record[field] = {local_path(key, root): value for key, value in record[field].items()}
+        if "hdl_files" in record:
+            record["hdl_files"] = [local_path(name, root) for name in record["hdl_files"]]
+        if "search" in record:  # a directory without headers may lie outside the workspace
+            record["search"] = [re.sub(rf"^(-[vy] )?{re.escape(workspace.rstrip('/'))}(?=/|$)",
+                                       lambda match: (match[1] or "") + str(root), value) for value in record["search"]]
         output_root = remote_outputs or workspace
         record["log"] = local_path(record["log"], generated, output_root)
         if record.get("runtime_log"):

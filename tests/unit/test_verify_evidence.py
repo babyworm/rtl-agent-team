@@ -822,9 +822,9 @@ SYSTEM = {"rtl/cnt.sv": CNT, "rtl/sys.sv": "module sys; cnt u (); endmodule\n",
 SYSTEM_RUN = ("rtl/cnt.sv", "rtl/sys.sv", "sim/tb_sys.sv")
 
 
-def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", arguments="", code=0, phase="run"):
+def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run"):
     """A finished record with the context that run_sim.sh writes."""
-    context = f"{tool}|{top}|{defines}|{parameters}|0||{arguments}" + (f"|-s {top}" if tool == "iverilog" else "")
+    context = f"{tool}|{top}|{defines}|{parameters}|0|{library}|{arguments}" + (f"|-s {top}" if tool == "iverilog" else "")
     path, _ = begin_run(root, "--tool", tool, "--context", context, "--options", context, *flags, top=top, sources=sources)
     return finish_run(path, root, code, "--phase", phase)
 
@@ -917,13 +917,66 @@ def test_pass_with_other_include_directories_does_not_resolve_a_failed_build(tmp
 
 
 @pytest.mark.parametrize("macro,expected", [("__ICARUS__", "block"), ("VERILATOR", "block"), ("FAST", "open"),
-                                            ("__CNT_SV__\n`define __CNT_SV__", "open")])
+                                            ("__CNT_SV__\n`define __CNT_SV__", "open"),
+                                            ("FAST\nlocalparam V = `__VERILATOR_VERSION_INTEGER__;", "block"),
+                                            ("FAST\nlocalparam V = `__LINE__;", "open")])
 def test_another_simulator_does_not_resolve_a_file_that_tests_for_simulators(tmp_project, macro, expected):
     write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": f"`ifndef {macro}\n`endif\n{CNT}"})
     sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
     run_sim_record(tmp_project, "verilator", "tb_cnt", sources, code=2, phase="compile")
     run_sim_record(tmp_project, "iverilog", "tb_cnt", sources)
     assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+@pytest.mark.parametrize("failed,passed,expected", [
+    (("--source", "sim/a.cpp"), ("--source", "sim/b.cpp"), "block"),
+    (("--source", "sim/a.cpp"), ("--source", "sim/a.cpp"), "open"),
+    ((), ("--source", "sim/a.cpp"), "block"),  # a harness replaces the bench
+    ((), ("--source", "sim/model.c"), "open"),  # a DPI model was forgotten
+    (("--runtime-args", "+HARD"), (), "block"), (("--runtime-args", "+HARD"), ("--runtime-args", "+HARD"), "open"),
+    (("--runtime-args", "+$T"), ("--runtime-args", "+$T"), "block"), ((), ("--seeds=1",), "block"),
+    (("--seeds=7",), ("--seeds=1",), "block"), (("--seeds=7",), ("--seeds=7",), "open"),
+    ({"library": "a.so"}, {"library": "b.so"}, "block"), ({"library": "a.so"}, {}, "block"),
+    ({}, {"library": "a.so"}, "open"),
+])
+def test_another_harness_or_library_does_not_resolve_a_failed_build(tmp_project, failed, passed, expected):
+    write_files(tmp_project, {**SYSTEM, "sim/a.cpp": "int main() {}\n", "sim/b.cpp": "int main() {}\n", "l.f": "\n",
+                              "sim/model.c": "int model(void) { return 0; }\n", "a.so": "", "b.so": ""})
+    sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")
+    for given, code, extra in ((failed, 1, ()), (passed, 0, ("--filelist", "l.f"))):  # not the same case, by the list
+        flags, options = ((), given) if isinstance(given, dict) else (given, {})
+        flags += ("--dependency", options["library"]) if options else ()
+        run_sim_record(tmp_project, "verilator", "tb_cnt", sources, *flags, *extra, code=code,
+                       phase="run" if not code else "compile", **options)
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+def test_forgotten_harness_of_a_dut_resolves_its_failed_build(tmp_project):
+    write_files(tmp_project, {**SYSTEM, "main.cpp": "int main() {}\n", "l.f": "\n"})
+    run_sim_record(tmp_project, "verilator", "cnt", ("rtl/cnt.sv",), code=1, phase="compile")
+    run_sim_record(tmp_project, "verilator", "cnt", ("rtl/cnt.sv",), "--source", "main.cpp", "--filelist", "l.f")
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"
+
+
+def test_failed_build_on_an_execution_host_is_resolved_there(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(REPO_ROOT / "scripts"))
+    from eda_runner import import_remote_evidence
+    remote, local = tmp_path / "remote", tmp_path / "local"
+    for root in (remote, local):
+        write_files(root, {**SYSTEM, "l.f": "+incdir+inc\n", "inc/a.svh": "", "m.so": "", ".rat/state/keep": ""})
+    run = ("tb_cnt", ("rtl/cnt.sv", "sim/tb_cnt.sv"), "--filelist", "l.f", "--dependency", "m.so")
+    run_sim_record(remote, "verilator", *run, library=f"{remote}/m.so", code=1, phase="compile")
+    run_sim_record(remote, "iverilog", *run, library="/another/workspace/m.so")
+    for log in remote.glob("*.log"):
+        (local / log.name).write_bytes(log.read_bytes())
+    evidence = remote / ".rat/state/verify-evidence.json"
+    assert import_remote_evidence(evidence, local, str(remote), 0) == 2
+    evidence.rename(tmp_path / "gone.json")
+    (remote / "rtl").rename(tmp_path / "gone")  # the host's files cannot be read here
+    for record in json.loads((local / ".rat/state/verify-evidence.json").read_text())["runs"]:
+        assert str(remote) not in json.dumps([record["hdl_files"], record["search"]])
+        assert str(local / "inc") in record["search"]
+    assert gate(local, "rtl/cnt.sv") == "open"
 
 
 def test_expanded_variable_does_not_resolve_a_failed_build(tmp_project):

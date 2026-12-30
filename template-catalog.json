@@ -7,7 +7,7 @@
     },
     "scripts/eda_runner.py": {
       "version": "1.0.2",
-      "sha256": "9dc5f085d8fd33841465393f43808ba9706af74cd8c1c0c8110ba93b5f27f0ff"
+      "sha256": "d9e93edabc869a39a9146f4444a39a7211cf54fe2bd787dc7f8e10627cb91dac"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -23,11 +23,11 @@
     },
     "scripts/run_sim.sh": {
       "version": "1.0.3",
-      "sha256": "4d68244208506a17ebd0ddc386c0e665439a923340b18de4f8ed88419888f8af"
+      "sha256": "d6cc6fbefb50bc960c9ed0b5fc063666cdf1366497c3e28c5ddf51f3e2648874"
     },
     "scripts/verify_evidence.py": {
       "version": "1.0.4",
-      "sha256": "591bea49883507bf8e1a9fa9c45c0234f1fb424bd51f8ab5f4459a845ba54f78"
+      "sha256": "369888a9a091067d204d3686ca221c80729e71a2981eee2dd7ef11eaa488db14"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.4",

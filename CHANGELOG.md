@@ -25,9 +25,10 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
   PASS. Verilator 5.020 never ends a DUT alone, so that run stops after 10 seconds.
 - Verilator 5.020 could abort at random while compiling on machines with many cores, and
   the run counted as a design failure. `run_sim.sh` now uses threads only for the C++ build.
-- A failed build no longer blocks completion after a later PASS of the same top with
-  the same defines, parameters and include directories, even with another command line
-  or simulator. It stays blocking when the sources could have compiled differently.
+- A failed build no longer blocks completion after a later PASS of the same top with the
+  same defines, parameters, include directories, C++ harness, DPI library, plusargs and
+  seed, even with another simulator or a corrected file list. It stays blocking when the
+  sources could have compiled differently.
 - A missing include file in a branch that is certainly compiled out no longer stops a
   simulation. Lint and CDC checks still need the file or its directory. In any other branch, including inside an included `.h` or `.inc` file, it is an
   error that names the fix.

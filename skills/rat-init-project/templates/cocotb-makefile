@@ -49,7 +49,7 @@ ifeq ($(SIM),icarus)
 endif
 
 ifeq ($(SIM),verilator)
-  COMPILE_ARGS += --timing -sv -j0
+  COMPILE_ARGS += --timing -sv
   COMPILE_ARGS += $(addprefix +incdir+,$(VERILOG_INCLUDE_DIRS))
   # Verilator trace support
   ifdef TRACE

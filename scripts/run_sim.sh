@@ -584,7 +584,7 @@ report_waveform() {
   rm -f "$WAVE_START"
   if [[ -n "$found" ]]; then
     echo "[run_sim] Waveform: $found"
-    if [[ "$SIM" == verilator && "$found" == *.fst && "$(head -c 1 "$found")" == '$' ]]; then
+    if [[ "$SIM" == verilator && "$found" == *.fst ]] && head -c 1 "$found" | grep -q '[$]'; then
       echo "[run_sim] WARNING: this file has VCD content, because the bench names it .fst. For FST add --tool-args \"--trace-fst\"."
     fi
   elif [[ -n "$CPP_HARNESS" ]]; then

@@ -1118,15 +1118,22 @@ HARMLESS_ARGUMENT = re.compile(r"-W[\w-]*|--?trace[\w-]*|--?coverage[\w-]*|--?as
                                r"-g20\d\d(?:-\w+)?|-full64")
 
 
+NATIVE = re.compile(r"\.(?:c|cc|cpp|cxx|o|a|dylib|dll|sl|so[.\d]*)$", re.I)
+
+
 def run_settings(record: dict) -> tuple:
-    """(what the HDL of a run_sim.sh record compiled with, its tool arguments); raises for any other record."""
-    tool, top, defines, parameters, trace, _, arguments = record["context"].split("|", 6)
+    """(what the HDL of a run_sim.sh record compiled with, its C inputs, its tool arguments); raises for any other record."""
+    tool, top, defines, parameters, trace, library, arguments = record["context"].split("|", 6)
     if (tool, top) != (record["tool"], record["top"]):
         raise ValueError("not a run_sim.sh record")
     flag = {"iverilog": f"|-s {top}", "vcs": f"|-top {top}"}.get(tool, "")
     # --trace defines TRACE_EN for Icarus.
     settings = (top, defines, tool == "iverilog" and trace == "1", record["filelist_defines"], parameters, record["search"])
-    return settings, arguments[:len(arguments) - len(flag)]
+    # A library is a source too, under a path that an import from an execution host has adapted.
+    native = {name for name in record["sources"] if NATIVE.search(name)}
+    if library and not any(re.search(r"\.(?:a|dylib|dll|sl|so[.\d]*)$", name, re.I) for name in native):
+        raise ValueError("unrecognized DPI library name")
+    return settings, native, arguments[:len(arguments) - len(flag)]
 
 
 def built_later(failure: dict, record: dict) -> bool:
@@ -1136,10 +1143,17 @@ def built_later(failure: dict, record: dict) -> bool:
     file missing from the list. Another top proves nothing: names cannot show that it elaborates the failed one.
     """
     try:
-        (settings, arguments), (used, passed) = run_settings(failure), run_settings(record)
+        (settings, native, arguments), (used, linked, passed) = run_settings(failure), run_settings(record)
         needed, built = failure["hdl_files"], record["hdl_files"]
         if (record["started_at"] < failure["completed_at"] or settings != used
-                or "$" in str(settings) + arguments  # the environment can have changed since
+                # Other plusargs, seeds, C++ harnesses or DPI libraries are another test.
+                or failure.get("runtime_args", "") != record.get("runtime_args", "")
+                or not set(failure.get("seeds") or [None]) <= set(record.get("seeds") or [None])
+                or not native <= linked
+                # A forgotten C++ main drives the DUT; one added to a bench replaces that bench.
+                or not undriven_top(failure) and any(
+                    re.search(r"\bmain\s*\(", Path(name).read_text(errors="replace")) for name in linked - native)
+                or "$" in str(settings) + arguments + failure.get("runtime_args", "")  # the environment can have changed since
                 or not exercised(failure, needed) <= exercised(record, built)
                 or not ((record["tool"] == failure["tool"] and arguments == passed)
                         or all(map(HARMLESS_ARGUMENT.fullmatch, (arguments + " " + passed).split())))):
@@ -1150,6 +1164,7 @@ def built_later(failure: dict, record: dict) -> bool:
         if record["tool"] != failure["tool"]:
             predefined = re.compile("|".join([PREDEFINED_ANY, PREDEFINED[record["tool"]], PREDEFINED[failure["tool"]]]))
             tested = {match["macro"] for code in codes for match in re.finditer(CONDITION, code)}
+            tested |= {name for code in codes for name in re.findall(r"`(\w+)", code)} - {"__FILE__", "__LINE__"}
             guards = {name for code in codes for name, _, _ in HDL_DEFINE.findall(code)}
             return not any(predefined.fullmatch(macro) for macro in tested - guards - {None})
         return True
