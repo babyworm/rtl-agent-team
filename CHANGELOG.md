@@ -23,9 +23,9 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
   entries. A `$` in a macro value now always names an environment variable there, also
   after a backslash.
 - The video codec testbench template compiles with Verilator and prints the marker that a
-  PASS needs. It fails without any check, with a missing or short vector file, with a
-  word that is up to 64 bits wider than `DATA_WIDTH`, and when the DUT sends more outputs
-  than expected.
+  PASS needs. It fails without any check, with a missing or short vector file, with an
+  `x` or a word wider than `DATA_WIDTH` in it, and when the DUT sends more outputs than
+  expected.
 
 ## [1.1.2] - 2026-12-31
 

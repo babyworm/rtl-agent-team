@@ -50,30 +50,52 @@ module tb_{MODULE_NAME};
   // =========================================================================
   // The simulation runs inside --outdir: pass an absolute directory, for example
   //   run_sim.sh ... --sim-args "+VECTORS=$PWD/refc/vectors"
-  // Each file has one hexadecimal word per line, without x or z: Verilator reads them as 0.
-  // $readmemh would accept a missing or short file.
+  // Each file has one hexadecimal word per line. $readmemh would accept a missing or short file,
+  // $readmemh and $fscanf cut a word that is too wide, and Verilator reads x and z as 0.
   // logic [DATA_WIDTH-1:0] input_vectors [$], expected_vectors [$];
+  //
+  // task automatic read_word(input int fd, input string name,
+  //                          output logic [DATA_WIDTH-1:0] word, output logic found);
+  //   logic [DATA_WIDTH+3:0] value;
+  //   logic [3:0] digit;
+  //   int code;
+  //   value = '0;
+  //   digit = '0;
+  //   code = $fgetc(fd);
+  //   while (code != -1 && code <= 32) code = $fgetc(fd);  // white space
+  //   found = code != -1;
+  //   while (code > 32) begin
+  //     if (code >= 48 && code <= 57) digit = 4'(code - 48);  // 0 to 9
+  //     else if ((code | 32) >= 97 && (code | 32) <= 102) digit = 4'((code | 32) - 87);  // a to f, A to F
+  //     else $fatal(1, "%s: '%c' is not a hexadecimal digit", name, 8'(code));
+  //     value = {value[DATA_WIDTH-1:0], digit};
+  //     if ((value >> DATA_WIDTH) != 0) $fatal(1, "%s: a word does not fit in %0d bits", name, DATA_WIDTH);
+  //     code = $fgetc(fd);
+  //   end
+  //   word = value[DATA_WIDTH-1:0];
+  // endtask
   //
   // task automatic load_vectors();
   //   string directory;
-  //   logic [DATA_WIDTH+63:0] word;  // shows a word that is up to 64 bits too wide
+  //   logic [DATA_WIDTH-1:0] word;
+  //   logic found;
   //   int fd;
   //   if (!$value$plusargs("VECTORS=%s", directory)) $fatal(1, "+VECTORS=<directory> is missing");
   //   fd = $fopen({directory, "/inputs.hex"}, "r");
   //   if (fd == 0) $fatal(1, "cannot open %s/inputs.hex", directory);
-  //   while ($fscanf(fd, "%h", word) == 1) begin
-  //     if ((word >> DATA_WIDTH) != 0) $fatal(1, "input %0h does not fit in %0d bits", word, DATA_WIDTH);
-  //     input_vectors.push_back(word[DATA_WIDTH-1:0]);
+  //   read_word(fd, "inputs.hex", word, found);
+  //   while (found) begin
+  //     input_vectors.push_back(word);
+  //     read_word(fd, "inputs.hex", word, found);
   //   end
-  //   if (!$feof(fd)) $fatal(1, "%s/inputs.hex: bad word after %0d words", directory, input_vectors.size());
   //   $fclose(fd);
   //   fd = $fopen({directory, "/expected.hex"}, "r");
   //   if (fd == 0) $fatal(1, "cannot open %s/expected.hex", directory);
-  //   while ($fscanf(fd, "%h", word) == 1) begin
-  //     if ((word >> DATA_WIDTH) != 0) $fatal(1, "expected %0h does not fit in %0d bits", word, DATA_WIDTH);
-  //     expected_vectors.push_back(word[DATA_WIDTH-1:0]);
+  //   read_word(fd, "expected.hex", word, found);
+  //   while (found) begin
+  //     expected_vectors.push_back(word);
+  //     read_word(fd, "expected.hex", word, found);
   //   end
-  //   if (!$feof(fd)) $fatal(1, "%s/expected.hex: bad word after %0d words", directory, expected_vectors.size());
   //   $fclose(fd);
   //   if (input_vectors.size() != expected_vectors.size())
   //     $fatal(1, "%0d inputs, but %0d expected words", input_vectors.size(), expected_vectors.size());

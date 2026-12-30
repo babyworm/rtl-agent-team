@@ -618,10 +618,10 @@ CODEC_BODIES = {
 @pytest.mark.parametrize("body,inputs,expected,verdict,message", [
     ("latency 1", 16, 16, "PASS", "ALL 16 CHECKS"), ("latency 3", 10, 10, "PASS", "ALL 10 CHECKS"),
     ("ready after valid", 16, 16, "PASS", "ALL 16 CHECKS"),
-    ("latency 1", 16, "wrong", "FAIL", "1 failures in 16"), ("latency 1", 16, "xx", "FAIL", "1 failures in 16"),
+    ("latency 1", 16, "wrong", "FAIL", "1 failures in 16"), ("latency 1", 16, "xx", "FAIL", "'x' is not a hexadecimal digit"),
     ("latency 1", 16, 10, "FAIL", "16 inputs, but 10 expected"), ("latency 1", 0, 0, "FAIL", "cannot open"),
-    ("latency 1", 16, "bad", "FAIL", "bad word after 3 words"),
-    ("latency 1", 16, "wide", "FAIL", "expected 134 does not fit in 8 bits"),
+    ("latency 1", 16, "bad", "FAIL", "'q' is not a hexadecimal digit"),
+    ("latency 1", 16, "wide", "FAIL", "expected.hex: a word does not fit in 8 bits"),
     ("no valid", 16, 16, "TIMEOUT", "RAT_TIMEOUT"), ("second output", 16, 16, "FAIL", "32 outputs for 16"),
     (None, 0, 0, "FAIL", "0 failures in 0"),
 ])
@@ -641,7 +641,7 @@ def test_codec_bench_template(simulate, body, inputs, expected, verdict, message
     if inputs:
         words = [f"{(value * 17 + 1) & 255:02x}" for value in range(16)]
         if expected in ("wrong", "xx", "bad", "wide"):
-            words[3] = {"wrong": "ee", "xx": "xx", "bad": "q0", "wide": "134"}[expected]
+            words[3] = {"wrong": "ee", "xx": "xx", "bad": "0q", "wide": "1" + "0" * 40 + "34"}[expected]
             expected = 16
         (simulate.root / "inputs.hex").write_text("".join(f"{value * 17:02x}\n" for value in range(inputs)))
         (simulate.root / "expected.hex").write_text("\n".join(words[:expected]) + "\n")
