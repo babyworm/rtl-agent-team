@@ -1162,10 +1162,13 @@ def built_later(failure: dict, record: dict) -> bool:
         if needed != built and any(re.search(r"`(?:define|undef)", code) for code in codes):
             return False  # a macro of another file, or another order, changes what the same text means
         if record["tool"] != failure["tool"]:
-            predefined = re.compile("|".join([PREDEFINED_ANY, PREDEFINED[record["tool"]], PREDEFINED[failure["tool"]]]))
+            named = "|".join([PREDEFINED[record["tool"]], PREDEFINED[failure["tool"]], "ICARUS", "SYSTEMVERILOG", "SV_COV_"])
+            predefined = re.compile(PREDEFINED_ANY + "|" + named)
             tested = {match["macro"] for code in codes for match in re.finditer(CONDITION, code)}
             tested |= {name for code in codes for name in re.findall(r"`(\w+)", code)} - {"__FILE__", "__LINE__"}
-            guards = {name for code in codes for name, _, _ in HDL_DEFINE.findall(code)}
+            # An include guard can look like __NAME__, but __VERILATOR... is then a default for that simulator's macro.
+            guards = {name for code in codes for name, _, _ in HDL_DEFINE.findall(code)
+                      if not re.match(f"_*(?:{named})", name)}
             return not any(predefined.fullmatch(macro) for macro in tested - guards - {None})
         return True
     except (AttributeError, KeyError, OSError, TypeError, ValueError):

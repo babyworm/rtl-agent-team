@@ -919,7 +919,12 @@ def test_pass_with_other_include_directories_does_not_resolve_a_failed_build(tmp
 @pytest.mark.parametrize("macro,expected", [("__ICARUS__", "block"), ("VERILATOR", "block"), ("FAST", "open"),
                                             ("__CNT_SV__\n`define __CNT_SV__", "open"),
                                             ("FAST\nlocalparam V = `__VERILATOR_VERSION_INTEGER__;", "block"),
-                                            ("FAST\nlocalparam V = `__LINE__;", "open")])
+                                            ("FAST\nlocalparam V = `__LINE__;", "open"),
+                                            # A default for a macro of a simulator is no include guard.
+                                            ("__VERILATOR_VERSION_INTEGER__\n`define __VERILATOR_VERSION_INTEGER__ 0", "block"),
+                                            ("VERILATOR\n`define VERILATOR", "block"),
+                                            ("SYSTEMVERILOG\n`define SYSTEMVERILOG 0", "block"),
+                                            ("__SYNC_FUNC_SV__\n`define __SYNC_FUNC_SV__", "open")])
 def test_another_simulator_does_not_resolve_a_file_that_tests_for_simulators(tmp_project, macro, expected):
     write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": f"`ifndef {macro}\n`endif\n{CNT}"})
     sources = ("rtl/cnt.sv", "sim/tb_cnt.sv")

@@ -27,7 +27,7 @@
     },
     "scripts/verify_evidence.py": {
       "version": "1.0.4",
-      "sha256": "369888a9a091067d204d3686ca221c80729e71a2981eee2dd7ef11eaa488db14"
+      "sha256": "d58b27c9dac1662833b30986a2a15786b735dead5ce5ec96d610db6aead1c912"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.4",
