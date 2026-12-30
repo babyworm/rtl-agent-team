@@ -22,16 +22,16 @@
       "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.3",
-      "sha256": "d6cc6fbefb50bc960c9ed0b5fc063666cdf1366497c3e28c5ddf51f3e2648874"
+      "version": "1.0.4",
+      "sha256": "c0409103ee91f85ff4736fc13c069d4c914233f996ab88831795127319c18ebc"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.4",
-      "sha256": "d58b27c9dac1662833b30986a2a15786b735dead5ce5ec96d610db6aead1c912"
+      "version": "1.0.5",
+      "sha256": "5e3d73d39f714324bfaa4b1bd800b8fde930bbc18ae0a87449294f6b1cc9ee5f"
     },
     "skills/rat-init-project/templates/Makefile": {
-      "version": "1.0.4",
-      "sha256": "69243e67fa6a374ec8fe31815be0692147f61f4200bce581b621d00032c80479"
+      "version": "1.0.5",
+      "sha256": "7d5fc6fb87c457b31ae4e9fe146ec32c4538b41dc7b2772ce085ffa7819f63b6"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",

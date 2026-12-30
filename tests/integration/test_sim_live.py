@@ -531,6 +531,35 @@ def simulate(request, tmp_path):
     return run
 
 
+@pytest.mark.parametrize("folder", ["", "with space/"])
+def test_a_file_in_the_filelist_and_on_the_command_line_is_compiled_once(simulate, folder):
+    root = simulate.root
+    (root / folder / "lists").mkdir(parents=True)
+    (root / folder / "tb.sv").write_text(counter_bench("tb"))
+    (root / "all.f").write_text(f'counter.sv\n-f "{folder}lists/bench.list"\n')
+    (root / folder / "lists/bench.list").write_text("../tb.sv\n")
+    result, record = simulate("--top", "tb", "-f", "all.f", f"./{folder}lists/../tb.sv", "counter.sv")
+    assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+
+
+def test_a_link_to_a_file_in_the_filelist_is_compiled_once(simulate):
+    (simulate.root / "all.f").write_text("counter.sv\nlink.sv\n")
+    (simulate.root / "link.sv").symlink_to("tb.sv")
+    result, record = simulate("--top", "tb", "-f", "all.f", "link.sv", "tb.sv", tb=counter_bench("tb"))
+    assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+
+
+@requires_verilator
+def test_a_library_file_on_the_command_line_stays_a_source(tmp_path):
+    """After -v, a simulator uses a file only for modules that something instantiates."""
+    (tmp_path / "counter.sv").write_text(COUNTER)
+    (tmp_path / "all.f").write_text("-v counter.sv\n")
+    result = run_script(RUN_SIM, "--sim", "verilator", "--top", "counter", "--compile-only", "-f", "all.f", "counter.sv",
+                        cwd=tmp_path, timeout=120)
+    command, = re.findall(r"^\$ verilator .*$", result.stdout, re.M)
+    assert command.endswith("/counter.sv")
+
+
 class TestTraceLive:
     @staticmethod
     def waveform(result):

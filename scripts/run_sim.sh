@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.3
+# rat-version: 1.0.4
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -505,8 +505,20 @@ if [[ -n "$FILELIST" ]]; then
   FILELIST_FLAGS=$(read_filelist "$SIM" "$normalized")
 fi
 
+# A file that the filelist already compiles would be declared twice. After -v it is only a library.
+in_filelist() {
+  local line last=""
+  [[ -n "$FILELIST" && -f "$1" ]] || return 1
+  while IFS= read -r line; do
+    line="${line#\"}"; line="${line%\"}"
+    if [[ "$last" != -v && "$line" -ef "$1" ]]; then return 0; fi
+    last="$line"
+  done < "$normalized"
+  return 1
+}
 FILES=""
 for source_file in ${SV_FILES[@]+"${SV_FILES[@]}"}; do
+  if in_filelist "$source_file"; then continue; fi
   FILES+=" $(shell_path "$source_file")"
 done
 PLUSARGS=$(build_plusargs "$SIM")

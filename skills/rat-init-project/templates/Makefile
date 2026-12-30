@@ -1,7 +1,7 @@
 # Shared runner functions require Bash.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 # =============================================================================
 # RTL Build System
 # =============================================================================
@@ -121,11 +121,13 @@ _run_tool     = . lib/tool-runner.sh 2>/dev/null && run_tool
 # lists_bench compares file names only, because paths may resolve only where the simulator runs.
 define _find_bench
   lists_bench() { \
-    local entry previous=""; [[ -f "$$1" && $$2 -lt 5 ]] || return 1; \
+    local entry previous="" path; [[ -f "$$1" ]] || return 1; \
+    path="$$(cd -P "$$(dirname "$$1")" && pwd -P)/$${1##*/}"; \
+    [[ "$$seen" != *"|$$path|"* ]] || return 1; seen+="|$$path|"; \
     while read -r entry || [[ -n "$$entry" ]]; do \
       if [[ "$${entry##*/}" == "$$bench" ]]; then return 0; fi; \
       if [[ "$$entry" == *.f || "$$previous" == -[fF] ]]; then \
-        if lists_bench "$${1%/*}/$$entry" $$(($$2 + 1)) || lists_bench "$$entry" $$(($$2 + 1)); then return 0; fi; \
+        if lists_bench "$${1%/*}/$$entry" || lists_bench "$$entry"; then return 0; fi; \
       fi; \
       previous="$$entry"; \
     done < <(sed -E 's,(^|[[:space:]])(//|#).*,,' "$$1" | tr -s '[:space:]"' '\n'); \
@@ -135,7 +137,8 @@ define _find_bench
   if [[ -z "$$TB$(CPP_HARNESS)" && ( "$$top" != tb_* || -z "$(_filelist_given)" ) ]]; then \
     module="$${top#tb_}"; bench="tb_$$module.sv"; shopt -s nullglob; \
     found=("sim/$$module/$$bench"); [[ -f "$${found[0]}" ]] || found=(sim/*/"$$bench"); \
-    if lists_bench "$(FILELIST)" 0; then \
+    seen=""; \
+    if lists_bench "$(FILELIST)"; then \
       top="tb_$$module"; \
     elif [[ $${#found[@]} -eq 1 ]]; then \
       top="tb_$$module"; benches=("$${found[@]}"); \
