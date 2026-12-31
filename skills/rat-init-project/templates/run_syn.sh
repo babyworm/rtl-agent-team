@@ -258,7 +258,6 @@ fi
 
 # ─── Collect source files and filelist options ──────────────────────────────
 ALL_SYNTH_FILES=()
-FILELIST_STACK=()
 
 is_known_source_file() {
   case "$1" in
@@ -267,45 +266,17 @@ is_known_source_file() {
   esac
 }
 
-append_include_dir() {
-  local d="$1"
-  local e
-  for e in "${INCLUDE_DIRS[@]+"${INCLUDE_DIRS[@]}"}"; do
-    [[ "$e" == "$d" ]] && return 0
-  done
-  INCLUDE_DIRS+=("$d")
-}
-
-append_file_define() {
-  local d="$1"
-  local e
-  for e in "${FILE_DEFINES[@]+"${FILE_DEFINES[@]}"}"; do
-    [[ "$e" == "$d" ]] && return 0
-  done
-  FILE_DEFINES+=("$d")
-}
-
 append_synth_file() {
   local f="$1"
   local e
   for e in "${ALL_SYNTH_FILES[@]+"${ALL_SYNTH_FILES[@]}"}"; do
-    [[ "$e" == "$f" ]] && return 0
+    [[ "$e" == "$f" || "$e" -ef "$f" ]] && return 0
   done
   ALL_SYNTH_FILES+=("$f")
 }
 
 resolve_project_path() {
   case "$1" in /*) printf '%s\n' "$1" ;; *) printf '%s\n' "$PROJECT_ROOT/$1" ;; esac
-}
-
-# Like the simulation and lint wrappers: from the directory of the filelist, else from the project root.
-resolve_filelist_path() {
-  local from_list="${2%/*}/$1"
-  if [[ "$1" != /* && -e "$from_list" ]]; then
-    printf '%s/%s\n' "$(cd "${from_list%/*}" && pwd)" "${from_list##*/}"
-  else
-    resolve_project_path "$1"
-  fi
 }
 
 validate_file_define_token() {
@@ -324,96 +295,29 @@ validate_file_define_token() {
   esac
 }
 
-reject_filelist_glob_token() {
-  local token="$1"
-  local list_path="$2"
-  case "$token" in
-    *'*'* | *'?'* )
-      echo "ERROR: unsupported wildcard/glob token '$token' in $list_path" >&2
-      exit 1 ;;
-  esac
-}
-
-parse_filelist() {
-  local list_path="$1"
-  local token next_token inc_body inc_part define_body active_list had_noglob stack_idx
-  [[ -f "$list_path" ]] || { echo "ERROR: filelist not found: $list_path" >&2; exit 1; }
-
-  for active_list in "${FILELIST_STACK[@]+"${FILELIST_STACK[@]}"}"; do
-    if [[ "$active_list" == "$list_path" ]]; then
-      echo "ERROR: recursive synthesis filelist include cycle at $list_path" >&2
-      exit 1
-    fi
-  done
-  FILELIST_STACK+=("$list_path")
-
-  # shellcheck disable=SC2094
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="${line%%//*}"
-    line="${line%%#*}"
-    line="${line#"${line%%[![:space:]]*}"}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-
-    # Vendor .f files often allow whitespace-separated tokens. This wrapper
-    # intentionally rejects paths/options with embedded spaces rather than
-    # trying to emulate every simulator's quoting dialect inside Bash.
-    case "$-" in *f*) had_noglob=1 ;; *) had_noglob=0; set -f ;; esac
-    # shellcheck disable=SC2086
-    set -- $line
-    [[ "$had_noglob" -eq 1 ]] || set +f
-    while [[ $# -gt 0 ]]; do
-      token="$1"
-      shift
-      reject_filelist_glob_token "$token" "$list_path"
-      case "$token" in
-        -f)
-          [[ $# -gt 0 ]] || { echo "ERROR: malformed filelist: -f without path in $list_path" >&2; exit 1; }
-          next_token="$1"
-          shift
-          parse_filelist "$(resolve_filelist_path "$next_token" "$list_path")"
-          ;;
-        -f*)
-          parse_filelist "$(resolve_filelist_path "${token#-f}" "$list_path")"
-          ;;
-        +incdir+*)
-          inc_body="${token#+incdir+}"
-          [[ -n "$inc_body" ]] || { echo "ERROR: malformed +incdir+ token in $list_path" >&2; exit 1; }
-          while [[ "$inc_body" == *+* ]]; do
-            inc_part="${inc_body%%+*}"
-            [[ -n "$inc_part" ]] || { echo "ERROR: malformed +incdir+ token in $list_path" >&2; exit 1; }
-            append_include_dir "$(resolve_filelist_path "$inc_part" "$list_path")"
-            inc_body="${inc_body#*+}"
-          done
-          [[ -n "$inc_body" ]] || { echo "ERROR: malformed +incdir+ token in $list_path" >&2; exit 1; }
-          append_include_dir "$(resolve_filelist_path "$inc_body" "$list_path")"
-          ;;
-        +define+*)
-          define_body="${token#+define+}"
-          validate_file_define_token "$define_body"
-          append_file_define "$define_body"
-          ;;
-        -*|+*)
-          echo "ERROR: unsupported synthesis filelist token '$token' in $list_path" >&2
-          exit 1
-          ;;
-        *)
-          if ! is_known_source_file "$token"; then
-            echo "ERROR: unsupported synthesis filelist source '$token' in $list_path" >&2
-            exit 1
-          fi
-          append_synth_file "$(resolve_filelist_path "$token" "$list_path")"
-          ;;
-      esac
-    done
-  done < "$list_path"
-
-  stack_idx=$((${#FILELIST_STACK[@]} - 1))
-  unset "FILELIST_STACK[$stack_idx]"
-}
-
 if [[ -n "$FILELIST" ]]; then
-  parse_filelist "$FILELIST"
+  [[ -f "$FILELIST" ]] || { echo "ERROR: filelist not found: $FILELIST" >&2; exit 1; }
+  # The parser of the simulation, lint and equivalence scripts, so that all of them read the same RTL.
+  INPUT_HELPER="$(dirname "$_TOOL_RUNNER_RUNTIME")/verify_evidence.py"
+  if ! grep -q 'def flatten(' "$INPUT_HELPER" 2>/dev/null; then
+    echo "ERROR: $INPUT_HELPER is missing or older than this script; update the project templates." >&2
+    exit 2
+  fi
+  INPUT_RECORDS=$("$_TOOL_RUNNER_PYTHON" "$INPUT_HELPER" flatten --root "$PROJECT_ROOT" --filelist "$FILELIST")
+  while IFS=$'\t' read -r input_kind input_value; do
+    case "$input_kind" in
+      sources)
+        if ! is_known_source_file "$input_value"; then
+          echo "ERROR: unsupported synthesis filelist source '$input_value'" >&2
+          exit 1
+        fi
+        ALL_SYNTH_FILES+=("$input_value") ;;
+      includes) INCLUDE_DIRS+=("$input_value") ;;
+      defines)
+        validate_file_define_token "$input_value"
+        FILE_DEFINES+=("$input_value") ;;
+    esac
+  done <<< "$INPUT_RECORDS"
 elif [[ ${#FILES[@]} -gt 0 && -d "$PROJECT_ROOT/rtl/common" ]]; then
   # Positional-source callers historically get the shared RTL automatically.
   while IFS= read -r cf; do
@@ -586,17 +490,21 @@ case "$TOOL" in
       echo "# Generated: $(date)"
       echo ""
       if [[ $USE_SV2V -eq 1 ]]; then
-        echo "read_verilog $SV2V_OUT"
+        echo "read_verilog \"$SV2V_OUT\""
       else
         _yosys_opts="-sv"
         for d in "${INCLUDE_DIRS[@]+"${INCLUDE_DIRS[@]}"}"; do
+          if [[ "$d" == *[[:space:]]* ]]; then
+            echo "ERROR: Yosys takes no include directory with a space; install sv2v or rename it: $d" >&2
+            exit 1
+          fi
           _yosys_opts="$_yosys_opts -I$d"
         done
         for d in "${FILE_DEFINES[@]+"${FILE_DEFINES[@]}"}"; do
           _yosys_opts="$_yosys_opts -D$d"
         done
         for f in "${ALL_SYNTH_FILES[@]+"${ALL_SYNTH_FILES[@]}"}"; do
-          echo "read_verilog $_yosys_opts $f"
+          echo "read_verilog $_yosys_opts \"$f\""
         done
       fi
       echo ""
@@ -676,7 +584,7 @@ case "$TOOL" in
       if [[ ${#INCLUDE_DIRS[@]} -gt 0 ]]; then
         printf 'set_app_var search_path [concat [get_app_var search_path] [list'
         for _inc in "${INCLUDE_DIRS[@]+"${INCLUDE_DIRS[@]}"}"; do
-          printf ' %s' "$_inc"
+          printf ' "%s"' "$_inc"
         done
         printf ']]\n'
       fi
@@ -821,7 +729,7 @@ case "$TOOL" in
         if [[ ${#INCLUDE_DIRS[@]} -gt 0 ]]; then
           printf 'set_db init_hdl_search_path [list'
           for _inc in "${INCLUDE_DIRS[@]+"${INCLUDE_DIRS[@]}"}"; do
-            printf ' %s' "$_inc"
+            printf ' "%s"' "$_inc"
           done
           printf ']\n'
         fi
@@ -980,4 +888,4 @@ echo ""
 echo "Exit:     $EXIT_CODE"
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.3
+# rat-version: 1.0.4

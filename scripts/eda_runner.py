@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.3
+# rat-version: 1.0.4
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -744,13 +744,18 @@ def dispatch(args, root: Path, config: dict) -> int:
         return _dispatch_tracked(args, root, config, experiment, cleanup)
 
 
+def filelist_options(wrapper: str) -> tuple:
+    """The options of a wrapper that name its filelist."""
+    return ("--rtl",) if Path(wrapper).name in ("run_conformal.sh", "run_formality.sh") else ("-f", "--filelist")
+
+
 def _dispatch_tracked(args, root: Path, config: dict, experiment: Path | None, cleanup: ExitStack) -> int:
     snapshot=None
     filelist=""
     sources=[]
     named=False
     for index,token in enumerate(args.argv):
-        if token in ("-f","--filelist") and index+1<len(args.argv): filelist,named=args.argv[index+1],True
+        if token in filelist_options(args.wrapper) and index+1<len(args.argv): filelist,named=args.argv[index+1],True
         elif token == "--cpp-harness" and Path(args.wrapper).name == "run_sim.sh" and index+1<len(args.argv):
             sources.append(args.argv[index+1])
         elif token.endswith((".sv",".v",".svh",".vh")) and (root/token).is_file(): sources.append(token)
@@ -800,7 +805,7 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
     # Validate only input lists, never generated absolute lists in old build outputs.
     filelists=[]
     for index,token in enumerate(args.argv):
-        if token in ("-f","--filelist") and index+1<len(args.argv): filelists.append((root/args.argv[index+1]).resolve())
+        if token in filelist_options(args.wrapper) and index+1<len(args.argv): filelists.append((root/args.argv[index+1]).resolve())
     if not filelists:
         default=root/config.get("project",{}).get("filelist", "rtl/filelist_top.f")
         if default.is_file(): filelists=[default]
