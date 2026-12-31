@@ -1175,6 +1175,22 @@ def test_named_filelist_that_a_bundled_wrapper_cannot_read_stops_dispatch(remote
     assert "WARNING: inputs of bad.f were not resolved" in project_runner.stderr
 
 
+def test_remote_equivalence_checks_the_list_that_rtl_names(remote_project):
+    root, remote, _, env = remote_project
+    (root / "rat_config.json").write_text(json.dumps({"execution": {
+        "backend": "ssh", "host": "fixture-host", "workspace": str(remote), "outputs": []}}))
+    (root / "gone.f").write_text("rtl/no_such_file.sv\n")
+    (root / "far.f").write_text(f"{root}/far.sv\n")
+    (root / "far.sv").write_text("module far; endmodule\n")
+    for name in ("run_conformal.sh", "run_formality.sh"):
+        wrapper = executable(root / name, "#!/bin/sh\nexit 0\n")
+        for filelist, reason in (("gone.f", "cannot resolve filelist gone.f"), ("far.f", "project-relative inputs")):
+            result = subprocess.run([sys.executable, str(RUNNER), "dispatch", "--root", str(root), "--wrapper",
+                                     str(wrapper), "--", "--rtl", filelist], cwd=root, env={**os.environ, **env},
+                                    capture_output=True, text=True, timeout=30)
+            assert result.returncode == 2 and reason in result.stderr, result.stderr
+
+
 def test_prune_removes_only_files_sent_before_and_never_leaves_the_workspace(tmp_path):
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     from eda_runner import prune_sent

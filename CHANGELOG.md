@@ -7,6 +7,37 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-31
+
+- `run_syn.sh`, `run_conformal.sh` and `run_formality.sh` read a filelist with the same
+  parser as simulation, lint and CDC. Block comments, `+define+DLY=#5` and
+  `+define+W=8'h3c` work there too. As in 1.1.3 for the other scripts, a comment now needs
+  a space before it.
+- `run_conformal.sh` and `run_formality.sh` look for an entry of a nested filelist beside
+  that filelist first, then in the project root, as synthesis does. They used the opposite
+  order, so with two files of the same name they compared the netlist with other RTL.
+- Synthesis and equivalence follow a symbolic link to a filelist or a source file, as
+  simulation and lint do. They searched entries and include files beside the link, so with
+  two files of the same name they read other RTL.
+- `run_syn.sh` defines both macros of `+define+A=1+B=2`. It gave Design Compiler, Genus
+  and Yosys one macro `A` with the value `1+B=2`.
+- When a filelist defines a macro more than once, lint, CDC, synthesis and equivalence get
+  only the last definition. slang used the first one, and the other tools the last.
+- With the synthesis and equivalence scripts, a filelist entry that does not exist stops
+  the run before the tool starts. `run_conformal.sh` and `run_formality.sh` also stop when
+  the filelist has no source file, and they take a file once when two filelists name it.
+- `run_cdc.sh` gives svlens one macro per line, without escaped quotes, and `-y dir` as
+  one entry. svlens took `+define+A+B` as one macro, so it could miss a CDC violation
+  that depends on `B`. String macros, `-y` and `-v` stopped it. A macro value with `//`
+  stops the run, because svlens cannot read it.
+- With Verilator, a filelist macro with a space keeps text that is not ASCII.
+- `run_syn.sh` takes a file once when the filelist and the command line spell its path
+  differently.
+- Remote runs of `run_conformal.sh` and `run_formality.sh` check the filelist that `--rtl`
+  names before they send the project. They checked the default filelist of the project.
+  The list must exist in the project and name project-relative paths, and `-f nested.f`
+  needs its space.
+
 ## [1.1.3] - 2026-12-31
 
 - In a filelist, a comment after an entry (`cnt.sv // DUT`) and a block comment

@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.3",
-      "sha256": "eb6c99bedc66090390d9e8db1584031b4b58cc45931033caa34421ac4605dc9e"
+      "version": "1.0.4",
+      "sha256": "3832447851e6864701f0865734e0246baec3569346ce36278323f9c26d27110c"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -26,8 +26,8 @@
       "sha256": "ae57bdc85b5cbb8cdae8e8ba09570d0a6229042fcc69a7b987a0d03a28e20495"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.6",
-      "sha256": "44c0cb254846fa0eb52201d34320fbfb243ff78d3c062c1709f709d18a32e193"
+      "version": "1.0.7",
+      "sha256": "3528630ff98106f67c56777bbc4c66517e389bfc1233286dcc796f1bcf7618e4"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.6",
@@ -74,24 +74,24 @@
       "sha256": "616832c0aa2ff5450734237cbe8086b81947409af95087166ff76f6934a36365"
     },
     "skills/rat-init-project/templates/run_cdc.sh": {
-      "version": "1.0.1",
-      "sha256": "18180ea851e5eea6b318ab692c8a2c1167894de5e2a78193637747f305ed6ac6"
+      "version": "1.0.2",
+      "sha256": "2f78ab4de039e9ce5cd5266320af2e0dc3385e8f4498d9696363b3bed12ec31d"
     },
     "skills/rat-init-project/templates/run_conformal.sh": {
-      "version": "1.0.1",
-      "sha256": "ef8f9d410d53b36dec06b8c14f6acd9481b0c5325a576261e9290d287954cf05"
+      "version": "1.0.2",
+      "sha256": "0243d79374ea0ba83445264a3b28df01d973eb89a6988587564d6c71a1d19d98"
     },
     "skills/rat-init-project/templates/run_formality.sh": {
-      "version": "1.0.1",
-      "sha256": "edb1f9323f4441cb94aeddc63968d195fa9c7df9e2d14c7961a467527a9dc17c"
+      "version": "1.0.2",
+      "sha256": "fc8b01044489de38798379e66cd7d6d3391c280ad60e576bb65ed6edb565169d"
     },
     "skills/rat-init-project/templates/run_lint.sh": {
       "version": "1.0.3",
       "sha256": "96901b6ad0df911507cb5eaff66465e3cf7be35a4c6beed4f082b8d02ab5e3cb"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
-      "version": "1.0.3",
-      "sha256": "cfee7b4feb7589b293cf358edc55871f99f23c42b6d448f9dd7284583a66067c"
+      "version": "1.0.4",
+      "sha256": "b004694c3b18a2f3d8787c024ee02501f495cc93c5bc75e8ffc89153e95f2045"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
       "version": "1.0.0",

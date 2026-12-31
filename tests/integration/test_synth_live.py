@@ -177,3 +177,39 @@ endmodule
 
         assert result.returncode == 0, result.stderr
         assert (tmp_path / "syn_out" / "temp" / "with_include_sv2v.v").exists()
+
+    @pytest.mark.parametrize("converter", ["sv2v", "yosys"])
+    def test_filelist_comments_and_macros_reach_the_netlist(self, tmp_path, converter):
+        if converter == "sv2v" and not shutil.which("sv2v"):
+            pytest.skip("sv2v not installed")
+        env = {"RAT_PROJECT_ROOT": str(tmp_path)}
+        if converter == "yosys":  # a PATH without sv2v
+            tools = tmp_path / "bin"
+            tools.mkdir()
+            for name, program in (("yosys", shutil.which("yosys")), ("python3", sys.executable)):
+                (tools / name).write_text(f'#!/bin/sh\nexec "{program}" "$@"\n')
+                (tools / name).chmod(0o755)
+            env["PATH"] = f"{tools}:/usr/bin:/bin"
+        (tmp_path / "m.sv").write_text("module m (output logic wrong); endmodule\n")
+        (tmp_path / "m.sv #2.sv").write_text("""\
+module m (output logic [7:0] o_w, output logic o_on, output logic o_old);
+  assign `DLY o_w = `W;
+`ifdef B
+  assign o_on = 1'b1;
+`else
+  assign o_on = 1'b0;
+`endif
+`ifdef OLD
+  assign o_old = 1'b1;
+`else
+  assign o_old = 1'b0;
+`endif
+endmodule
+""")
+        (tmp_path / "top.f").write_text("/* before\n+define+OLD */\n+define+DLY=#5+W=8'h3c+B // on\n\"m.sv #2.sv\" // DUT\n")
+        result = run_script(SYNTH_SCRIPT, "--allow-unmapped", "--tool", "yosys", "--top", "m", "-f", "top.f",
+                            "--outdir", str(tmp_path / "out"), env=env, cwd=tmp_path, timeout=120)
+        assert result.returncode == 0, result.stdout[-2000:] + result.stderr
+        assert ("sv2v not found" in result.stdout) == (converter == "yosys")
+        netlist = (tmp_path / "out/vnet/m.v").read_text()
+        assert "o_w = 8'h3c" in netlist and "o_on = 1'h1" in netlist and "o_old = 1'h0" in netlist

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.6
+# rat-version: 1.0.7
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -477,7 +477,7 @@ def filelist_tokens(path: Path) -> list[str]:
         if match["define"]:  # the apostrophe of 8'h3c or '1 is no quote
             return SV_LITERAL.sub(lambda part: part[1] or "\\'", match["define"])
         return match["quoted"] or " "
-    text = "\n".join(path.read_text().splitlines())  # also at a form feed
+    text = "\n".join(os.fsdecode(path.read_bytes()).splitlines())  # also at a form feed
     return shlex.split(FILELIST_TEXT.sub(entry, text))
 
 
@@ -488,11 +488,67 @@ def check_define(definition: str, path: Path) -> None:
         raise ValueError(f"{path}: macro {definition!r} contains a comment; put a space before the comment")
 
 
+def last_definitions(definitions) -> list[str]:
+    """One definition of each macro, the last. slang takes the first of several, other tools the last."""
+    return list({definition.partition("=")[0]: definition for definition in definitions}.values())
+
+
+def find_input(root: Path, value: str, base: Path) -> Path:
+    """The path that an entry names: from the directory of its filelist, else from the project root."""
+    value = os.path.expandvars(value)
+    if any(character in value for character in ("$", "`", ";", "|", "&", ">", "<", "\n", "\r")):
+        raise ValueError(f"shell-unsafe source or filelist path: {value!r}")
+    candidate = Path(value)
+    if not candidate.is_absolute():
+        candidate = base / candidate
+        if not candidate.exists() and (root / value).exists():
+            candidate = root / value
+    return candidate
+
+
+def filelist_entries(path: Path, resolve, joined: bool = False, active: tuple = ()):
+    """Yield (kind, values, words) of every entry, with a nested list in place. resolve(value, directory) gives
+    a path. joined also takes -fnested.f, which simulators do not."""
+    if path.resolve() in active:
+        raise ValueError(f"recursive filelist: {path}")
+    active += (path.resolve(),)
+    yield "-f", [path], []
+    tokens = iter(filelist_tokens(path))
+    for token in tokens:
+        def operand() -> Path:
+            value = next(tokens, "")
+            if not value:
+                raise ValueError(f"{path}: {token} needs a path")
+            return resolve(value, path.parent)
+        if token in ("-f", "-F"):
+            yield from filelist_entries(operand(), resolve, joined, active)
+        elif joined and token.startswith("-f"):
+            yield from filelist_entries(resolve(token[2:], path.parent), resolve, joined, active)
+        elif token.startswith("+incdir+"):
+            directories = [resolve(part, path.parent) for part in token[8:].split("+") if part]
+            yield "+incdir+", directories, ["+incdir+" + "+".join(map(str, directories))]
+        elif token.startswith("+define+"):
+            definitions = [part for part in token[8:].split("+") if part]
+            for definition in definitions:
+                check_define(definition, path)
+            yield "+define+", definitions, [token]
+        elif token in ("-I", "-y", "-v"):
+            value = operand()
+            yield token, [value], [token, str(value)]
+        elif token.startswith("-I"):
+            directory = resolve(token[2:], path.parent)
+            yield "-I", [directory], ["-I" + str(directory)]
+        elif token.startswith(("-", "+")):
+            raise ValueError(f"unsupported filelist directive in {path}: {token}")
+        else:
+            source = resolve(token, path.parent)
+            yield "", [source], [str(source)]
+
+
 def source_paths(root: Path, sources: list[str], filelist: str = "", details: dict | None = None,
                  extra_includes: list[str] | None = None, options: str | None = None) -> list[Path]:
     """Every input of a run. options holds all defines and tool arguments as "<tool>|..."; None if unknown."""
     paths: set[Path] = set()
-    visited: set[Path] = set()
     include_dirs: list[Path] = []
     ordered_sources: list[Path] = []
 
@@ -507,62 +563,20 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     filelist_args: list[str] = []
 
     def resolve(value: str, base: Path) -> Path:
-        value = os.path.expandvars(value)
-        if any(character in value for character in ("$", "`", ";", "|", "&", ">", "<", "\n", "\r")):
-            raise ValueError(f"shell-unsafe source or filelist path: {value!r}")
-        candidate = Path(value)
-        if not candidate.is_absolute():
-            candidate = base / candidate
-            if not candidate.exists() and (root / value).exists():
-                candidate = root / value
-        return candidate.resolve(strict=True)
+        return find_input(root, value, base).resolve(strict=True)
 
     def read_list(path: Path) -> None:
-        if path in visited:
-            raise ValueError(f"recursive filelist: {path}")
-        visited.add(path)
-        paths.add(path)
-        filelists.add(path)
-        tokens = filelist_tokens(path)
-        index = 0
-        while index < len(tokens):
-            token = tokens[index]
-            if token in ("-f", "-F"):
-                index += 1
-                read_list(resolve(tokens[index], path.parent))
-            elif token.startswith("+incdir+"):
-                directories = [resolve(part, path.parent) for part in token[8:].split("+") if part]
-                for directory in directories:
-                    add_include(directory)
-                filelist_args.append("+incdir+" + "+".join(map(str, directories)))
-            elif token.startswith("+define+"):
-                definitions = [part for part in token[8:].split("+") if part]
-                for definition in definitions:
-                    check_define(definition, path)
-                defines.extend(definitions)
-                filelist_args.append(token)
-            elif token in ("-I", "-y"):
-                index += 1
-                directory = resolve(tokens[index], path.parent)
-                add_include(directory)
-                filelist_args.extend((token, str(directory)))
-            elif token.startswith("-I"):
-                directory = resolve(token[2:], path.parent)
-                add_include(directory)
-                filelist_args.append("-I" + str(directory))
-            elif token == "-v":
-                index += 1
-                library = resolve(tokens[index], path.parent)
-                add_source(library)
-                filelist_args.extend(("-v", str(library)))
-            elif token.startswith(("-", "+")):
-                raise ValueError(f"unsupported evidence filelist directive: {token}")
+        for kind, values, words in filelist_entries(path, resolve):
+            filelist_args.extend(words)
+            if kind == "-f":
+                paths.update(values)
+                filelists.update(values)
+            elif kind == "+define+":
+                defines.extend(values)
+            elif kind in ("", "-v"):
+                add_source(values[0])
             else:
-                source = resolve(token, path.parent)
-                add_source(source)
-                filelist_args.append(str(source))
-            index += 1
-        visited.remove(path)
+                [add_include(directory) for directory in values]
 
     declared=[]
     config=root/"rat_config.json"
@@ -643,10 +657,30 @@ def inputs(args) -> int:
     root = Path(args.root).resolve()
     details: dict = {}
     source_paths(root, args.source, args.filelist, details, options=args.options)
+    details["defines"] = last_definitions(details["defines"])
     if args.relocate_filelist:
         # Keep library search (-y), library file (-v) and macro ordering intact.
-        lines = [json.dumps(arg) if any(c.isspace() for c in arg) else arg for arg in details["filelist_args"]]
-        Path(args.relocate_filelist).write_text("\n".join(lines) + "\n")
+        lines = [json.dumps(arg, ensure_ascii=False) if any(c.isspace() for c in arg) else arg for arg in details["filelist_args"]]
+        Path(args.relocate_filelist).write_bytes(os.fsencode("\n".join(lines) + "\n"))
+    if args.svlens_filelist:
+        # svlens takes a whole line as one entry: one macro each, no quoting, "-y dir" on one line. It compiles
+        # -v files like sources and keeps the last module of a name, so libraries come first, in reverse.
+        for value in details["defines"]:
+            if not re.match(r"[A-Za-z_]\w*(=|\Z)", value):
+                raise ValueError(f"invalid macro in +define+: {value!r} (a value cannot contain +)")
+            if "//" in value:
+                raise ValueError(f"svlens cannot read the macro {value!r}: it ends a line at //")
+        words = iter(details["filelist_args"])
+        folders, libraries, sources = [], [], []
+        for word in words:
+            if word in ("-I", "-y", "-v"):
+                {"-I": [], "-y": folders, "-v": libraries}[word].append(next(words))
+            elif not word.startswith(("+", "-")):
+                sources.append(word)
+        lines = ["+define+" + value for value in details["defines"]]
+        lines += ["+incdir+" + str(path) for path in details["includes"]] + ["-y " + folder for folder in folders]
+        lines += [library for library in reversed(libraries) if library not in sources] + sources
+        Path(args.svlens_filelist).write_bytes(os.fsencode("\n".join(lines) + "\n"))
     if args.write_filelist:
         lines = ["+incdir+" + str(path) for path in details["includes"]]
         lines += ["+define+" + value for value in details["defines"]]
@@ -654,12 +688,41 @@ def inputs(args) -> int:
         for line in lines:
             if any(character in line for character in ("\n", "\r", "\t")):
                 raise ValueError("filelist inputs cannot contain control characters")
-        Path(args.write_filelist).write_text("\n".join(lines) + "\n")
+        Path(args.write_filelist).write_bytes(os.fsencode("\n".join(lines) + "\n"))
     for key in ("sources", "includes", "defines", "filelists"):
         for value in details[key]:
             if any(character in str(value) for character in ("\n", "\r", "\t")):
                 raise ValueError("input paths cannot contain control characters")
             print(key + "\t" + str(value))
+    return 0
+
+
+def flatten(args) -> int:
+    """The macros, include directories and sources of a filelist, for tools that do not read one."""
+    root = Path(args.root).resolve()
+
+    def resolve(value: str, base: Path) -> Path:
+        if any(character in value for character in "*?"):
+            raise ValueError(f"a filelist takes no wildcard: {value}")
+        return find_input(root, value, base).resolve(strict=True)
+    defines, includes, sources = [], {}, {}  # dicts keep the order and drop repeats
+    for kind, values, _ in filelist_entries((root / args.filelist).resolve(strict=True), resolve, joined=True):
+        if kind in ("-y", "-v"):
+            raise ValueError(f"synthesis and equivalence filelists take no library search ({kind} {values[0]}); "
+                             "name the source files")
+        if kind == "+define+":
+            defines.extend(values)
+        elif kind == "":
+            if not values[0].is_file():
+                raise ValueError(f"not a source file: {values[0]}")
+            sources[values[0]] = None
+        elif kind != "-f":
+            includes.update(dict.fromkeys(values))
+    for name, values in (("defines", last_definitions(defines)), ("includes", includes), ("sources", sources)):
+        for value in map(str, values):
+            if any(character in value for character in "\0\n\r\t"):
+                raise ValueError(f"control character in filelist entry {value!r}")
+            print(name, value, sep="\t")
     return 0
 
 
@@ -1425,18 +1488,24 @@ def main() -> int:
     listing.add_argument("--options", help="every define and tool argument of the run, as <tool>|...")
     listing.add_argument("--write-filelist")
     listing.add_argument("--relocate-filelist")
+    listing.add_argument("--svlens-filelist")
+    entries = sub.add_parser("flatten")
+    entries.add_argument("--root", required=True)
+    entries.add_argument("--filelist", required=True)
     alone = sub.add_parser("undriven")
     alone.add_argument("--snapshot", required=True)
     dump = sub.add_parser("waveform")
     dump.add_argument("--snapshot", required=True)
     dump.add_argument("--format", choices=["vcd", "fst"], default="vcd")
     args = parser.parse_args()
+    if args.command in ("inputs", "flatten"):  # paths as the filelist spells them, in any locale
+        sys.stdout.reconfigure(encoding=sys.getfilesystemencoding(), errors="surrogateescape")
     try:
         return {"begin": begin, "waveform": waveform, "undriven": undriven, "finish": finish, "unverified": unverified,
-                "pending": pending_run, "inputs": inputs,
+                "pending": pending_run, "inputs": inputs, "flatten": flatten,
                 "classify": lambda a: print(classify(a.exit_code, Path(a.log).read_text(errors="replace"))) or 0}[args.command](args)
     except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
-        print(f"verification evidence error: {exc}", file=sys.stderr)
+        print("ERROR" if args.command == "flatten" else "verification evidence error", exc, sep=": ", file=sys.stderr)
         return 2
 
 

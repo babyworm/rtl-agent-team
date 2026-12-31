@@ -82,116 +82,6 @@ validate_shell_safe() {
   done
 }
 
-trim_filelist_line() {
-  local line="$1"
-  line="${line%%//*}"
-  # Filelist tokens with whitespace are outside this wrapper's safe replay/Tcl
-  # policy; trim only leading/trailing whitespace before explicit validation.
-  line="${line#"${line%%[![:space:]]*}"}"
-  line="${line%"${line##*[![:space:]]}"}"
-  printf '%s\n' "$line"
-}
-
-filelist_dirname() {
-  local p="$1"
-  if [[ "$p" == */* ]]; then
-    printf '%s\n' "${p%/*}"
-  else
-    printf '%s\n' "."
-  fi
-}
-
-resolve_filelist_path() {
-  local base="$1"
-  local entry="$2"
-  if [[ "$entry" == /* ]]; then
-    printf '%s\n' "$entry"
-  elif [[ -e "$PROJECT_ROOT/$entry" ]]; then
-    # Generated filelists use project-root-relative paths such as rtl/top.sv.
-    printf '%s\n' "$PROJECT_ROOT/$entry"
-  else
-    # Nested filelists may use entries relative to their own directory.
-    printf '%s/%s\n' "$base" "$entry"
-  fi
-}
-
-resolve_incdir_option() {
-  local base="$1"
-  local option="$2"
-  local body="${option#+incdir+}"
-  local item result="+incdir+" separator=""
-
-  [[ -n "$body" ]] || { echo "ERROR: malformed +incdir+ option" >&2; exit 1; }
-  while [[ "$body" == *+* ]]; do
-    item="${body%%+*}"
-    [[ -n "$item" ]] || { echo "ERROR: malformed +incdir+ option" >&2; exit 1; }
-    result+="${separator}$(resolve_filelist_path "$base" "$item")"
-    separator="+"
-    body="${body#*+}"
-  done
-  [[ -n "$body" ]] || { echo "ERROR: malformed +incdir+ option" >&2; exit 1; }
-  result+="${separator}$(resolve_filelist_path "$base" "$body")"
-  printf '%s\n' "$result"
-}
-
-collect_rtl_filelist() {
-  local filelist="$1"
-  local base line nested resolved stack_item
-
-  validate_shell_safe "RTL filelist path" "$filelist"
-  [[ -f "$filelist" ]] || { echo "ERROR: RTL filelist not found: $filelist" >&2; exit 1; }
-
-  if ((${#FILELIST_STACK[@]})); then
-    for stack_item in ${FILELIST_STACK[@]+"${FILELIST_STACK[@]}"}; do
-      [[ "$stack_item" == "$filelist" ]] && {
-        echo "ERROR: recursive RTL filelist include cycle at: $filelist" >&2
-        exit 1
-      }
-    done
-  fi
-
-  FILELIST_STACK+=("$filelist")
-  base="$(filelist_dirname "$filelist")"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    line="$(trim_filelist_line "$line")"
-    line="${line%%#*}"
-    line="${line%"${line##*[![:space:]]}"}"
-    [[ -z "$line" ]] && continue
-    case "$line" in
-      +incdir+*)
-        resolved="$(resolve_incdir_option "$base" "$line")"
-        validate_shell_safe "RTL filelist option" "$resolved"
-        RTL_ARGS+=("$resolved")
-        ;;
-      +define+*)
-        validate_shell_safe "RTL filelist option" "$line"
-        RTL_ARGS+=("$line")
-        ;;
-      -f\ *)
-        nested="${line#-f }"
-        nested="$(resolve_filelist_path "$base" "$nested")"
-        collect_rtl_filelist "$nested"
-        ;;
-      -f*)
-        nested="${line#-f}"
-        nested="$(resolve_filelist_path "$base" "$nested")"
-        collect_rtl_filelist "$nested"
-        ;;
-      -*)
-        echo "ERROR: unsupported RTL filelist option: $line" >&2
-        exit 1
-        ;;
-      *)
-        resolved="$(resolve_filelist_path "$base" "$line")"
-        validate_shell_safe "RTL file path" "$resolved"
-        RTL_ARGS+=("$resolved")
-        RTL_FILES+=("$resolved")
-        ;;
-    esac
-  done < "$filelist"
-  unset 'FILELIST_STACK[${#FILELIST_STACK[@]}-1]'
-}
-
 # ─── Parse args ─────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -263,8 +153,45 @@ REPORT="$OUTDIR/formality_${TOP}_${TIMESTAMP}.log"
 # ─── Collect RTL files/options ────────────────────────────────────────────
 RTL_ARGS=()
 RTL_FILES=()
-FILELIST_STACK=()
-collect_rtl_filelist "$RTL_FILELIST"
+[[ -f "$RTL_FILELIST" ]] || { echo "ERROR: RTL filelist not found: $RTL_FILELIST" >&2; exit 1; }
+# The parser of the simulation, lint and synthesis scripts, so that all of them read the same RTL.
+INPUT_HELPER="$(dirname "$_TOOL_RUNNER_RUNTIME")/verify_evidence.py"
+if ! grep -q 'def flatten(' "$INPUT_HELPER" 2>/dev/null; then
+  echo "ERROR: $INPUT_HELPER is missing or older than this script; update the project templates." >&2
+  exit 2
+fi
+INPUT_ROOT="$(pwd -P)"
+INPUT_RECORDS=$("$_TOOL_RUNNER_PYTHON" "$INPUT_HELPER" flatten --root "$INPUT_ROOT" --filelist "$RTL_FILELIST")
+while IFS=$'\t' read -r input_kind input_value; do
+  # The tool runs in the project root, so the folder names above it need not be safe.
+  if ! [[ "$INPUT_ROOT" =~ ^[A-Za-z0-9_./+=@:,-]+$ ]]; then
+    [[ "$input_value" != "$INPUT_ROOT" ]] || input_value=.
+    input_value="${input_value#"$INPUT_ROOT"/}"
+  fi
+  case "$input_kind" in
+    sources)
+      validate_shell_safe "RTL file path" "$input_value"
+      RTL_ARGS+=("$input_value")
+      RTL_FILES+=("$input_value") ;;
+    includes)
+      validate_shell_safe "RTL include directory" "$input_value"
+      if [[ "$input_value" == *+* ]]; then
+        echo "ERROR: +incdir+ cannot name a directory with + in its path: $input_value" >&2
+        exit 1
+      fi
+      RTL_ARGS+=("+incdir+$input_value") ;;
+    defines)
+      if [[ ! "$input_value" =~ ^[A-Za-z_][A-Za-z0-9_]*(=[A-Za-z0-9_./+=@:,#\'-]*)?$ ]]; then
+        echo "ERROR: unsupported filelist define: $input_value" >&2
+        exit 1
+      fi
+      RTL_ARGS+=("+define+$input_value") ;;
+  esac
+done <<< "$INPUT_RECORDS"
+if [[ ${#RTL_FILES[@]} -eq 0 ]]; then
+  echo "ERROR: No source files in $RTL_FILELIST" >&2
+  exit 1
+fi
 
 # ─── Generate Formality Tcl ──────────────────────────────────────────────
 FM_TCL="$SCRIPT_PATH"
@@ -354,4 +281,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.1
+# rat-version: 1.0.2

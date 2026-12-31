@@ -387,7 +387,7 @@ while [ $# -gt 0 ]; do if [ "$1" = -f ]; then sed 's/^/LIST /' "$2"; fi; shift; 
         result = run_script(RUN_CDC, "--tool", tool, "--top", "top", "-f", "rtl.f", "--outdir", "output",
                             cwd=tmp_path, env=_env_with(fake_bin, RAT_REMOTE_ACTIVE="1"))
         listed = [line[5:] for line in result.stdout.splitlines() if line.startswith("LIST ")]
-        assert listed == ['+define+DLY=#5+S=\\"hi\\"', str(tmp_path / "top.sv")], result.stdout + result.stderr
+        assert listed == ['+define+DLY=#5', '+define+S="hi"', str(tmp_path / "top.sv")], result.stdout + result.stderr
 
     def test_spyglass_cdc_gets_a_delay_define(self, tmp_path):
         (tmp_path / "top.sv").write_text("module top; endmodule\n")

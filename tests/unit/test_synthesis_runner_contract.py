@@ -153,7 +153,7 @@ def test_filelist_options_reach_dc_generated_script(tmp_path: Path) -> None:
     assert result.returncode == 0, result.stderr
     script = next((outdir / "scr").glob("dc_syn_top_*.tcl")).read_text()
     setup = (outdir / "scr" / ".synopsys_dc.setup").read_text()
-    assert f"set_app_var search_path [concat [get_app_var search_path] [list {tmp_path / 'rtl' / 'include'}]]" in setup
+    assert f"set_app_var search_path [concat [get_app_var search_path] [list \"{tmp_path / 'rtl' / 'include'}\"]]" in setup
     assert [line for line in script.splitlines() if line.startswith("analyze ")] == [
         f'analyze -format sverilog -define {{FEATURE=1}} "{tmp_path / "rtl" / name}"'
         for name in ("leaf.sv", "common/helper.sv", "top.sv")
@@ -183,7 +183,7 @@ def test_filelist_options_reach_genus_generated_script(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     script = next((outdir / "scr").glob("genus_syn_top_*.tcl")).read_text()
-    assert f"set_db init_hdl_search_path [list {tmp_path / 'rtl' / 'include'}]" in script
+    assert f"set_db init_hdl_search_path [list \"{tmp_path / 'rtl' / 'include'}\"]" in script
     assert [line for line in script.splitlines() if line.startswith("read_hdl ")] == [
         f'read_hdl -sv -define {{FEATURE=1}} "{tmp_path / "rtl" / name}"'
         for name in ("leaf.sv", "common/helper.sv", "top.sv")
@@ -231,11 +231,11 @@ def test_filelist_options_reach_sv2v_and_yosys_script(tmp_path: Path, base: str)
         str(tmp_path / "rtl" / name) for name in ("leaf.sv", "common/helper.sv", "top.sv")
     ]
     ys = next((outdir / "scr").glob("synth_top_*.ys")).read_text()
-    assert f"read_verilog {outdir / 'temp' / 'top_sv2v.v'}" in ys
+    assert f"read_verilog \"{outdir / 'temp' / 'top_sv2v.v'}\"" in ys
 
 
 def test_unsupported_filelist_token_fails(tmp_path: Path) -> None:
-    (tmp_path / "rtl").mkdir()
+    (tmp_path / "rtl" / "lib").mkdir(parents=True)
     (tmp_path / "rtl" / "top.sv").write_text("module top; endmodule\n")
     flist = tmp_path / "rtl" / "bad.f"
     flist.write_text("-y rtl/lib\nrtl/top.sv\n")
@@ -258,7 +258,7 @@ def test_unsupported_filelist_token_fails(tmp_path: Path) -> None:
     )
 
     assert result.returncode != 0
-    assert "unsupported synthesis filelist token '-y'" in result.stderr
+    assert "take no library search (-y" in result.stderr
 
 
 def test_wildcard_filelist_token_is_rejected_before_expansion(tmp_path: Path) -> None:
@@ -286,7 +286,7 @@ def test_wildcard_filelist_token_is_rejected_before_expansion(tmp_path: Path) ->
     )
 
     assert result.returncode != 0
-    assert "unsupported wildcard/glob token 'rtl/*.sv'" in result.stderr
+    assert "takes no wildcard: rtl/*.sv" in result.stderr
     assert not list((tmp_path / "syn_out" / "scr").glob("dc_syn_top_*.tcl"))
 
 
@@ -316,4 +316,4 @@ def test_recursive_filelist_cycle_fails(tmp_path: Path) -> None:
     )
 
     assert result.returncode != 0
-    assert "recursive synthesis filelist include cycle" in result.stderr
+    assert "recursive filelist" in result.stderr

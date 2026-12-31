@@ -139,18 +139,14 @@ SRC_FILES=()
 INPUT_INCLUDE_DIRS=()
 INPUT_DEFINES=()
 INPUT_ARGS=(inputs --root "$PROJECT_ROOT")
-# svlens reads this copy: it would apply a +define+ inside a block comment.
+# svlens reads this copy: it knows no block comment and takes +define+A+B as one macro.
 NORMALIZED_LIST="$OUTDIR/.rat-inputs.f"
-[[ -z "$FILELIST" ]] || INPUT_ARGS+=(--filelist "$FILELIST" --relocate-filelist "$NORMALIZED_LIST")
+[[ -z "$FILELIST" ]] || INPUT_ARGS+=(--filelist "$FILELIST" --svlens-filelist "$NORMALIZED_LIST")
 if [[ ${#FILES[@]} -gt 0 ]]; then
   for input_source in ${FILES[@]+"${FILES[@]}"}; do INPUT_ARGS+=(--source "$input_source"); done
 fi
 _INPUT_HELPER="$(dirname "${_TOOL_RUNNER_RUNTIME}")/verify_evidence.py"
 INPUT_RECORDS=$("${_TOOL_RUNNER_PYTHON}" "$_INPUT_HELPER" ${INPUT_ARGS[@]+"${INPUT_ARGS[@]}"})
-if [[ -n "$FILELIST" ]]; then  # svlens takes a plain " in a value as grouping
-  sed '/^+define+/s/[\\"]/\\&/g' "$NORMALIZED_LIST" > "$NORMALIZED_LIST.tmp"
-  mv "$NORMALIZED_LIST.tmp" "$NORMALIZED_LIST"
-fi
 while IFS=$'\t' read -r input_kind input_value; do
   case "$input_kind" in
     sources) SRC_FILES+=("$input_value") ;;
@@ -396,4 +392,4 @@ echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.1
+# rat-version: 1.0.2
