@@ -131,8 +131,10 @@ Functional PASS additionally requires a recognized testbench completion result,
 no failure signature, and unchanged source dependencies. Compile-only is COMPILED.
 A zero exit without completion evidence is INCONCLUSIVE. The completion line covers the
 whole run: print `RAT_SIM_PASS` after all checks pass. `PASS: <step>` alone and a line or
-total of zero checks are INCONCLUSIVE. `TEST FAILED`, a mismatch line with two different
-values and `[TB] FAIL:` are FAIL, also beside a completion line. Explicit timeout/hang/
+total of zero checks are INCONCLUSIVE; a completion line with a nonzero number of checks is
+complete. `TEST FAILED`, `[TB] FAIL:` and a mismatch line with two different values are FAIL,
+also beside a completion line. Only a zero count with nothing but other counts after it
+(`FAILED: 0, passed: 12`), `FAILED as expected` and `TEST FAILED path: ok` are no failure. Explicit timeout/hang/
 stall evidence takes precedence over completion text; other nonzero exits and
 failure signatures are FAIL. Preserve the log for the original diagnostics.
 `run_sim.sh` records NOT_RUN when it is established that nothing was simulated: the tool
@@ -179,7 +181,8 @@ A header in the output directory that hides another copy is no input of the reco
 does not clear an edit of it, and changing it does not make the PASS stale. It is an input if
 it is a `.svh` or `.vh` file and that directory also holds a source or is an include directory.
 A record keeps in `command` what repeats the run from the project root. The Stop message
-shows it; no verdict or case depends on it. Records of `--run-only` and of the regression
+shows it; no verdict or case depends on it. For a verify-run that names a directory outside
+the project and the plugin, the message refers to the evidence file instead. Records of `--run-only` and of the regression
 wrappers have none, and environment variables are not part of it.
 RUNNING evidence identifies the host/process and its start identity; a live local
 run does not expire solely because it has exceeded an arbitrary freshness window.

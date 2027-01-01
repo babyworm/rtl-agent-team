@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -1521,6 +1522,46 @@ def test_the_gate_shows_the_command_that_repeats_a_run(simulation):
     assert f"`{failed['command']}`" in stop(root)["reason"]  # an edit makes every record stale
 
 
+@pytest.mark.parametrize("shell", ["bash", "/bin/bash"])
+@pytest.mark.parametrize("mode", ["block", "notify"])
+def test_a_non_ascii_argument_is_shown_and_keeps_the_decision(simulation, shell, mode):
+    """bash 3.2 quotes single bytes of a character, which Python cannot print."""
+    root, _, _ = simulation
+    if not shutil.which(shell):
+        pytest.skip(f"no {shell}")
+    (root / "rat_config.json").write_text(json.dumps({"verification": {"stop_gate": mode}}))
+    env = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"], "LC_ALL": "en_US.UTF-8"}
+    arguments = ["--sim", "iverilog", "--top", "tb", "--sim-args", "+n=\ud55c\uae00 +bad", "rtl/dut.sv"]
+    script = str(REPO_ROOT / "scripts/run_sim.sh")
+    subprocess.run([shell, script, *arguments], cwd=root, env={**env, "SIM_OUTPUT": "FAIL: dut"}, capture_output=True)
+    record, = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    assert record["verdict"] == "FAIL" and shlex.split(record["command"]) == [script, *arguments]
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    answer = stop(root)
+    if mode == "notify":
+        assert answer == {"systemMessage": "Info> Functional verification is pending for 1 RTL file(s) "
+                                           "(verification.stop_gate=notify)."}
+    else:
+        assert f"`{record['command']}`" in answer["reason"]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
+@pytest.mark.parametrize("field", ["command", "runtime_args", "top"])
+def test_text_of_a_record_never_stops_the_gate(simulation, field, encoding):
+    """Also for a record written by an earlier version, and for a locale without the character."""
+    root, _, run = simulation
+    assert run(SIM_OUTPUT="FAIL: dut").returncode != 0
+    index = root / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    data["runs"][0][field] = "run $'+n=\udced\\225\\234' \ud55c"
+    index.write_text(json.dumps(data))
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    answer = run_hook(REPO_ROOT / "hooks/rtl-verify-stop-gate.sh", {"cwd": str(root)}, env={"PYTHONIOENCODING": encoding})
+    assert answer["decision"] == "block" and "needs passing functional verification: rtl/dut.sv" in answer["reason"]
+    if field == "command":
+        assert f"<the command of run {data['runs'][0]['run_id']} in " in answer["reason"]
+
+
 @pytest.mark.parametrize("option,variable,shown", [
     ((), "iverilog", "--sim iverilog"), (("--sim", "auto"), "", "--sim iverilog"), (("--sim", "icarus"), "", None)])
 def test_the_command_names_the_simulator_that_ran(simulation, option, variable, shown):
@@ -1562,7 +1603,25 @@ def test_commands_are_ordered_and_bounded(tmp_path):
         assert shown(old, other) == ["old"]
     long = "x" * 1001
     assert shown((long, "a", "PASS", {}), ("short", "b", "PASS", {})) == ["short", f"<the command of run 0 in {index}>"]
+    for hidden in ("\udced", "a\nb"):
+        assert shown((hidden, "a", "PASS", {})) == [f"<the command of run 0 in {index}>"]
     assert evidence.rerun_commands({"a"}, tmp_path / "absent.json", []) == []
+
+
+@pytest.mark.parametrize("argument,printed", [
+    ("sim/run.sh", True), ("./a/b", True), ("../x", True), ("--dir=out/x", True), ("{root}/sim", True), ("--ws={root}/sim", True),
+    ("{plugin}/scripts/run_regression.sh", True), ("/proj/ws", False), ("--ws=/proj/ws", False), ("-I/proj/ws", False),
+    ("host:/proj/ws", False), ("cd /proj/ws && make", False), ("~/ws", False), ("{root}/../ws", False), ("{root}x/ws", False),
+    ("a:{root}/x:/proj/ws", False), ("\"/proj/a b\"", False)])
+def test_a_verify_run_shows_no_directory_of_a_host(tmp_path, argument, printed):
+    argument = argument.format(root=tmp_path, plugin=REPO_ROOT)
+    argv = ["./run.sh", "host", argument]
+    record = {"run_id": "7", "root": str(tmp_path), "sources": {"a": ""}, "verdict": "FAIL", "origin": "verify-run", "argv": argv,
+              "command": shlex.join(["python3", "/cache/eda_runner.py", "verify-run", "--root", ".", "--", *argv])}
+    index = tmp_path / "verify-evidence.json"
+    index.write_text(json.dumps({"runs": [record]}))
+    assert evidence.rerun_commands({"a"}, index, []) == [record["command"] if printed else f"<the command of run 7 in {index}>"]
+    assert evidence.failed_case_labels([(record, None)]) == (" ".join(argv) if printed else "verify-run 7 (run.sh)")
 
 
 def test_the_command_is_no_part_of_the_case(tmp_project):

@@ -69,7 +69,17 @@ running test: failed_login_path
 mismatches: 4 injected, 4 detected
 mismatches = 0 expected = 0
 All tests done, none failed
-regression failed tests list: (empty)""".splitlines()
+regression failed tests list: (empty)
+FAILED: 0 PASSED: 12
+Tests failed: 0, passed: 12, total: 12
+[TB] FAIL = 0 | PASS = 12
+[TB] Tests failed: 0/12
+Tests failed: 0, checks failed: 0
+[TB] Failed: 0 (0.0%)
+Tests: 0 failed, 9 passed
+TEST_FAILED=0
+TEST FAILED: 0
+CRC mismatch seen as expected: exp=5 act=7""".splitlines()
 
 # Each line is followed by RAT_SIM_PASS, which it overrules.
 FAILURES = """\
@@ -111,7 +121,33 @@ Data mismatch! Expected[0x5] - Actual[0x7]
 [120] Mismatch on o_q: expected 8'h5a, got 8'hxx
 trial1 output text mismatch at round 3! Expected[0xab] - Actual[0xcd]
 ERROR: expected q value for x is 5 got 6
-Output mismatch rtl=0x10 ref=0x11""".splitlines()
+Output mismatch rtl=0x10 ref=0x11
+TEST FAILED: 0 packets received
+TEST FAILED: 0 of 12 checks passed
+TEST FAILED: 0 checks
+TEST FAILED: 0, expected: 5
+TEST FAILED: 0x5
+TEST FAILED: none of the packets arrived
+FAILED: 0 packets received
+[TB] FAIL: none received
+[TB] FAIL: 0 bytes, 12 expected
+TEST FAILED: q did not toggle as expected
+TEST FAILED as expected value never came
+[TB] FAIL: o_c was not cleared as expected
+mismatch: q did not toggle as expected: exp=1 act=0
+TEST FAILED 3 errors
+TEST FAILED 3/10 checks
+TEST FAILED path: wrong data
+TEST FAILED o_c
+Test 0 failed
+Tests: 3 failed, 9 passed
+Tests failed count: 3
+TEST_FAILED
+TEST FAIL
+Result: FAIL
+[TB] FAIL o_c
+Test 5 .......... FAILED
+tb: seed 3: TEST FAILED""".splitlines()
 
 COMPLETE = [
     "PASS", "PASS\n", "  PASS  ", "PASS!", "PASS: all checks done", "PASS: 1000/1000 vectors matched bit-exactly",
@@ -126,6 +162,11 @@ COMPLETE = [
     "RAT_SIM_PASS tests: 0 of 9 failed", "RAT_SIM_PASS mismatched vectors: 0", "RAT_SIM_PASS: checks=10 errors=0",
     "PASS\r\n", "RAT_SIM_PASS\r\n", "TESTS=3 PASS=3 FAIL=0 SKIP=0", "PASS: 0 errors in 40 checks",
     "RAT_SIM_PASS: 40 checks, 0 skipped", "checks=0\nchecks=12\nRAT_SIM_PASS",
+    "RAT_SIM_PASS checks=12 outstanding transactions=0", "PASS: 128 vectors, 0 samples dropped",
+    "RAT_SIM_PASS 100 samples, 0 samples dropped", "RAT_SIM_PASS: 0 samples differ (of 128)",
+    "RAT_SIM_PASS: outstanding_transactions=0", "RAT_SIM_PASS: 0 pending transactions", "RAT_SIM_PASS tests=3 samples=0",
+    "RAT_SIM_PASS samples=0 tests=3", "Total checks: 0\nRAT_SIM_PASS checks=12", "PASS: reset checks=3",
+    "RAT_SIM_PASS: 0 warnings", "RAT_SIM_PASS failed_checks=0", "RAT_SIM_PASS: 12/12 checks",
 ]
 
 # Zero checks, or only the names of single steps.
@@ -133,7 +174,9 @@ INCOMPLETE = [
     "RAT_SIM_PASS checks=0", "RAT_SIM_PASS: 0 checks", "RAT_SIM_PASS (0 checks)", "ALL TESTS PASSED (0 tests)",
     "TEST PASSED, checks = 0", "PASS: 0 vectors", "ALL TESTS PASSED: total tests: 0", "RAT_SIM_PASS: ALL 0 CHECKS PASSED",
     "RAT_SIM_PASS: 0 checks, 0 errors", "RAT_SIM_PASS errors=0 checks=0", "RAT_SIM_PASS checks run: 0",
-    "Total checks: 0\nRAT_SIM_PASS", "checks=3\nchecks=0\nRAT_SIM_PASS", "RAT_SIM_PASS seed=3 checks=0", "PASS=0 FAIL=0", "PASS: reset", "PASS: step 1", "PASS: counter reached 3",
+    "Total checks: 0\nRAT_SIM_PASS", "checks=3\nchecks=0\nRAT_SIM_PASS", "RAT_SIM_PASS seed=3 checks=0", "PASS=0 FAIL=0",
+    "PASS: 0 FAIL: 0", "ALL TESTS PASSED 0/0", "RAT_SIM_PASS num_checks=0", "RAT_SIM_PASS: 0 of 12 checks",
+    "RAT_SIM_PASS checks=0x0", "RAT_SIM_PASS: 0 samples compared", "RAT_SIM_PASS checks=0 tests=0", "PASS: reset", "PASS: step 1", "PASS: counter reached 3",
     "PASS: Test 1 reset", "PASS - fifo full", "PASS: reset\nPASS: count", "PASS: reset\nTIMEOUT: bench did not finish",
 ]
 
@@ -160,11 +203,13 @@ def test_zero_checks_or_single_steps_do_not_complete_a_run(log):
 
 
 @pytest.mark.parametrize("unit", ["[]", "[", "]", "*", ":", "a:", " ", "1", "1 ", "0 ", "a ", "'", "_", "=", "test ", "0 of ",
+                                  ": ", " : ", "test: ", "test failed: 0 : ",
+                                  "test failed as expected: ", "test failed path ok: ", "tests: 1 passed: 1 ", "1/", "failed_",
                                   "fail ", "mismatch ", "mismatch expected ", "exp", "got 0", "checks ", "PASS "])
 def test_a_long_line_is_judged_quickly(unit):
     line = unit * (40000 // len(unit))
     started = time.monotonic()
-    for text in (line, "mismatch " + line, "PASS " + line, "[" + line):
+    for text in (line, "| " + line, "mismatch " + line, "PASS " + line, "[" + line, "TEST FAILED: 0 " + line):
         evidence.classify(0, text + "\n")
     assert time.monotonic() - started < 2
 
@@ -175,8 +220,12 @@ def test_many_blank_lines_are_judged_quickly():
     assert time.monotonic() - started < 2
 
 
-@pytest.mark.parametrize("output,hint", [("PASS: reset", True), ("checks=3", True), ("RAT_SIM_PASS", False),
-                                         ("TEST FAILED", False)])
+NO_LINE, ZERO = "print RAT_SIM_PASS after all checks pass", "the summary reports zero checks"
+
+
+@pytest.mark.parametrize("output,hint", [("PASS: reset", NO_LINE), ("checks=3", NO_LINE), ("RAT_SIM_PASS", ""),
+                                         ("RAT_SIM_PASS checks=0", ZERO), ("Total checks: 0\nRAT_SIM_PASS", ZERO),
+                                         ("TEST FAILED", "")])
 def test_a_run_without_a_summary_names_the_line_to_print(tmp_project, output, hint):
     (tmp_project / "tb.sv").write_text("module tb; initial $finish; endmodule\n")
     path, _ = begin_run(tmp_project, sources=["tb.sv"])
@@ -184,4 +233,4 @@ def test_a_run_without_a_summary_names_the_line_to_print(tmp_project, output, hi
     log.write_text(output + "\n")
     shown = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot", str(path),
                             "--log", str(log), "--exit-code", "0", "--phase", "run"], capture_output=True, text=True)
-    assert ("print RAT_SIM_PASS after all checks pass" in shown.stdout) == hint, shown.stdout + shown.stderr
+    assert [text for text in (NO_LINE, ZERO) if text in shown.stdout] == ([hint] if hint else []), shown.stdout + shown.stderr

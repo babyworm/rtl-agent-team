@@ -127,8 +127,9 @@ EOF
 RERUN_COMMAND="${RAT_RERUN_COMMAND:-}"
 if [[ "${RAT_REMOTE_ACTIVE:-0}" != 1 ]]; then
   RERUN_COMMAND="$SCRIPT_HOME/$(basename "${BASH_SOURCE[0]}")"
-  RERUN_COMMAND=$(printf ' %q' "${RERUN_COMMAND#"$PROJECT_ROOT"/}" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"})
-  RERUN_COMMAND="${RERUN_COMMAND# }"
+  # Not printf %q: bash 3.2 breaks characters of more than one byte.
+  RERUN_COMMAND=$("$RUNNER_PYTHON" -I -c 'import os, shlex, sys; sys.stdout.buffer.write(os.fsencode(" ".join(map(shlex.quote, sys.argv[1:]))))' \
+    "${RERUN_COMMAND#"$PROJECT_ROOT"/}" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"} 2>/dev/null) || RERUN_COMMAND=""
 fi
 SIM_OPTION=""
 

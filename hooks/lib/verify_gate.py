@@ -220,7 +220,9 @@ def main() -> int:
     parser.add_argument("--plugin", required=True, help="plugin root, as the launcher spells it")
     args = parser.parse_args()
     values = decide(Path(args.root), Path(args.state), args.plugin)
-    sys.stdout.write("".join(f"{name}={shq(value)}\n" for name, value in values.items()))
+    text = "".join(f"{name}={shq(value)}\n" for name, value in values.items())
+    # Recorded text and file names can hold bytes that are no character; they must not change the decision.
+    sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace"))
     return 0
 
 
