@@ -116,7 +116,7 @@ Use templates/protocol-report.md as format reference for the final report.")
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Bind formal/{bus}_assertions.sv to rtl/{module}/{module}.sv.
 Run cocotb regression with assertions enabled via Bash CLI:
-  make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module} MODULE=test_{module}
+  make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module}_top MODULE=test_{module}
 Report ALL assertion violations with:
   - Assertion name
   - Cycle number of violation

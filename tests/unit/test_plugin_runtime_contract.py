@@ -416,6 +416,25 @@ class TestP5sFuncVerifyRuntimePolicyContract:
         assert "--mode local --seeds '1 42 123 1337 65536' --sim verilator." in orchestrator_content
         assert "--parallel 4" not in orchestrator_content
 
+    def test_documented_regression_commands_name_the_bench(self):
+        """Without these options the runner calls make in sim/, where an initialized project has no Makefile."""
+        commands = []
+        for folder in ("agents", "skills", "plugin_docs/agent-lib"):
+            for path in (REPO_ROOT / folder).rglob("*.md"):
+                for tail in path.read_text().split("rtl-p5s-func-verify/scripts/run_regression.sh")[1:]:
+                    commands.append((path.name, tail[:300]))
+        assert len(commands) >= 6
+        for name, tail in commands:
+            for option in ("--tb-dir sim/{module}", "--module {module}", "--top {top}", "--test-module "):
+                assert option in tail, (name, option)
+
+    def test_coverage_is_read_where_the_merge_writes_it(self):
+        for name in ("agents/p5s-func-verify-orchestrator.md", "agents/p5s-coverage-orchestrator.md",
+                     "skills/rtl-p5s-coverage-analyze/SKILL.md",
+                     "skills/rtl-p5s-coverage-analyze/references/coverage-conventions.md"):
+            text = (REPO_ROOT / name).read_text()
+            assert "sim/coverage/{module}/merged.dat" in text and "coverage.xml" not in text, name
+
     def test_cocotb_template_leaves_the_seed_to_the_runner(self):
         """A constant seed makes every seed of a regression run the same vectors."""
         template = REPO_ROOT / "skills/rtl-p5s-func-verify/templates/cocotb-test-template.py"

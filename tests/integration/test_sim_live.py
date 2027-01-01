@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -83,6 +84,65 @@ async def advance_from_reset(dut):
     campaign, = (tmp_path / "sim/regression").glob("run_*")
     for seed in (7, 11):
         assert "advance_from_reset" in (campaign / f"seed_{seed}.log").read_text()
+
+
+@requires_verilator
+@pytest.mark.skipif(shutil.which("cocotb-config") is None, reason="cocotb not installed")
+def test_coverage_of_a_regression_reaches_the_parser(tmp_path):
+    """Regression with two seeds, merge and parse, in a fresh project, with only 0 and 1 on an 8-bit input."""
+    installer = SKILLS_DIR / "rat-init-project"
+    subprocess.run(["bash", str(installer / "scripts/install_project_templates.sh"), str(tmp_path)], check=True)
+    for folder in ("rtl/acc", "sim/acc"):
+        (tmp_path / folder).mkdir()
+    shutil.copyfile(installer / "templates/cocotb-makefile", tmp_path / "sim/acc/Makefile")
+    (tmp_path / "rtl/filelist_acc.f").write_text("acc/acc_top.sv\n")
+    (tmp_path / "rtl/acc/acc_top.sv").write_text("""\
+module acc_top (input logic clk, input logic rst_n, input logic [7:0] i_data, output logic [7:0] o_data);
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) o_data <= '0;
+    else o_data <= i_data;
+  end
+endmodule
+""")
+    (tmp_path / "sim/acc/test_acc.py").write_text("""\
+import random
+import cocotb
+from cocotb.triggers import Timer
+
+@cocotb.test()
+async def copies_the_input(dut):
+    for rst_n in [0] + [1] * 8:
+        value = random.randint(0, 1)
+        dut._log.info("vector %d %d", value, random.randint(0, 10 ** 9))
+        dut.clk.value = 0
+        dut.rst_n.value = rst_n
+        dut.i_data.value = value
+        await Timer(1, "ns")
+        dut.clk.value = 1
+        await Timer(1, "ns")
+        assert int(dut.o_data.value) == (value if rst_n else 0)
+""")
+    result = subprocess.run(["make", "sim_regression", "PREF_SIM=verilator", "TOP=acc_top", "BLK=acc",
+                             "SEEDS=1 2", "COVERAGE=1"], cwd=tmp_path, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stdout + result.stderr
+    campaign, = (tmp_path / "sim/regression").glob("run_*")
+    vectors = [re.findall(r"vector .*", (campaign / f"seed_{seed}.log").read_text()) for seed in (1, 2)]
+    assert len(vectors[0]) == 9 and vectors[0] != vectors[1]
+    merged = run_script(SKILLS_DIR / "rtl-p5s-func-verify/scripts/merge_coverage.sh",
+                        "--coverage-dir", "sim/coverage/acc", cwd=tmp_path)
+    assert merged.returncode == 0 and "Merged 2 coverage files" in merged.stdout, merged.stdout + merged.stderr
+    parser = SKILLS_DIR / "rtl-p5s-coverage-analyze/scripts/parse_coverage.py"
+    for suffix, toggle, overall in (("dat", "FAIL", "FAIL"), ("info", "N/A", "INCOMPLETE")):
+        report = subprocess.run([sys.executable, str(parser), f"sim/coverage/acc/merged.{suffix}"],
+                                cwd=tmp_path, capture_output=True, text=True)
+        summary = json.loads(report.stdout)["summary"]
+        assert report.returncode == 1 and summary["overall_verdict"] == overall, report.stdout
+        assert summary["metrics"]["toggle"]["verdict"] == toggle
+    bench = ["make", "-C", "sim/acc", "sim", "SIM=verilator", "TOPLEVEL=acc_top"]
+    for option, written in (("COVERAGE=", False), ("COVERAGE=1", True)):
+        result = subprocess.run([*bench, option], cwd=tmp_path, capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / "sim/acc/coverage.dat").is_file() is written
 
 
 @requires_iverilog

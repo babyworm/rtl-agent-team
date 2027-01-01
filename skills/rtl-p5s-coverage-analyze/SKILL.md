@@ -31,13 +31,13 @@ logs). If absent, recommend `rtl-p5s-func-verify` and stop. Resolve failures fir
 | Path | Role |
 |------|------|
 | `templates/coverage-gap-report.md` | Gap report scaffold: summary section, high-value gap table, unreachable table, directed tests list, exclusions section. |
-| `scripts/parse_coverage.py` | Deterministic coverage parser: reads lcov `.info` (from `merge_coverage.sh`) or raw Verilator `coverage.dat`, emits JSON with per-file/per-metric coverage %, ranked uncovered bins, and PASS/FAIL vs project targets. |
+| `scripts/parse_coverage.py` | Deterministic coverage parser: reads `sim/coverage/{module}/merged.dat` (from `merge_coverage.sh`) or an lcov `.info`, emits JSON with per-file/per-metric coverage %, ranked uncovered bins, and PASS/FAIL/INCOMPLETE vs project targets. |
 | `references/coverage-conventions.md` | Coverage targets, report schema, directed test style, exclusion approval rules, anti-patterns. |
 | `examples/` | Worked examples: `merged.info` (lcov) + `coverage.dat` (Verilator native) inputs with committed expected JSON — see `examples/README.md`. |
 </Assets>
 
 <Responsibility_Boundary>
-- **Scripts** handle deterministic parsing: coverage XML/DAT extraction produces line, toggle, and FSM coverage numbers per module.
+- **Scripts** handle deterministic parsing: coverage database extraction produces line, toggle, and FSM coverage numbers per module.
 - **LLM** handles interpretive analysis: gap prioritization (reachable vs unreachable), directed test design, and exclusion justification for the `rtl-coverage-exclusion-gate.sh` approval flow.
 - Contract surface: report structure and coverage targets documented in `references/coverage-conventions.md`.
 </Responsibility_Boundary>
@@ -45,9 +45,9 @@ logs). If absent, recommend `rtl-p5s-func-verify` and stop. Resolve failures fir
 <Execution>
 1. Read `references/coverage-conventions.md` for coverage targets, report structure, and exclusion approval rules.
    For UVM bin logs, use the named bins and counts from `functional_coverage_report`. Mark missing code metrics as unmeasured and full closure as `INCONCLUSIVE` if those metrics are required.
-2. For closure, include the spec audit and its actionable gaps in the same pass. Spawn `p5s-coverage-orchestrator` (see Tool_Usage) for one pass: parse the coverage report (deterministic extraction via `scripts/parse_coverage.py` — supports lcov `.info` and Verilator `coverage.dat`; `v_user` points count as the fsm metric), name the gaps, generate directed tests, re-run simulation once, and report what remains.
+2. For closure, include the spec audit and its actionable gaps in the same pass. Spawn `p5s-coverage-orchestrator` (see Tool_Usage) for one pass: parse the coverage report (deterministic extraction via `scripts/parse_coverage.py` — use `merged.dat`: an lcov `.info` has no toggle metric and never gives PASS; `v_user` points count as the fsm metric), name the gaps, generate directed tests, re-run simulation once, and report what remains.
 3. The orchestrator writes `reviews/phase-5-verify/{module}-coverage-report.md` using `templates/coverage-gap-report.md` as scaffold, populating high-value and unreachable gap tables.
-4. For actionable cocotb gaps the orchestrator writes `sim/{module}/coverage/test_coverage_fill.py` with one test function per targeted gap.
+4. For actionable cocotb gaps the orchestrator writes `sim/{module}/test_coverage_fill.py` with one test function per targeted gap.
 5. Any coverage exclusion bins (unreachable items) must go through the `rtl-coverage-exclusion-gate.sh` approval flow — do not apply exclusions silently.
 6. Report the overall PASS/FAIL/INCONCLUSIVE verdict and actual output paths to the user.
 
@@ -78,9 +78,9 @@ Do not perform analysis work directly — audit stops after mapping; otherwise t
 </example>
 
 <example index="3">
-<scenario>Coverage data file is absent — `sim/{module}/coverage/coverage.xml` does not exist.</scenario>
+<scenario>Coverage data file is absent — `sim/coverage/{module}/merged.dat` does not exist.</scenario>
 <reference>examples/</reference>
-<expected_output>WARNING emitted: `sim/{module}/coverage/coverage.xml` not found — recommend running `/rtl-agent-team:rtl-p5s-func-verify` first. Skill does not proceed to gap analysis.</expected_output>
+<expected_output>WARNING emitted: `sim/coverage/{module}/merged.dat` not found — recommend running `/rtl-agent-team:rtl-p5s-func-verify` first. Skill does not proceed to gap analysis.</expected_output>
 </example>
 </Examples>
 
@@ -94,7 +94,7 @@ Do not perform analysis work directly — audit stops after mapping; otherwise t
 ## Output
 
 - `reviews/phase-5-verify/{module}-coverage-report.md` — raw and post-exclusion coverage numbers, prioritized gap list, and PASS/FAIL/INCONCLUSIVE verdict.
-- `sim/{module}/coverage/test_coverage_fill.py` — when generated, cocotb directed tests to close identified high-value gaps.
+- `sim/{module}/test_coverage_fill.py` — when generated, cocotb directed tests to close identified high-value gaps.
 
 <Final_Checklist>
 - [ ] Coverage data read from artifacts for the selected regression.

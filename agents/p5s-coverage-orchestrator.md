@@ -58,10 +58,8 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 Scan for upstream artifacts needed by coverage analysis. Missing artifacts produce WARNING, not BLOCK.
 
 ```
-Glob("sim/{module}/coverage/coverage.xml")                  # Coverage data from func-verify run
-Glob("sim/{module}/coverage/*.dat")                         # Alternative coverage data format
-Glob("sim/{module}/coverage/merged.info")                   # Verilator merged coverage (from func-verify)
-Glob("sim/regression/*_results.json")              # Regression results for context
+Glob("sim/coverage/{module}/merged.dat")             # Merged Verilator coverage (from func-verify)
+Glob("sim/regression/run_*/results_*.json")        # Regression summaries; "module" names the block
 Glob("docs/phase-1-research/iron-requirements.json") # Requirements for coverage mapping
 ```
 
@@ -77,7 +75,9 @@ For a UVM functional bin report, use the counts and uncovered bin IDs directly.
 Apply the gap and directed test steps to those bins using UVM sequences and the UVM
 runner in functional-log mode. Report unmeasured code metrics and mark full closure
 `INCONCLUSIVE` when those metrics are required. Otherwise use the code coverage flow below.
-If the selected regression has no coverage data, report the missing input and halt.
+If `merged.dat` is missing or older than the selected regression, merge that run first
+(commands in "Coverage Data Processing"). If the regression has no coverage data, report
+the missing input and halt.
 
 ## Step 2: One Gap Pass
 
@@ -85,8 +85,9 @@ For closure append the audit mapping instructions to the following task prompt.
 
 ```
 Task(subagent_type="rtl-agent-team:coverage-analyst",
-     prompt="Read sim/{module}/coverage/coverage.xml (or .dat or merged.info) via Bash CLI.
-Use verilator_coverage --annotate or equivalent tool to parse coverage data.
+     prompt="Run python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py
+sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json and read the JSON.
+Uncovered source lines are also marked in sim/coverage/{module}/annotated/.
 In closure, include the supplied audit instructions in this same analysis.
 Merge missing bins and checks into coverage_gaps.md even if metrics meet targets.
 List all uncovered lines with file:line references.
@@ -122,7 +123,7 @@ Generate directed tests based on gap analysis and test plan:
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Read sim/{module}/coverage/coverage_gaps.md and sim/{module}/coverage/directed_test_plan.md.
 For closure, implement missing HIGH bins and independent checks from the audit
-in the active bench. Preserve existing tests. For cocotb use sim/{module}/coverage/test_coverage_fill.py.
+in the active bench. Preserve existing tests. For cocotb use sim/{module}/test_coverage_fill.py.
 Target ALL HIGH priority gaps using the systematic test plan (ECP/BVA parameter combinations
 for config-dependent gaps, direct stimulus for others).
 Test signals MUST reference RTL ports with correct i_/o_ prefixes.
@@ -135,10 +136,12 @@ In closure apply the audit qualification rule now. Re-run regression with new te
 
 ```
 Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Add sim/{module}/coverage/test_coverage_fill.py to the regression suite.
-Re-run full regression: make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module}
-MODULE=test_{module},test_coverage_fill RANDOM_SEED=42.
-Regenerate the coverage report to sim/{module}/coverage/coverage_final.xml.
+     prompt="Re-run the regression with the new tests ({top} = RTL top, {module}_top by the naming rule):
+bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh --tb-dir sim/{module} --module {module}
+--top {top} --test-module test_{module},test_coverage_fill --mode local --seeds '1 42 123 1337 65536' --sim auto.
+Then merge its run directory (the Report: line) and parse merged.dat again:
+bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh --results-dir {run} --coverage-dir sim/coverage/{module}
+python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 Report the new line, toggle, and FSM percentages and pass/fail.",
      run_in_background=true)
 ```
@@ -242,7 +245,7 @@ Save the note at `.rat/scratch/phase-5/coverage-iteration.md`.
 
 ## Final Checklist
 
-- [ ] sim/coverage/coverage_gaps.md written with all gaps prioritized
+- [ ] sim/{module}/coverage/coverage_gaps.md written with all gaps prioritized
 - [ ] New tests written for all HIGH priority gaps
 - [ ] Coverage improvement measured and reported
 - [ ] Unreachable code gaps flagged separately
@@ -343,12 +346,14 @@ When the one directed pass still misses a target:
 
 Coverage data processing with Verilator:
 ```bash
-# Annotate source files with coverage data
-verilator_coverage --annotate coverage_annotated/ coverage.dat
+# Merge one regression ({run} = its run_* directory). Writes merged.dat, merged.info, annotated/ and,
+# if lcov is installed, html/.
+bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh \
+  --results-dir {run} --coverage-dir sim/coverage/{module}
 
-# Convert to lcov for HTML reports
-verilator_coverage --write-info coverage.info coverage.dat
-genhtml coverage.info -o sim/coverage/html/
+# Percentages, verdict and uncovered bins. merged.info hides toggle coverage, so read merged.dat.
+python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py \
+  sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 ```
 
 Gap prioritization heuristics:
