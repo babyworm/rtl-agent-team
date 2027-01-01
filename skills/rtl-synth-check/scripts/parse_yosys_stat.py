@@ -231,7 +231,7 @@ def main():
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
-    text = input_file.read_text()
+    text = input_file.read_text(encoding="utf-8", errors="replace")
     result = parse_stat_output(text)
     result["verdict"] = generate_verdict(result)
     result["source_file"] = str(input_file)

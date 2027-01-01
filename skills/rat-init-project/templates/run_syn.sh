@@ -860,7 +860,7 @@ esac
 MAPPING_STATUS=MAPPED
 if [[ -z "$LIBERTY" ]]; then
   MAPPING_STATUS=UNMAPPED
-elif [[ "$TOOL" == yosys ]] && awk '
+elif [[ "$TOOL" == yosys ]] && LC_ALL=C awk '
     # $scopeinfo (left by flatten), $print ($display) and assertions are not hardware
     /Area for cell type .* is unknown/ && $5 !~ /^\$(scopeinfo|print|check|assert|assume|cover|live|fair)$/ { found = 1 }
     END { exit !found }' "$LOG"; then
@@ -886,8 +886,9 @@ echo "Mapping:  $MAPPING_STATUS"
 if [[ "$TOOL" == yosys ]]; then
   # The last table of the stat report covers the whole design. A latch can be intended
   # (a clock gate), so the count does not change the exit status.
+  # LC_ALL=C: macOS awk stops on a byte that is not UTF-8.
   LATCHES=unknown
-  [[ "$EXIT_CODE" -ne 0 ]] || LATCHES=$(awk '
+  [[ "$EXIT_CODE" -ne 0 ]] || LATCHES=$(LC_ALL=C awk '
     /Printing statistics/ || /Number of cells:/ || ($NF == "cells" && $1 ~ /^[0-9]+$/) { n = 0 }
     $NF ~ /^\$_DLATCH/ && $1 ~ /^[0-9]+$/ { n += $1 }
     $1 ~ /^\$_DLATCH/ && $NF ~ /^[0-9]+$/ { n += $NF }
