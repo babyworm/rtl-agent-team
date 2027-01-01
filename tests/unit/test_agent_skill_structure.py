@@ -776,6 +776,13 @@ class TestCrossReferences:
         missing = [a for a in core_agents if a not in agent_names]
         assert missing == [], f"Core agents missing from agents/: {missing}"
 
+    @pytest.mark.parametrize("name,count", [("rtl-coder", 2), ("p4-block-worker", 2)])
+    def test_rtl_writers_lint_with_both_engines(self, name, count):
+        """slang alone accepts a combinational loop and Verilator alone accepts two drivers."""
+        content = (AGENTS_DIR / f"{name}.md").read_text()
+        assert re.findall(r"run_lint\.sh --tool (\w+)", content) == ["both"] * count
+        assert "`--tool auto` when the configured `preferences.lint` is a commercial tool" in " ".join(content.split())
+
     def test_key_skills_exist(self, skill_names):
         """Core skills listed in CLAUDE.md skill table must exist."""
         core_skills = [

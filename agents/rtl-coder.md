@@ -107,11 +107,14 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
     Lint command (the filelist supplies packages and include paths; a file linted alone fails on them):
     ```bash
-    lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f
+    lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f
     ```
     If the filelist is missing, write it first: `+incdir+` lines, packages, submodules, then the module.
     In a project without the wrapper, run `{plugin_root}/skills/rat-init-project/templates/run_lint.sh` with the same arguments.
-    Judge it by the exit status and the `Result:` line. `NOT RUN` is not a pass.
+    `both` runs Verilator, then slang; each finds defects that the other misses. Use `--tool auto` when
+    the configured `preferences.lint` is a commercial tool. A project copy that rejects `both` is older:
+    run it once per engine.
+    Judge it by the exit status and the last line, `lint:` for `both`, else `Result:`. `NOT RUN` is not a pass.
 
   </Tool_Usage>
 
@@ -193,7 +196,7 @@ When spawned with `team_name` parameter as part of a native team:
 3. For each write task:
    - Read uarch spec for the target module from `docs/phase-3-uarch/`
    - Implement `rtl/{module}/{module}.sv` following coding conventions
-   - Ensure the module passes `lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f`
+   - Ensure the module passes `lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f`
    - TaskUpdate(completed) + SendMessage to coordinator with implementation summary
 4. When no more write tasks are available, notify coordinator and wait for shutdown
 

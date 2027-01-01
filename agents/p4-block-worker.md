@@ -146,7 +146,8 @@ Task(
 
 ```python
 # If the filelist is missing, write it first: +incdir+ lines, packages, then sources.
-Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool auto --top {block} -f rtl/filelist_{block}.f")
+# Use `--tool auto` when the configured `preferences.lint` is a commercial tool.
+Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool both --top {block} -f rtl/filelist_{block}.f")
 ```
 
 If lint fails, fix and re-lint up to 3 rounds. After 3 failures, report to coordinator.
