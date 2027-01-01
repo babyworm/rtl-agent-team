@@ -1,6 +1,6 @@
 {
   "name": "rtl-agent-team",
-  "version": "1.1.4",
+  "version": "1.1.5",
   "description": "RTL design and verification automation plugin for Claude Code",
   "files": [
     "agents",
