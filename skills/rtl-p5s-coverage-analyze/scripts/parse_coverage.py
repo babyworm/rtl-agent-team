@@ -23,8 +23,11 @@ Metric mapping notes (documented, never fabricated):
     metric.
   - lcov tracefiles carry line/branch data only, so ``toggle`` and ``fsm``
     report ``verdict: "N/A"`` with null percentages — missing data is never
-    invented. A metric that has a target but no data makes the overall verdict
-    INCOMPLETE, never PASS. Only fsm in a `.dat` file may be missing.
+    invented. A target for a metric that the format cannot carry makes the
+    overall verdict INCOMPLETE, never PASS. A target of 0 means "not required".
+  - A metric that the format can carry but that has no points (a module with
+    only ``assign`` has no v_line points) cannot miss its target. It reports
+    N/A, and a NOTE on stderr names it.
   - ``branch`` has no default project target; its verdict stays ``N/A``
     unless ``--target-branch`` is given.
 
@@ -50,6 +53,7 @@ import sys
 from pathlib import Path
 
 METRICS = ("line", "toggle", "fsm", "branch")
+NOT_IN_FORMAT = {"lcov": ("toggle", "fsm"), "dat": ()}
 # Deterministic ranking proxy: FSM and branch gaps are usually the most
 # architecturally significant; toggle gaps the least.
 RANK_PRIORITY = {"fsm": 0, "branch": 1, "line": 2, "toggle": 3}
@@ -209,8 +213,7 @@ def build_report(points, source, fmt, targets, min_count, max_uncovered):
 
     if "FAIL" in verdicts:
         overall = "FAIL"
-    elif any(targets[metric] is not None and not by_metric[metric]
-             and not (fmt == "dat" and metric == "fsm") for metric in METRICS):
+    elif any(targets[metric] for metric in NOT_IN_FORMAT[fmt]):
         overall = "INCOMPLETE"
     else:
         overall = "PASS"
@@ -259,7 +262,8 @@ def main(argv=None):
                     "uncovered bins, PASS/FAIL/INCOMPLETE vs project targets).",
         epilog="Limitations: lcov .info carries only line (DA) and branch "
                "(BRDA) data, so toggle/fsm are N/A there and the overall "
-               "verdict is FAIL or INCOMPLETE; in .dat inputs, "
+               "verdict is FAIL or INCOMPLETE unless their targets are 0; "
+               "in .dat inputs, "
                "v_user coverage points are counted as the fsm metric "
                "(Verilator has no native FSM point type); branch has no "
                "default target (verdict N/A unless --target-branch is set). "
@@ -275,11 +279,11 @@ def main(argv=None):
                         help="input format (default: auto-detect from "
                              "content, then extension)")
     parser.add_argument("--target-line", type=float, default=90.0,
-                        help="line coverage target %% (default: 90)")
+                        help="line coverage target %% (default: 90; 0 = not required)")
     parser.add_argument("--target-toggle", type=float, default=80.0,
-                        help="toggle coverage target %% (default: 80)")
+                        help="toggle coverage target %% (default: 80; 0 = not required)")
     parser.add_argument("--target-fsm", type=float, default=70.0,
-                        help="FSM coverage target %% (default: 70)")
+                        help="FSM coverage target %% (default: 70; 0 = not required)")
     parser.add_argument("--target-branch", type=float, default=None,
                         help="branch coverage target %% (default: none — "
                              "branch is informational, verdict N/A)")
@@ -316,6 +320,16 @@ def main(argv=None):
                "fsm": args.target_fsm, "branch": args.target_branch}
     report = build_report(points, args.input, fmt, targets,
                           args.min_count, args.max_uncovered)
+
+    for metric in METRICS:
+        if not targets[metric] or report["summary"]["metrics"][metric]["total"]:
+            continue
+        if metric in NOT_IN_FORMAT[fmt]:
+            print(f"NOTE: an lcov .info file cannot show {metric} coverage, so its "
+                  "target is not checked; use the Verilator .dat file.", file=sys.stderr)
+        else:
+            print(f"NOTE: no {metric} points in {src}, so its target is not checked. "
+                  "Either the RTL has none or the build did not collect them.", file=sys.stderr)
 
     payload = json.dumps(report, indent=2) + "\n"
     overall = report["summary"]["overall_verdict"]

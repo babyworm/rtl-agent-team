@@ -7,7 +7,7 @@ file for a verdict.
 | File | Role |
 |------|------|
 | `merged.info` | Input 1: lcov tracefile (`merged.info`). Two files, line (DA) records only. |
-| `merged_coverage.json` | Output 1: JSON produced by the first command below. Line 80% vs 90% target → FAIL; toggle/fsm N/A (lcov carries no such data, so the best possible verdict is INCOMPLETE). |
+| `merged_coverage.json` | Output 1: JSON produced by the first command below. Line 80% vs 90% target → FAIL; toggle/fsm N/A (lcov carries no such data, so the best possible verdict is INCOMPLETE while these metrics have a target). |
 | `coverage.dat` | Input 2: raw Verilator coverage database (`merged.dat` has the same format; `# SystemC::Coverage-3`, keyed `C '<key>' <count>` entries with `\x01`/`\x02` field separators). Carries v_line, v_branch, v_toggle, and v_user points. |
 | `dat_coverage.json` | Output 2: JSON produced by the second command below. FSM 66.67% vs 70% target → FAIL; line/toggle PASS; branch informational (no default target). |
 
@@ -30,7 +30,8 @@ Wrote dat_coverage.json: overall_verdict=FAIL uncovered=5
 ## What to check in the output
 
 - Percentages are computed from the actual records — never fabricated. Metrics
-  with no data report `pct: null` and `verdict: "N/A"` (lcov input: toggle/fsm).
+  with no data report `pct: null` and `verdict: "N/A"` (lcov input: toggle/fsm),
+  and a NOTE on stderr gives the reason.
 - `v_user` coverage points in `.dat` are counted as the `fsm` metric (Verilator
   has no native FSM point type; user points are the pipeline's FSM convention).
 - Uncovered bins are ranked deterministically: fsm > branch > line > toggle,
