@@ -4,7 +4,6 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-import sys
 
 PLUGIN=Path(__file__).resolve().parents[1]
 
