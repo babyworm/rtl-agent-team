@@ -298,6 +298,7 @@ def test_module_template_checks_its_own_outputs(tmp_path):
 
     failures, result = _run(binary)
     assert result["mismatched"] == 0 and result["received"] > 0, result
+    assert result["back_to_back"] > 0, f"the scaffold cannot take a word in every cycle: {result}"
     assert not failures
     assert _run(binary, "BUG_DROP_VALID")[0]["a_o_valid_hold"] >= 1
     # The FSM offers the same word while the input moves on underneath it.
