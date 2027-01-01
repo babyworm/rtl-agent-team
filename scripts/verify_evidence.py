@@ -34,10 +34,14 @@ FAILED_TEST = re.compile(r"""
 FAILED_WORD = re.compile(r"(?:fail(?:ed)?|fatal)\b", re.I)
 # What may follow in a line that reports no failure: the tested path, or a zero count and nothing but other counts.
 TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w)| path\W{0,9}(?:ok|passed)\b", re.I)
-ZERO_FAILED = re.compile(r"(?: (?:tests?|checks?|count|total|list)){0,2}\W{0,9}(?:0|none|empty)\b(?: ?(?:of|/) ?\d+\b)?"
+ZERO_FAILED = re.compile(r"(?: (?:tests?|checks?|count|total|list)){0,2}\W{0,9}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
                          r"(?: ?\(?0(?:\.0+)? ?%)?", re.I)
 OTHER_COUNT = re.compile(r"\b(?:(?:total|tests|checks) )?(?:(?:pass(?:ed)?|skip(?:ped)?|total|tests|checks|warnings?) ?[:=] ?\d+"
                          r"|(?:fail(?:ed|ures)?|errors?) ?[:=] ?0|\d+ (?:passed|skipped|total))\b", re.I)
+# What may follow the zero of a counter such as "Failed: 0" or "Tests failed: 0". "TEST FAILED: 0 ..." is a headline, not a counter.
+COUNTER_END = re.compile(r"(?: (?:tests?|checks?|vectors?|cases?))?(?:$| ?[^\w\s]| (?:at|in|after|with)\b| \w+ ?[:=])"
+                         r"| passed \d| (?:\d+ tests|all) passed\b", re.I)
+NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received)\b|\b(?:mismatch\w*|err(?:ors?)?|fail\w*) ?[:=] ?[1-9]", re.I)
 # "MISMATCH o_c: expected 8'h05, got 6"
 VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
 EXPECTED = re.compile(r"\b(?:expected|expect|exp|golden|ref)" + VALUE, re.I)
@@ -49,8 +53,8 @@ COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples
 DONE = r"(?: (?:run|done|executed|performed|completed|passed))?"
 # Counts of something other than finished checks: "0 checks failed", "outstanding transactions=0", "0 samples dropped".
 NOT_CHECKS = r"(?:(?:fail|mismatch|differ)[a-z]*|errors?|skipped|dropped|lost|outstanding|pending)"
-NO_FAILURES = re.compile(rf"\b{NOT_CHECKS}[ _]\w+ ?[:=] ?0\b|\b0 (?:of \d+ )?(?:\w+ )?{NOT_CHECKS}\b(?! ?[:=])", re.I)
-CHECK_COUNT = re.compile(rf"^\W{{0,5}}(\d+)(?:/\d+)?(?= ?(?:$|[^\w\s.]| \w+ ?[:=]))"  # PASS=0 FAIL=0
+NO_FAILURES = re.compile(rf"\b{NOT_CHECKS}[ _]\w+ ?[:=] ?0\b|\b0(?: ?(?:of|/) ?\d+)? (?:\w+ )?{NOT_CHECKS}\b(?! ?[:=])", re.I)
+CHECK_COUNT = re.compile(rf"^\W{{0,5}}(\d+)(?:/\d+)?(?= ?(?:$|[^\w\s./]| \w+ ?[:=]))"  # PASS=0 FAIL=0
                          rf"|(?:\b|_){COUNTED}{DONE} ?[:=] ?(\w+)|(?<!test )\b(\d+)(?: ?(?:of|/) ?\d+)? {COUNTED}\b(?! ?[:=])", re.I)
 CHECK_TOTAL = re.compile(rf"(?im)^[^\w\n]{{0,9}}(?:total )?(?:tests|checks|comparisons){DONE}\s*[:=]\s*(\d+)[^\w\n]*$")
 PASS_SUMMARY = re.compile(r"\W*(?:$|\d|tb_|\w+_tb\b|(?:all|total|simulation|testbench)\b)"
@@ -937,7 +941,13 @@ def failed_test(line: str) -> bool:
         found = FAILED_TEST.match(line, part.end()) or (not part.start() and FAILED_WORD.match(line, part.end()))
         if found and not TESTED_PATH.match(line, found.end()):
             zero = ZERO_FAILED.match(line, found.end())
-            return not zero or bool(re.search(r"\w", OTHER_COUNT.sub("", line[zero.end():])))
+            if not zero:
+                return True
+            rest = line[zero.end():]
+            if not re.match(r"\W*(?:test(?! ?\(s\)|s)|result|simulation|regression)", found[0], re.I) \
+                    and COUNTER_END.match(rest) and not NOT_ZERO.search(rest):
+                return False
+            return bool(re.search(r"\w", OTHER_COUNT.sub("", rest)))
     return False
 
 
@@ -973,6 +983,7 @@ def completion(text: str, pass_pattern: str = PASS_PATTERN) -> str:
 
 
 def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, check_points: bool = True) -> str:
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)  # colour
     if exit_code == 124 or "RAT_TIMEOUT" in text:
         return "TIMEOUT"
     if "RAT_STALL" in text:

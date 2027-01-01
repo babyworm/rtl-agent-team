@@ -79,6 +79,23 @@ Tests failed: 0, checks failed: 0
 Tests: 0 failed, 9 passed
 TEST_FAILED=0
 TEST FAILED: 0
+Failed: 0 checks
+FAILED: 0 vectors
+FAILED: 0 tests
+Tests failed: 0 out of 12
+FAILED: 0 of 12 tests
+Failed: 0, mismatches: 0
+Tests: 12, Failed: 0, Coverage: 95%
+Tests: 12 | Failed: 0 | Time: 3s
+Tests failed: 0, passed 12
+Tests failed: 0, 12 tests passed
+Tests failed: 0, all passed
+Tests failed: 0 passed 12
+Failed: 0 Passed: 12 Cycles: 300
+Failed: 0 Time: 120 ns
+Tests failed: 0 at 120 ns
+FAILED: 0 (seed 3)
+FAIL=0 ERR=0
 CRC mismatch seen as expected: exp=5 act=7""".splitlines()
 
 # Each line is followed by RAT_SIM_PASS, which it overrules.
@@ -138,6 +155,11 @@ mismatch: q did not toggle as expected: exp=1 act=0
 TEST FAILED 3 errors
 TEST FAILED 3/10 checks
 TEST FAILED path: wrong data
+FAILED: 0 of 12 checks passed
+Failed: 0, mismatches: 3
+[TB] FAIL: 0, expected: 5
+\x1b[31mTEST FAILED\x1b[0m
+\x1b[31mFAIL\x1b[0m: o_c
 TEST FAILED o_c
 Test 0 failed
 Tests: 3 failed, 9 passed
@@ -167,6 +189,8 @@ COMPLETE = [
     "RAT_SIM_PASS: outstanding_transactions=0", "RAT_SIM_PASS: 0 pending transactions", "RAT_SIM_PASS tests=3 samples=0",
     "RAT_SIM_PASS samples=0 tests=3", "Total checks: 0\nRAT_SIM_PASS checks=12", "PASS: reset checks=3",
     "RAT_SIM_PASS: 0 warnings", "RAT_SIM_PASS failed_checks=0", "RAT_SIM_PASS: 12/12 checks",
+    "RAT_SIM_PASS: 0/3 mismatches", "RAT_SIM_PASS: 0/12 failed", "RAT_SIM_PASS (0/12 failed)", "RAT_SIM_PASS: 0/12 errors",
+    "ALL TESTS PASSED (0/12 failed)", "PASS: 0/128 mismatches", "PASS: 0 / 128 mismatches",
 ]
 
 # Zero checks, or only the names of single steps.
@@ -175,7 +199,7 @@ INCOMPLETE = [
     "TEST PASSED, checks = 0", "PASS: 0 vectors", "ALL TESTS PASSED: total tests: 0", "RAT_SIM_PASS: ALL 0 CHECKS PASSED",
     "RAT_SIM_PASS: 0 checks, 0 errors", "RAT_SIM_PASS errors=0 checks=0", "RAT_SIM_PASS checks run: 0",
     "Total checks: 0\nRAT_SIM_PASS", "checks=3\nchecks=0\nRAT_SIM_PASS", "RAT_SIM_PASS seed=3 checks=0", "PASS=0 FAIL=0",
-    "PASS: 0 FAIL: 0", "ALL TESTS PASSED 0/0", "RAT_SIM_PASS num_checks=0", "RAT_SIM_PASS: 0 of 12 checks",
+    "PASS: 0 FAIL: 0", "ALL TESTS PASSED 0/0", "RAT_SIM_PASS: 0/12 checks", "ALL TESTS PASSED (0/0)", "RAT_SIM_PASS num_checks=0", "RAT_SIM_PASS: 0 of 12 checks",
     "RAT_SIM_PASS checks=0x0", "RAT_SIM_PASS: 0 samples compared", "RAT_SIM_PASS checks=0 tests=0", "PASS: reset", "PASS: step 1", "PASS: counter reached 3",
     "PASS: Test 1 reset", "PASS - fifo full", "PASS: reset\nPASS: count", "PASS: reset\nTIMEOUT: bench did not finish",
 ]
