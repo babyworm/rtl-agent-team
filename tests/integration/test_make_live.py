@@ -3,6 +3,7 @@
 import re
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -60,8 +61,14 @@ def make(root, *args):
 def documented(target):
     """The command in the project guide, for module cnt."""
     text = (INIT / "templates/claude-md-rat-section.md").read_text()
-    command, = re.findall(rf"^make ({target} TOP=<module>)  ", text, re.M)
+    command, = re.findall(rf"^make ({target} TOP=<module>(?:_top)?)  ", text, re.M)
     return command.replace("<module>", "cnt").split()
+
+
+def add_block_top(root):
+    """Name the RTL as the project guides do: rtl/cnt/cnt_top.sv with module cnt_top."""
+    (root / "rtl/cnt/cnt_top.sv").write_text(CNT.replace("module cnt ", "module cnt_top "))
+    (root / "rtl/filelist_cnt.f").write_text("rtl/cnt/cnt_top.sv\n")
 
 
 def skip_verilator_4():
@@ -88,23 +95,36 @@ def test_verilator_target_runs_the_bench_of_a_new_module(project):
 
 @requires_verilator
 def test_documented_lint_checks_a_new_module(project):
+    add_block_top(project)
     assert "lint: PASS" in make(project, *documented("lint"))
-    (project / "rtl/cnt/cnt.sv").write_text(CNT.replace("o_cnt + 4'd1", "o_cnt + 8'd1"))
+    source = project / "rtl/cnt/cnt_top.sv"
+    source.write_text(source.read_text().replace("o_cnt + 4'd1", "o_cnt + 8'd1"))
     result = subprocess.run(["make", *documented("lint")], cwd=project, capture_output=True, text=True, timeout=120)
     assert result.returncode != 0 and "lint: FAIL" in result.stdout
 
 
 @requires_yosys
 @pytest.mark.skipif(shutil.which("sv2v") is None, reason="sv2v not installed")
-@pytest.mark.parametrize("entry", ["rtl/cnt/cnt.sv", "cnt/cnt.sv"])
+@pytest.mark.parametrize("entry", ["rtl/cnt/cnt_top.sv", "cnt/cnt_top.sv"])
 def test_documented_synthesis_reads_a_new_module(project, entry):
+    add_block_top(project)
     (project / "rtl/filelist_cnt.f").write_text(entry + "\n")
     make(project, *documented("syn"), "PREF_SYN=yosys")
-    assert list((project / "syn/vnet").glob("cnt*"))
+    assert list((project / "syn/vnet").glob("cnt_top*"))
+
+    guide = (INIT / "templates/guides/syn-guide.md").read_text()
+    command, = re.findall(r"^make syn TOP=\S+", guide, re.M)
+    make(project, *command.replace("{module}", "cnt").split()[1:], "PREF_SYN=yosys")
+    command, = re.findall(r"^python3 \{plugin_root\}/(\S+ \S+)", guide, re.M)
+    script, logs = command.replace("{module}", "cnt").split()
+    parsed = subprocess.run(f"{sys.executable} {SKILLS_DIR.parent / script} {logs}", shell=True, cwd=project,
+                            capture_output=True, text=True)
+    assert parsed.returncode == 0 and "Log: syn/log/yosys_cnt_top_" in parsed.stdout, parsed.stdout + parsed.stderr
 
 
 def test_cdc_reads_a_new_module(project):
-    assert re.search(r"Files: +1$", make(project, "cdc", "TOP=cnt"), re.M)
+    add_block_top(project)
+    assert re.search(r"Files: +1$", make(project, *documented("cdc")), re.M)
 
 
 @requires_verilator
