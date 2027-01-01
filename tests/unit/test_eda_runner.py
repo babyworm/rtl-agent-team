@@ -503,6 +503,32 @@ def test_dispatch_lists_inputs_from_nested_submodules(remote_project, tmp_path):
     assert not any(b".git" in entry.split(b"/") for entry in entries)
 
 
+@pytest.fixture
+def remote_simulation(remote_project):
+    """A project whose execution host has a fake simulator; run_sim.sh gets there with the workspace that the test names."""
+    root, remote, _, env = remote_project
+    executable(root.parent / "bin/iverilog", '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho built > "$2"\n')
+    executable(root.parent / "bin/vvp", "#!/bin/sh\necho RAT_SIM_PASS\n")
+    (root / "sample.v").write_text("module sample; endmodule")
+    (root / ".rat/state").mkdir(parents=True)
+
+    def run(workspace, *arguments, **settings):
+        (root / "rat_config.json").write_text(json.dumps({"execution": {
+            "backend": "ssh", "host": "eda.example.invalid", "workspace": str(workspace), **settings}}))
+        return subprocess.run(["bash", str(RUNNER.with_name("run_sim.sh")), "--top", "sample", *arguments, "sample.v"],
+                              cwd=root, env={**os.environ, **env, "SIM": ""}, text=True, capture_output=True, timeout=60)
+
+    return root, remote.with_name("server"), run
+
+
+def test_a_remote_record_has_the_local_command(remote_simulation):
+    root, remote, run = remote_simulation
+    result = run(remote, "--define", "LABEL=a")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert last_record(root)["command"] == (
+        f"{RUNNER.with_name('run_sim.sh')} --top sample --define LABEL=a sample.v --sim iverilog")
+
+
 def test_clean_removes_finished_experiments_on_both_sides(remote_project):
     root, remote, _, env = remote_project
     (root / "rat_config.json").write_text(json.dumps({"execution": {
@@ -665,6 +691,23 @@ def test_verify_run_records_a_project_runner_the_gate_accepts(runner_project):
     assert run_hook(REPO_ROOT / "hooks/rtl-verify-stop-gate.sh", {"cwd": str(root)}) == {"continue": True}
 
 
+def test_verify_run_records_a_command_for_the_project_root(runner_project):
+    """The run started in a subfolder; the Stop message names the project root."""
+    from tests.conftest import run_hook
+    root = runner_project
+    project_runner(root, '[ -z "$BROKEN" ] || exit 1\necho "RAT_SIM_PASS $1"\n')
+    arguments = ["verify-run", "--root", "..", "--source", "rtl/top.sv", "--", "./regress.sh", "--", "a b"]
+    failed = subprocess.run([sys.executable, str(RUNNER), *arguments], cwd=root / "rtl", capture_output=True, text=True,
+                            env={**os.environ, "BROKEN": "1"}, timeout=30)
+    assert failed.returncode == 1, failed.stdout + failed.stderr
+    command = last_record(root)["command"]
+    assert pending_files(root) == ["rtl/top.sv"]
+    assert f"`{command}`" in run_hook(REPO_ROOT / "hooks/rtl-verify-stop-gate.sh", {"cwd": str(root)})["reason"]
+    again = subprocess.run(["sh", "-c", command], cwd=root, capture_output=True, text=True, timeout=30)
+    assert again.returncode == 0, again.stdout + again.stderr
+    assert last_record(root)["argv"] == ["./regress.sh", "--", "a b"] and pending_files(root) == []
+
+
 @pytest.mark.parametrize("body,code,verdict", [
     ('echo "*E,ELBERR: elaboration failed"\n', 3, "FAIL"),
     ('echo "regression finished"\n', 3, "INCONCLUSIVE"),
@@ -734,6 +777,20 @@ def test_remote_manifest_binds_the_copy_the_host_ran(remote_project):
     missing = verify_run(root, *flags, env=env)
     assert missing.returncode == 3
     assert "missing on fixture: rtl/top.sv" in last_record(root)["unbound_reason"]
+
+
+def test_the_gate_names_no_directory_of_the_execution_host(remote_project):
+    """Only the evidence file holds the command of a run with --remote-root."""
+    from tests.conftest import run_hook
+    root, remote, _, env = remote_project
+    add_rtl(root)
+    regress = project_runner(root, "exit 1\n")
+    assert verify_run(root, "-f", "rtl/files.f", "--remote-host", "fixture-host", "--remote-root", str(remote),
+                      "--", str(regress), env=env).returncode == 1
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/top.sv\n")
+    reason = run_hook(REPO_ROOT / "hooks/rtl-verify-stop-gate.sh", {"cwd": str(root)})["reason"]
+    assert f"the command of run {last_record(root)['run_id']} in " in reason
+    assert str(remote) not in reason and "fixture-host" not in reason
 
 
 def test_failed_runner_skips_the_remote_step(remote_project):

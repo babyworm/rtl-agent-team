@@ -1204,6 +1204,8 @@ def finish(args) -> int:
         print(f"[run_sim] nothing was simulated: {not_run}.")
     elif phase == "compile" and verdict in ("FAIL", "TIMEOUT", "STALL"):
         record["failed_before_simulation"] = True
+    if os.environ.get("RAT_RERUN_COMMAND"):  # only text for the Stop message, no part of the case
+        record["command"] = os.environ["RAT_RERUN_COMMAND"]
     record.update(getattr(args, "extra", None) or {})
     record.update(verdict=verdict, completed_at=time.time(), exit_code=args.exit_code,
                   log=str(log.resolve()), log_sha256=digest(log) if log.is_file() else None)
@@ -1607,12 +1609,16 @@ def assess_records(tracked: set[str], records: list, unused: dict | None = None)
     return remaining, used, unresolved
 
 
-def clearing(root: Path, tracked: set[str], index: Path, failures=None, unused=None) -> tuple[set[str], list]:
+def recorded_runs(index: Path) -> list:
     try:
         records = json.loads(index.read_text())["runs"]
     except (OSError, ValueError, KeyError, TypeError):
-        records = []
-    remaining, used, unresolved = assess_records(tracked, records, unused)
+        return []
+    return records if isinstance(records, list) else []
+
+
+def clearing(root: Path, tracked: set[str], index: Path, failures=None, unused=None) -> tuple[set[str], list]:
+    remaining, used, unresolved = assess_records(tracked, recorded_runs(index), unused)
     if failures is not None:
         failures.extend(unresolved)
     return remaining, used
@@ -1630,6 +1636,32 @@ def failed_case_labels(failures) -> str:
             case += " " + record["runtime_args"]
         labels.append(case)
     return ", ".join(dict.fromkeys(labels))[:400]
+
+
+def rerun_commands(remaining: set[str], index: Path, failures, limit: int = 3, length: int = 1000) -> list[str]:
+    """Commands that repeat the runs of the remaining files: unresolved failures first, then failed runs, then passed ones."""
+    unresolved = {record.get("run_id") for record, _ in failures}
+    last: dict[str, tuple] = {}
+    for record in recorded_runs(index):
+        try:
+            command, files = record["command"], remaining & exercised(record, record["sources"])
+            if files and isinstance(command, str) and not record.get("compile_only") and record["verdict"] != "NOT_RUN":
+                rank = 0 if record["run_id"] in unresolved else 1 if record["verdict"] != "PASS" else 2
+                last.pop(command, None)  # the newest run of a command counts
+                last[command] = rank, files, record
+        except (AttributeError, KeyError, TypeError):
+            continue
+    shown: list[str] = []
+    for command, (rank, files, record) in sorted(reversed(list(last.items())), key=lambda item: item[1][0]):
+        if len(shown) == limit or (rank and not files & remaining):
+            continue
+        remaining = remaining - files
+        # A directory of an execution host stays out of the message.
+        if len(command) > length or record.get("remote_root"):
+            command = f"<the command of run {record['run_id']} in {index}>"
+        length -= len(command)
+        shown.append(command)
+    return shown
 
 
 def unverified(args) -> int:

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 # run_sim.sh — Simulator-agnostic compile + run script for RTL Agent Team
 # Usage: scripts/run_sim.sh [OPTIONS] [SV_FILES...]
 #
@@ -123,10 +123,19 @@ EOF
   exit 0
 }
 
+# The command that repeats this run from the project root, for the Stop message. An execution host gets it from the local script.
+RERUN_COMMAND="${RAT_RERUN_COMMAND:-}"
+if [[ "${RAT_REMOTE_ACTIVE:-0}" != 1 ]]; then
+  RERUN_COMMAND="$SCRIPT_HOME/$(basename "${BASH_SOURCE[0]}")"
+  RERUN_COMMAND=$(printf ' %q' "${RERUN_COMMAND#"$PROJECT_ROOT"/}" ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"})
+  RERUN_COMMAND="${RERUN_COMMAND# }"
+fi
+SIM_OPTION=""
+
 # ─── Parse Arguments ────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --sim)        SIM="$2"; shift 2 ;;
+    --sim)        SIM="$2"; SIM_OPTION="$2"; shift 2 ;;
     --top)        TOP="$2"; shift 2 ;;
     --filelist)   FILELIST="$2"; shift 2 ;;
     -f)           FILELIST="$2"; shift 2 ;;
@@ -184,7 +193,7 @@ if [[ -f "$RUNNER_HELPER" && "${RAT_REMOTE_ACTIVE:-0}" != "1" ]]; then
   SELECTED_BACKEND=$("$RUNNER_PYTHON" "$RUNNER_HELPER" backend --root "$PROJECT_ROOT")
   case "$SELECTED_BACKEND" in
     ssh|lsf)
-      "$RUNNER_PYTHON" "$RUNNER_HELPER" dispatch --root "$PROJECT_ROOT" --wrapper "${BASH_SOURCE[0]}" -- ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"}
+      RAT_RERUN_COMMAND="$RERUN_COMMAND" "$RUNNER_PYTHON" "$RUNNER_HELPER" dispatch --root "$PROJECT_ROOT" --wrapper "${BASH_SOURCE[0]}" -- ${ORIGINAL_ARGS[@]+"${ORIGINAL_ARGS[@]}"}
       exit $?
       ;;
   esac
@@ -622,7 +631,10 @@ finish_simulation() {
   # vcs -R simulates within the compile step.
   [[ "$PHASE" == compile && " $TOOL_ARGS " == *" -R "* ]] || finish_args+=(--phase "$PHASE")
   if [[ $COMPILE_ONLY -eq 0 ]]; then finish_args+=(--runtime-log "${SIM_LOG_PREFIX}_run.log"); else finish_args+=(--compile-only); fi
-  "$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" ${finish_args[@]+"${finish_args[@]}"} || status=$?
+  # Another simulator is another case. A rerun with --run-only cannot build an edited source.
+  [[ -n "$SIM_OPTION" && "$SIM_OPTION" != auto ]] || RERUN_COMMAND+="${RERUN_COMMAND:+ --sim $SIM}"
+  [[ $RUN_ONLY -eq 0 ]] || RERUN_COMMAND=""
+  RAT_RERUN_COMMAND="$RERUN_COMMAND" "$EVIDENCE_PYTHON" "$EVIDENCE_HELPER" ${finish_args[@]+"${finish_args[@]}"} || status=$?
   finalize_replay || true
   exit "$status"
 }

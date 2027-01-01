@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import time
@@ -1497,3 +1498,79 @@ def test_flatten_leaves_an_unreadable_source_to_the_tool(tmp_project):
                              str(tmp_project), "--filelist", "top.f"], capture_output=True, text=True)
     (tmp_project / "rtl/dut.sv").chmod(0o644)
     assert result.returncode == 0 and "rtl/dut.sv" in result.stdout, result.stderr
+
+
+def test_the_gate_shows_the_command_that_repeats_a_run(simulation):
+    root, source, run = simulation
+    awkward = ["--trace", "--define", "LABEL=a", "--sim-args", "+note='a b' +path=\"x\\y\" +cost=\\$5"]
+    assert run(*awkward, SIM_OUTPUT="FAIL: dut").returncode != 0
+    index = root / ".rat/state/verify-evidence.json"
+    failed, = json.loads(index.read_text())["runs"]
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    reason = stop(root)["reason"]
+    assert f"To repeat an earlier run from the project root: `{failed['command']}`. " in reason
+    fake = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"]}
+    for shell in filter(shutil.which, ("/bin/bash", "zsh")):
+        again = subprocess.run([shell, "-c", failed["command"]], cwd=root, env=fake, capture_output=True, text=True)
+        assert again.returncode == 0, again.stdout + again.stderr
+        passed = json.loads(index.read_text())["runs"][-1]
+        assert passed["command"] == failed["command"] and passed["runtime_args"] == failed["runtime_args"]
+    assert stop(root) == {"continue": True}  # the command was the same case, so its PASS resolves the failure
+    source.write_text("module dut; wire changed; endmodule\n")
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    assert f"`{failed['command']}`" in stop(root)["reason"]  # an edit makes every record stale
+
+
+@pytest.mark.parametrize("option,variable,shown", [
+    ((), "iverilog", "--sim iverilog"), (("--sim", "auto"), "", "--sim iverilog"), (("--sim", "icarus"), "", None)])
+def test_the_command_names_the_simulator_that_ran(simulation, option, variable, shown):
+    root, source, _ = simulation
+    env = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"], "SIM": variable}
+    result = subprocess.run(["bash", str(REPO_ROOT / "scripts/run_sim.sh"), *option, "--top", "tb", "rtl/dut.sv"],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record, = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    command = " ".join([str(REPO_ROOT / "scripts/run_sim.sh"), *option, "--top tb rtl/dut.sv", *([shown] if shown else [])])
+    assert record["command"] == command
+
+
+def test_a_run_only_command_cannot_build_an_edited_source(simulation):
+    root, _, run = simulation
+    assert run().returncode == 0 and run("--run-only").returncode == 0
+    first, second = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    assert "command" in first and "command" not in second
+
+
+def test_commands_are_ordered_and_bounded(tmp_path):
+    index = tmp_path / "verify-evidence.json"
+
+    def shown(*runs, remaining=("a", "b"), unresolved=()):
+        records = [{"run_id": str(number), "root": str(tmp_path), "sources": dict.fromkeys(files, ""), "verdict": verdict,
+                    "command": command, **more} for number, (command, files, verdict, more) in enumerate(runs)]
+        index.write_text(json.dumps({"runs": records}))
+        return evidence.rerun_commands(set(remaining), index, [(records[number], None) for number in unresolved])
+
+    old, new = ("old", "a", "PASS", {}), ("new", "ab", "PASS", {})
+    assert shown(old, new) == ["new"]
+    assert shown(new, old) == ["old", "new"]
+    assert shown(("bad", "a", "FAIL", {}), new) == ["bad", "new"]
+    assert shown(("bad", "a", "FAIL", {}), ("worse", "a", "FAIL", {}), new, unresolved=[0]) == ["bad", "new"]
+    assert shown(("bad", "a", "FAIL", {}), ("bad", "a", "PASS", {}), new) == ["new"]  # the last run of a command counts
+    assert shown(*((name, "a", "FAIL", {}) for name in "wxyz"), unresolved=range(4)) == ["z", "y", "x"]
+    for other in (("no", "a", "NOT_RUN", {}), ("no", "a", "COMPILED", {"compile_only": True}), (["no"], "a", "PASS", {}),
+                  (None, "a", "PASS", {}), ("no", "c", "PASS", {}), ("no", "a", "PASS", {"not_exercised": ["x"], "root": 3})):
+        assert shown(old, other) == ["old"]
+    long = "x" * 1001
+    assert shown((long, "a", "PASS", {}), ("short", "b", "PASS", {})) == ["short", f"<the command of run 0 in {index}>"]
+    assert evidence.rerun_commands({"a"}, tmp_path / "absent.json", []) == []
+
+
+def test_the_command_is_no_part_of_the_case(tmp_project):
+    write_files(tmp_project, SYSTEM)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=1)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN)
+    index = tmp_project / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    data["runs"][0]["command"], data["runs"][1]["command"] = "one", "two"
+    index.write_text(json.dumps(data))
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"

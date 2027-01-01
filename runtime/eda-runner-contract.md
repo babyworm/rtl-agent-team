@@ -177,6 +177,9 @@ An include in a branch that is not certainly compiled out counts as active.
 A header in the output directory that hides another copy is no input of the record: a PASS
 does not clear an edit of it, and changing it does not make the PASS stale. It is an input if
 it is a `.svh` or `.vh` file and that directory also holds a source or is an include directory.
+A record keeps in `command` what repeats the run from the project root. The Stop message
+shows it; no verdict or case depends on it. Records of `--run-only` and of the regression
+wrappers have none, and environment variables are not part of it.
 RUNNING evidence identifies the host/process and its start identity; a live local
 run does not expire solely because it has exceeded an arbitrary freshness window.
 

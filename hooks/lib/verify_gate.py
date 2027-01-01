@@ -27,7 +27,8 @@ import rat_compat  # noqa: E402
 
 rat_compat.require()
 from eda_runner import backend, config_value, configuration  # noqa: E402
-from verify_evidence import clearing, failed_case_labels, name_list, running_cover, tracked_paths  # noqa: E402
+from verify_evidence import (clearing, failed_case_labels, name_list, rerun_commands,  # noqa: E402
+                             running_cover, tracked_paths)
 
 SIMULATORS = ("iverilog", "verilator", "vcs", "xrun", "vsim")
 MODES = ("block", "notify", "off")
@@ -173,6 +174,8 @@ def decide(root: Path, state: Path, plugin: str) -> dict[str, str]:
     runner = shq(plugin + "/scripts/eda_runner.py")
     evidence = shq(str(state / "verify-evidence.json"))
     retry = f"Rerun the unresolved failing case(s): {failed_case_labels(failures)}. " if failures else ""
+    commands = ", ".join(f"`{command}`" for command in rerun_commands(remaining, state / "verify-evidence.json", failures))
+    retry += f"To repeat an earlier run from the project root: {commands}. " if commands else ""
     idle: dict[tuple[str, str], list[str]] = {}
     for path in sorted(remaining & unused.keys()):
         idle.setdefault(unused[path], []).append(relative(resolved, path))

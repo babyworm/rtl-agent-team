@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.5
+# rat-version: 1.0.6
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -975,6 +975,7 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
                     explicit_outputs.append(str(relative))
                     experiment_env += "export " + variable + "=" + shlex.quote(remote_outputs + "/" + str(relative)) + "\n"
     job = (experiment_start + experiment_env + "export RAT_PROJECT_ROOT=" + shlex.quote(workspace) + " RAT_REMOTE_ACTIVE=1 RAT_EXECUTION_LOCAL=1"
+           + " RAT_RERUN_COMMAND=" + shlex.quote(os.environ.get("RAT_RERUN_COMMAND", ""))
            + " RAT_RUNTIME_LIB=" + shlex.quote(remote_runtime + "/lib/tool-runner.sh")
            + " RAT_RUNTIME_HELPERS=" + shlex.quote(remote_runtime + "/lib") + "\n"
            + "cd " + shlex.quote(workspace) + " || exit 2\n"
@@ -1308,8 +1309,13 @@ def verify_run(args, root: Path, config: dict) -> int:
                      env={**os.environ, "RAT_PROJECT_ROOT": str(root)})
     reasons = []
     runtime_log = ""
+    own_options = sys.argv[1:len(sys.argv) - len(args.argv)]
+    if own_options[-1] == "--":
+        own_options.pop()
     extra = {"origin": "verify-run", "argv": list(args.argv), **git_state(root),
-             "runner_files": [str(Path(path).relative_to(root)) for path in dependencies]}
+             "runner_files": [str(Path(path).relative_to(root)) for path in dependencies],
+             # Repeats this run from the project root; the last --root counts.
+             "command": shlex.join(["python3", str(Path(__file__).resolve()), *own_options, "--root", ".", "--", *args.argv])}
     try:  # a failure after the run still finishes the record, so it never stays RUNNING
         if summary:
             stat = summary.stat() if summary.is_file() else None
