@@ -132,7 +132,17 @@ def test_sim_finds_the_filelist_and_the_bench_of_the_module(tmp_path, benches, a
     assert result.returncode == 0, result.stdout + result.stderr
     expected = ["--sim", "verilator", "--top", top, "-f", f"rtl/filelist_{filelist}.f",
                 "--outdir", "sim/build/verilator", *tail]
-    assert "".join(f"<{word}>" for word in expected) == result.stdout.strip().splitlines()[-1]
+    lines = result.stdout.strip().splitlines()
+    assert "".join(f"<{word}>" for word in expected) == lines[-1]
+    # Simulating the bench of another name than the one asked for must be visible.
+    assert any("no testbench tb_cnt_top" in line and "tb_cnt" in line for line in lines[:-1]) is (
+        args == ["TOP=cnt_top"] and top == "tb_cnt")
+
+
+def test_a_named_bench_is_never_replaced_by_another_one(tmp_path):
+    bench_project(tmp_path, BENCH)
+    result = run_make(tmp_path, "sim", "TOP=tb_cnt_top")
+    assert result.returncode != 0 and "sim/cnt_top/tb_cnt_top.sv does not exist" in result.stderr, result.stdout
 
 
 @pytest.mark.parametrize("source", ["environment", "config.mk"])
