@@ -48,8 +48,8 @@ scripts/run_sim.sh --help  # Full options
 
 # cocotb
 make -C sim/{module} sim SIM=verilator TOPLEVEL={module}_top MODULE=test_{module}
-# Fallback: SIM=icarus. Coverage of one run: add COVERAGE=1 (verilator)
-make sim_regression TOP={module}_top BLK={module} SEEDS="1 42 123" COVERAGE=1   # multi-seed
+# Fallback: SIM=icarus. Coverage of one run: add COVERAGE=1 (only verilator)
+make sim_regression PREF_SIM=verilator TOP={module}_top BLK={module} SEEDS="1 42 123" COVERAGE=1   # multi-seed
 
 # Waveform viewer (--trace writes the VCD in --outdir)
 gtkwave sim/{module}/tb_{module}.vcd

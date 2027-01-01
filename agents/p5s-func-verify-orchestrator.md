@@ -349,17 +349,17 @@ naming rule. `sim/{module}/Makefile` is a copy of
 `{plugin_root}/skills/rat-init-project/templates/cocotb-makefile`.
 
 ```bash
-# Multi-seed regression of one module. It collects coverage when the simulator is Verilator.
+# Multi-seed regression of one module. Only Verilator collects coverage; `--sim auto` can be Icarus.
 # Add --parallel N only when the user asks for it.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh \
   --tb-dir sim/{module} --module {module} --top {top} --test-module test_{module} \
-  --mode local --seeds "1 42 123 1337 65536" --sim auto
+  --mode local --seeds "1 42 123 1337 65536" --sim verilator
 
 # Merge the seeds. {run} is the directory in the "Report:" line of that regression.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh \
   --results-dir {run} --coverage-dir sim/coverage/{module}
 
-# Compare with the targets: 0 = PASS, 1 = FAIL or INCOMPLETE (a metric was not measured)
+# Compare with the targets: 0 = PASS, 1 = FAIL or INCOMPLETE (the file cannot show a targeted metric)
 python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py \
   sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 ```

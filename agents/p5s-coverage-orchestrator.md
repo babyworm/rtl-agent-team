@@ -138,7 +138,7 @@ In closure apply the audit qualification rule now. Re-run regression with new te
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Re-run the regression with the new tests ({top} = RTL top, {module}_top by the naming rule):
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh --tb-dir sim/{module} --module {module}
---top {top} --test-module test_{module},test_coverage_fill --mode local --seeds '1 42 123 1337 65536' --sim auto.
+--top {top} --test-module test_{module},test_coverage_fill --mode local --seeds '1 42 123 1337 65536' --sim verilator.
 Then merge its run directory (the Report: line) and parse merged.dat again:
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh --results-dir {run} --coverage-dir sim/coverage/{module}
 python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json

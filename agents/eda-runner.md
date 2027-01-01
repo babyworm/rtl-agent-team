@@ -78,7 +78,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
      - Icarus backend: `make SIM=icarus TOPLEVEL=<mod> MODULE=test_<mod>`
      - Verilator backend: `make SIM=<configured-cocotb-simulator> TOPLEVEL=<mod> MODULE=test_<mod> EXTRA_ARGS="--trace-fst --timing"`
      - Multi-seed: `make SIM=icarus TOPLEVEL=<mod> MODULE=test_<mod> RANDOM_SEED=42`
-     - Coverage: `make SIM=icarus TOPLEVEL=<mod> MODULE=test_<mod> COVERAGE=1`
+     - Coverage (Icarus has none): `make SIM=verilator TOPLEVEL=<mod> MODULE=test_<mod> COVERAGE=1`
      - X resolution: add `COCOTB_RESOLVE_X=RANDOM` for X-propagation handling
   5. Run the CLI command via Bash. Display the full invocation.
   6. Capture stdout and stderr. Check exit code.
