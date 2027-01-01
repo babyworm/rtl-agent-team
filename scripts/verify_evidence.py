@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.7
+# rat-version: 1.0.8
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import hashlib
+import functools
 import json
 import os
 from pathlib import Path
@@ -219,11 +220,17 @@ def live(code: str, pattern: str, absent) -> list:
     return every if branches else found
 
 
+def more_inputs(options: str) -> bool:
+    """Whether tool arguments can add files or include directories to those of the filelist."""
+    return bool(EXTRA_SOURCES.search(options)
+                or re.search(r"[$`~*?{]|\.s?v[hp]?\b|-file\b|\+incdir\+|[\s|'\"]-I", options))
+
+
 def absent_macros(codes, tool: str, options: str, filelist_defines) -> tuple:
     """A test for macros that nothing in this run defines, and whether its answer is certain."""
     defined = {value.partition("=")[0] for value in filelist_defines}
     certain = tool in PREDEFINED and not any("$" in value for value in filelist_defines) and not (
-        EXTRA_SOURCES.search(options) or re.search(r"[$`~*?{]|\.s?v[hp]?\b|-file\b|\+incdir\+|[\s|'\"]-I", options)
+        more_inputs(options)
         or (tool == "iverilog" and re.search(r"[\s|'\"]-[cfly]\S", options)))
     for code in codes:
         definitions = HDL_DEFINE.findall(code)
@@ -545,9 +552,153 @@ def filelist_entries(path: Path, resolve, joined: bool = False, active: tuple = 
             yield "", [source], [str(source)]
 
 
+@functools.lru_cache(maxsize=None)
+def readable_file(file: str) -> Path | None:
+    return Path(file).resolve() if os.path.isfile(file) and os.access(file, os.R_OK) else None
+
+
+def readable(name: str, folders):
+    """Yield the files that an include of name can mean, in the order of folders."""
+    return filter(None, (readable_file(os.path.join(folder, name)) for folder in folders if folder))
+
+
+def include_copies(name: str, path: Path, directories, cwd: Path | None = None, passed=None) -> dict[str, Path | None]:
+    """The file that each group of tools reads by default for an include in path, as measured with those tools.
+    Icarus and Verilator do not look beside path. passed holds the directories that they get, if not all."""
+    def first(folders) -> Path | None:
+        return next(readable(name, folders), None)
+    beside, searched, here = first([path.parent]), first(directories), first([cwd])
+    given = searched if passed is None else first(passed)
+    return {"Icarus": here or given, "Verilator": given or here, BESIDE_FIRST: beside or searched}
+
+
+BESIDE_FIRST = "slang, sv2v, Yosys and svlens"
+
+
+def include_sites(path: Path, *search) -> list[tuple]:
+    """(match, copies) of every include in path. Its name is None if a macro forms it."""
+    if "`include" not in path.read_text(errors="replace"):
+        return []
+    return [(match, include_copies(match["name"], path, *search) if match["name"] else {})
+            for match in re.finditer(INCLUDE, hdl_code(path), re.M)]
+
+
+def different(files, texts: dict[Path, str]) -> bool:
+    """Whether the text of files differs; texts keeps what was read."""
+    if len(files) > 1:
+        texts.update((file, source_digest(file)) for file in files if file not in texts)
+    return len({texts[file] for file in files}) > 1 if len(files) > 1 else False
+
+
+def header_conflicts(root: Path, sites: dict[Path, list], texts: dict[Path, str]) -> list[str]:
+    """One note for each include for which the tools read files with different contents."""
+    def show(path: Path) -> str:
+        return str(path.relative_to(root) if path.is_relative_to(root) else path)
+    found: dict[tuple, list[Path]] = {}
+    for path, includes in sites.items():
+        for match, copies in includes:
+            if len(set(copies.values()) - {None}) > 1:
+                users = found.setdefault((match["name"], *copies.items()), [])
+                if path not in users:
+                    users.append(path)
+    notes = []
+    for (name, *copies), users in found.items():
+        if not different({file for _, file in copies if file}, texts):
+            continue
+        readers: dict[Path, list[str]] = {}
+        for reader, file in copies:
+            if file:
+                readers.setdefault(file, []).append(reader)
+        notes.append(f'by default, `include "{name}" in {name_list(list(map(show, users)))} is a different file for '
+                     "different tools: " + "; ".join(f"{show(file)} for {', '.join(names)}" for file, names in readers.items())
+                     + ". Rename one, with its include guard and macros, so that simulation, lint and synthesis use the "
+                     "same file")
+    return notes[:10] + ([f"{len(notes) - 10} more includes are different files for different tools"] if notes[10:] else [])
+
+
+def declared_includes(root: Path) -> list[str]:
+    config = root / "rat_config.json"
+    declared = json.loads(config.read_text()).get("verification", {}).get("include_dirs", []) if config.is_file() else []
+    if not isinstance(declared, list) or not all(isinstance(value, str) for value in declared):
+        raise ValueError("verification.include_dirs must be a list of paths")
+    return declared
+
+
+def header_use(root: Path, sources, search: tuple, fallback, options: str, defines, filelist_args, files) -> tuple:
+    """(notes on includes that tools resolve differently, {header that the simulator did not read: the one that it did}).
+
+    This only reports and takes away: the inputs of a run do not depend on it, and a doubt leaves the second empty.
+    """
+    directories, cwd, listed = search
+    tool, _, arguments = options.partition("|")
+    # The simulator whose include files are known: run_sim.sh names no directory but those of the filelist. Verilator
+    # can load a module, with its includes, from a -y directory; Icarus gets such a directory as -I.
+    reader = {"iverilog": "Icarus", "verilator": "Verilator"}.get(tool)
+    if more_inputs(options) or "relative-include" in arguments or reader == "Verilator" and "-y" in filelist_args:
+        reader = None
+    where = directories, cwd, [] if reader and not listed else None
+    sites: dict[Path, list] = {}
+
+    def every(name: str, path: Path, copies: dict) -> list[Path]:
+        return list(dict.fromkeys(filter(None, (fallback(name, path), *copies.values()))))
+
+    def simulated(name: str, path: Path, copies: dict) -> list[Path]:
+        return [copies[reader]] if reader and copies[reader] else every(name, path, copies)
+
+    def reach(choose, alive=None) -> dict[Path, None]:
+        """The compiled files and all that choose follows from there, by the includes in alive if given."""
+        found = dict.fromkeys(path for path in sources if path.suffix.lower() not in (".c", ".cc", ".cpp", ".cxx"))
+        queue = list(found)
+        for path in queue:  # grows by the includes
+            if path not in sites:
+                sites[path] = include_sites(path, *where)
+            for match, copies in sites[path]:
+                if match["name"] and (alive is None or match.start() in alive[path]):
+                    new = [file for file in choose(match["name"], path, copies) if file not in found]
+                    found.update(dict.fromkeys(new))
+                    queue.extend(new)
+        return found
+
+    try:
+        reachable, read = reach(every), reach(simulated)
+        by_name = {name: list(readable(name, [*directories, cwd])) for name in {
+            match["name"] for path in reachable for match, _ in sites[path] if match["name"]}}
+        rivals = {(path, match.start()): {*readable(match["name"], [path.parent]), *by_name[match["name"]]}
+                  for path in reachable for match, _ in sites[path] if match["name"]}
+        texts: dict[Path, str] = {}
+        if not any(different(files, texts) for files in rivals.values()):
+            return [], {}
+        unknown = {path for path in sites for match, copies in sites[path]
+                   if not match["name"] or match["start"] is None and not every(match["name"], path, copies)}
+        alive = None
+        if options and not unknown:
+            absent, certain = absent_macros([hdl_code(path) for path in sorted({*files, *sites})],
+                                            tool, options, defines)
+            if not certain or "-y" in filelist_args:
+                absent = lambda macro: False  # noqa: E731
+            alive = {path: {match.start() for match in live(hdl_code(path), INCLUDE, absent)} if sites[path] else set()
+                     for path in sites}
+        active = reach(every, alive)
+        used = {path: [site for site in sites[path] if alive is None or site[0].start() in alive[path]] for path in active}
+        shadowed = {}
+        if reader and not unknown & read.keys():
+            # On a file system that ignores case, one file can have two names.
+            same = {(info.st_dev, info.st_ino) for info in map(os.stat, read)}
+            # Files that the simulator did not read, because it found another one of the same name first.
+            shadowed = {file: copies[reader] for path in active for match, copies in used[path]
+                        if match["name"] and copies[reader] in read for file in rivals[path, match.start()]
+                        if file not in read and different({file, copies[reader]}, texts)
+                        and (os.stat(file).st_dev, os.stat(file).st_ino) not in same}
+        return header_conflicts(root, used, texts), shadowed
+    except OSError:  # a copy that cannot be read
+        return [], {}
+
+
 def source_paths(root: Path, sources: list[str], filelist: str = "", details: dict | None = None,
-                 extra_includes: list[str] | None = None, options: str | None = None) -> list[Path]:
-    """Every input of a run. options holds all defines and tool arguments as "<tool>|..."; None if unknown."""
+                 extra_includes: list[str] | None = None, options: str | None = None,
+                 cwd: Path | None = None) -> list[Path]:
+    """Every input of a run. options holds all defines and tool arguments as "<tool>|..."; None if unknown.
+    cwd is the directory that the simulator runs in."""
     paths: set[Path] = set()
     include_dirs: list[Path] = []
     ordered_sources: list[Path] = []
@@ -578,11 +729,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
             else:
                 [add_include(directory) for directory in values]
 
-    declared=[]
-    config=root/"rat_config.json"
-    if config.is_file(): declared=json.loads(config.read_text()).get("verification",{}).get("include_dirs",[])
-    if not isinstance(declared,list) or not all(isinstance(value,str) for value in declared):
-        raise ValueError("verification.include_dirs must be a list of paths")
+    declared = declared_includes(root)
     uvm=os.environ.get("UVM_HOME")
     if uvm and (Path(uvm)/"src").is_dir(): declared.append(str(Path(uvm)/"src"))
     [add_include(resolve(path, root)) for path in [*(extra_includes or []),*declared]]
@@ -593,12 +740,13 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
     if details is not None:
         details.update(sources=ordered_sources, includes=include_dirs.copy(),
                        defines=defines, filelists=sorted(filelists), filelist_args=filelist_args)
+    search = include_dirs.copy()
     # Include files can themselves include another file. Hash their complete
     # search directories conservatively rather than attesting only to the DUT.
     [add_include(path.parent) for path in ordered_sources if path.suffix in (".sv", ".v")]
     for directory in include_dirs:
         for pattern in ("*.svh", "*.vh"):
-            paths.update(path.resolve() for path in directory.rglob(pattern) if path.is_file())
+            paths.update(path.resolve() for path in directory.rglob(pattern) if os.path.isfile(path))
     def find_include(name: str, path: Path) -> Path | None:
         candidates = [path.parent / name] + [directory / name for directory in include_dirs]
         return next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
@@ -650,6 +798,9 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
                 hdl[path] = None
                 compiled.extend(includes[path])
         details["hdl_files"] = None if unknown & hdl.keys() else list(hdl)
+        details["header_conflicts"], details["shadowed"] = header_use(
+            root, ordered_sources, (search, cwd, bool(filelist)), find_include, options or "", defines, filelist_args, includes)
+        details["shadowed"] = {path: read for path, read in details["shadowed"].items() if path in paths}
     return sorted(paths)
 
 
@@ -694,7 +845,13 @@ def inputs(args) -> int:
             if any(character in str(value) for character in ("\n", "\r", "\t")):
                 raise ValueError("input paths cannot contain control characters")
             print(key + "\t" + str(value))
+    warn(details["header_conflicts"])
     return 0
+
+
+def warn(notes) -> None:
+    for note in notes:
+        print("WARNING: " + note, file=sys.stderr)
 
 
 def flatten(args) -> int:
@@ -718,6 +875,21 @@ def flatten(args) -> int:
             sources[values[0]] = None
         elif kind != "-f":
             includes.update(dict.fromkeys(values))
+    sites: dict[Path, list] = {}
+    # The directories in the project settings go to simulation and lint only, but there they decide.
+    try:
+        settings = [path for path in (root / name for name in declared_includes(root)) if os.path.isdir(path)]
+    except (AttributeError, OSError, ValueError):  # synthesis does not need them
+        settings = []
+    try:
+        pending = [*sources, *(path.resolve() for path in map(Path, args.source) if path.is_file())]
+        for path in pending:  # grows by the includes
+            if path not in sites:
+                sites[path] = include_sites(path, [*settings, *includes])
+                pending.extend(file for _, copies in sites[path] for file in copies.values() if file)
+        warn(header_conflicts(root, sites, {}))
+    except OSError:  # the tool itself reports a file that cannot be read
+        pass
     for name, values in (("defines", last_definitions(defines)), ("includes", includes), ("sources", sources)):
         for value in map(str, values):
             if any(character in value for character in "\0\n\r\t"):
@@ -820,11 +992,12 @@ def begin_record(args) -> Path:
         sources = build["sources"]
         identity = build.get("source_identity", {})
         unreached = build.get("not_exercised")
-        settings = {key: build[key] for key in ("filelist_defines", "search", "hdl_files") if key in build}
+        settings = {key: build[key] for key in ("filelist_defines", "search", "hdl_files", "header_conflicts", "shadowed") if key in build}
     else:
         details: dict = {}
+        options = getattr(args, "options", None)
         paths = source_paths(root, args.source, args.filelist, details, extra_includes=args.include_dir,
-                             options=getattr(args, "options", None))
+                             options=options, cwd=outdir if options else None)  # run_sim.sh compiles in outdir
         arguments = details["filelist_args"]
         settings = {"filelist_defines": details["defines"],
                     "search": [*map(str, details["includes"]), *(option + " " + value for option, value in
@@ -837,6 +1010,13 @@ def begin_record(args) -> Path:
             sources[str(dependency)] = digest(dependency)
         identity = source_identity(sources)
         unreached = record_not_exercised(root, args, paths, details)
+        def show(path: Path) -> str:
+            return str(path.relative_to(root) if path.is_relative_to(root) else path)
+        if details["header_conflicts"]:
+            settings["header_conflicts"] = details["header_conflicts"]
+        # Verilator may have loaded a module, with its includes, that is in no list.
+        if args.tool != "verilator" or unreached is not None:
+            settings["shadowed"] = {show(path): show(read) for path, read in details["shadowed"].items()}
     if not sources:
         raise ValueError("simulation evidence requires identifiable source inputs")
     record = {"schema_version": 1, "run_id": uuid.uuid4().hex, "root": str(root),
@@ -1004,6 +1184,10 @@ def finish(args) -> int:
     if verdict == "PASS" and record.get("not_exercised"):
         print(f"[{getattr(args, 'label', 'run_sim')}] not verified by this run, because {record['top']} never "
               f"instantiates {name_list(record['not_exercised'])}")
+    encoding = sys.stdout.encoding or "utf-8"
+    for note in record.get("header_conflicts", ()):  # a name that the locale cannot print must not end a passing run
+        note = note.encode(encoding, "backslashreplace").decode(encoding)
+        print(f"[{getattr(args, 'label', 'run_sim')}] WARNING: {note}")
     print(f"[{getattr(args, 'label', 'run_sim')}] verdict={verdict}; evidence={target}")
     return args.exit_code if args.exit_code else (0 if verdict in ("PASS", "COMPILED") else 3)
 
@@ -1241,6 +1425,9 @@ def built_later(failure: dict, record: dict) -> bool:
                 or failure.get("runtime_args", "") != record.get("runtime_args", "")
                 or not set(failure.get("seeds") or [None]) <= set(record.get("seeds") or [None])
                 or not native <= linked
+                # The other simulator can read other headers.
+                or record["tool"] != failure["tool"] and "shadowed" in failure and "shadowed" in record
+                and failure["shadowed"].keys() != record["shadowed"].keys()
                 # A forgotten C++ main drives the DUT; one added to a bench replaces that bench.
                 or not undriven_top(failure) and any(
                     re.search(r"\bmain\s*\(", Path(name).read_text(errors="replace")) for name in linked - native)
@@ -1269,7 +1456,8 @@ def built_later(failure: dict, record: dict) -> bool:
 def assess_records(tracked: set[str], records: list, unused: dict | None = None) -> tuple[set[str], list, list]:
     """Clear current files with an intact PASS and no unresolved failed case.
 
-    unused collects files that a current PASS compiled but did not exercise, with that run's top.
+    unused collects files that a current PASS did not exercise: that run's top and, if the simulator
+    read another file of the same name, that file.
     """
     remaining = set(tracked)
     used = []
@@ -1313,9 +1501,11 @@ def assess_records(tracked: set[str], records: list, unused: dict | None = None)
                         legacy_key = (legacy_case, seed)
                         legacy_passed_at[legacy_key] = max(legacy_passed_at.get(legacy_key, 0), record.get("started_at", 0))
                 # A rerun resolves its failed case above even when it exercises none of the tracked files.
+                unread = {str(Path(record["root"]) / name): read for name, read in record.get("shadowed", {}).items()}
+                used_here = exercised(record, hit) - unread.keys()
                 if unused is not None:
-                    unused.update(dict.fromkeys(hit - exercised(record, hit), record.get("top")))
-                hit = exercised(record, hit)
+                    unused.update({path: (record.get("top"), unread.get(path, "")) for path in hit - used_here})
+                hit = used_here
                 if remaining & hit:
                     used.append((record, remaining & hit))
                     remaining -= hit
@@ -1492,6 +1682,8 @@ def main() -> int:
     entries = sub.add_parser("flatten")
     entries.add_argument("--root", required=True)
     entries.add_argument("--filelist", required=True)
+    entries.add_argument("--source", action="append", default=[],
+                         help="a file that the tool reads besides the filelist; only its includes are checked")
     alone = sub.add_parser("undriven")
     alone.add_argument("--snapshot", required=True)
     dump = sub.add_parser("waveform")

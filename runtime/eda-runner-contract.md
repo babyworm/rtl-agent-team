@@ -158,6 +158,20 @@ preprocessor; unsupported or unresolved filelist syntax fails with a diagnostic.
 A missing include file is accepted only in a branch that `run_sim.sh` certainly compiles
 out, because no source, define, tool argument or simulator defines its macro. Callers that
 cannot name their options get the diagnostic.
+Tools search for an include file in different orders. Icarus: working directory, then
+`+incdir+`. Verilator: `+incdir+`, then working directory. slang, sv2v and svlens: beside
+the including file, then `+incdir+`. Yosys: working directory, then as slang. If they reach
+files with different contents, a WARNING names both; make the design use one file. A renamed
+header also needs its own include guard and macro names.
+A `run_sim.sh` record with Icarus or Verilator does not cover a header when the simulator
+finds another one of the same name first. Exceptions, where both can count: a tool argument
+that adds files or changes the include search, an include that a macro names, and, with
+Verilator, `-y`, a macro that joins names or an unlisted module file in an include directory.
+A PASS can also cover headers in the include directories that no active include reaches.
+An include in a branch that is not certainly compiled out counts as active.
+A header in the output directory that hides another copy is no input of the record: a PASS
+does not clear an edit of it, and changing it does not make the PASS stale. It is an input if
+it is a `.svh` or `.vh` file and that directory also holds a source or is an include directory.
 RUNNING evidence identifies the host/process and its start identity; a live local
 run does not expire solely because it has exceeded an arbitrary freshness window.
 

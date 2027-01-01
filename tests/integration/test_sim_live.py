@@ -764,3 +764,23 @@ class TestVerdictLive:
         result, _ = simulate(*args, "-D", "VENDOR_X")
         assert result.returncode != 0 and "unresolved include 'vendor_x_cells.svh'" in result.stderr
         assert "verification.include_dirs" in result.stderr
+
+
+# Every copy of defs.svh prints its own name, so the output tells which one the simulator read.
+@pytest.mark.parametrize("folders", [("rtl", "inc"), ("rtl", "inc", "sim/tb"), ("rtl", "sim/tb"), ("inc", "sim/tb")],
+                         ids="+".join)
+def test_evidence_names_the_header_that_the_simulator_read(simulate, folders):
+    root = simulate.root
+    for folder in ("rtl", "inc", "sim/tb"):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+        if folder in folders:
+            (root / folder / "defs.svh").write_text(f'`define COPY "{folder}"\n')
+    (root / "rtl/dut.sv").write_text('`include "defs.svh"\nmodule dut; initial $display("copy=%s", `COPY); endmodule\n')
+    (root / "sim/tb/tb.sv").write_text(
+        'module tb; dut u_dut (); initial begin #1 $display("RAT_SIM_PASS"); $finish; end endmodule\n')
+    (root / "all.f").write_text("+incdir+inc\nrtl/dut.sv\nsim/tb/tb.sv\n")
+    result, record = simulate("--top", "tb", "--outdir", "sim/tb", "-f", "all.f")
+    assert result.returncode == 0 and record["verdict"] == "PASS", result.stdout + result.stderr
+    read = re.search(r"copy=\s*(\S+)", result.stdout)[1] + "/defs.svh"
+    assert record["shadowed"] == {f"{folder}/defs.svh": read for folder in folders if f"{folder}/defs.svh" != read}
+    assert result.stdout.count('[run_sim] WARNING: by default, `include "defs.svh" in rtl/dut.sv') == 1

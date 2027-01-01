@@ -7,6 +7,41 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.6] - 2027-01-01
+
+- An edited header no longer counts as verified by a run that read another header of the
+  same name. With `rtl/defs.svh` beside `rtl/dut.sv` and `inc/defs.svh` in an `+incdir+`
+  directory, Icarus and Verilator read `inc/defs.svh`, but their PASS also cleared an edit
+  of `rtl/defs.svh`. The Stop gate now keeps that file and names the header that the run
+  finds. Copies that differ only in comments count as one. This applies to `run_sim.sh`
+  with Icarus or Verilator, when all sources and includes are known. As before, the PASS
+  can clear both headers with another simulator, a tool argument that adds files or changes
+  the include search, an include that a macro names, and, with Verilator, `-y` in the
+  filelist, a macro that joins names or a module file in an include directory that the
+  filelist does not name.
+- When the records show that Icarus and Verilator read different headers for an `include`, a
+  PASS of one no longer resolves a failed build of the other. Run the failed simulator again.
+  The records show it for `.svh` and `.vh` headers.
+- Simulation, lint, CDC, equivalence and synthesis with a filelist print a warning when
+  tools would read different files for the same `include`. Icarus and Verilator search the
+  `+incdir+` directories and the output directory, not the directory of the including file.
+  slang, sv2v and svlens look there first, and Yosys does after its working directory. So
+  simulation can pass with one header while synthesis uses the other. Simulation prints the
+  warning beside the verdict. The other scripts also warn for an `include` in a branch that
+  is compiled out. The run does not stop.
+
+## [1.1.5] - 2027-01-01
+
+- `rtl-p5s-coverage-analyze` has three modes. `closure` (default) compares the approved
+  spec with the bins and checks, fills the gaps and measures once. `audit` writes only a
+  report and needs no coverage data. `fill` targets the measured gaps only.
+- New `verification.qualification` in `rat_config.json`: `targeted` (default), `full` or
+  `off`. Phase 5 can have a worker without context read a checker back before it is compared
+  with the requirement, and can test the checker with one RTL mutation.
+- New `scripts/qualify_checker.py` runs a simulation on a clean copy and on a copy with one
+  RTL edit, and reports whether the chosen `RAT_CHECK_POINT` finds the edit.
+- After a bug fix passes, the bugfix flow can also test the legal cases next to the bug.
+
 ## [1.1.4] - 2026-12-31
 
 - `run_syn.sh`, `run_conformal.sh` and `run_formality.sh` read a filelist with the same
