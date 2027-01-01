@@ -14,7 +14,7 @@ The full flow produces design documents, RTL and testbenches, then records the v
 
 **Check your EDA environment before starting a design.** Lint, simulation, and synthesis can produce verification evidence only when the tools required for that phase actually run. The plugin's hooks and helpers need Python 3.9 or newer; `rat-setup` and `rat-doctor` check it. [EDA setup guide](plugin_docs/eda-setup-guide.md)
 
-In Claude Code, install the published plugin (v1.1.7):
+In Claude Code, install the published plugin (v1.1.8):
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -96,6 +96,12 @@ in one pass. Use `--mode audit` for a report without simulation, or
 Claude Code is the reference host for the full pipeline, including phase teams
 and Stop hooks. In a local checkout, Codex and Grok can read the Claude
 marketplace. Give the host the RTL project as its working directory.
+
+Codex (measured with 0.180.0) ties the approval of hooks to the files of the
+plugin. After each plugin update, open `/hooks` in Codex, review the hooks and
+approve them again. Until then every hook fails with `plugin contents changed; hook approval required`,
+or with `No such file or directory` if the update came during a turn. No hook
+runs in that time, so the Stop gates do not check RTL changes.
 
 For Gemini CLI or Antigravity, export the skills and bundled EDA runners to a
 new directory outside the checkout. The exporter uses Python and npm and works

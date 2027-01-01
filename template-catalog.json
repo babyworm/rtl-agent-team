@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.4",
-      "sha256": "3832447851e6864701f0865734e0246baec3569346ce36278323f9c26d27110c"
+      "version": "1.0.5",
+      "sha256": "535f9537b6a47c928f3115298fc2474fa70b915c15e9685e5cdd4e6823f06f73"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -26,8 +26,8 @@
       "sha256": "ae57bdc85b5cbb8cdae8e8ba09570d0a6229042fcc69a7b987a0d03a28e20495"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.8",
-      "sha256": "4f3d975af69acfdbbfbc6346a0bc34fc50965ce7452eba5918f029a1db5139ee"
+      "version": "1.0.9",
+      "sha256": "f1c99bc38ac95e294419b2dc4fca8dd721b8bc84eccaf270d5db37cad027bca9"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.6",
