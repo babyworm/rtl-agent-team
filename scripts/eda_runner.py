@@ -868,6 +868,11 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
         cleanup.callback(release)
     elif remote("mkdir -p " + shlex.quote(workspace), "mkdir"):
         return 2
+    # The tools on the host name the physical directory, which a symbolic link in the workspace hides.
+    physical = subprocess.run([*ssh, "cd " + shlex.quote(workspace) + " && pwd -P"],
+                              capture_output=True, text=True, timeout=30).stdout.splitlines()[-1:]
+    if physical and physical[0].startswith("/"):
+        workspace = physical[0]
     transport, remote_operand = rsync_transport(ssh_options)
     manifest = upload_manifest(root, inputs, settings.get("inputs", []))
     mode = settings.get("results", "experiment")

@@ -529,6 +529,48 @@ def test_a_remote_record_has_the_local_command(remote_simulation):
         f"{RUNNER.with_name('run_sim.sh')} --top sample --define LABEL=a sample.v --sim iverilog")
 
 
+@pytest.mark.parametrize("backend", ["ssh", "lsf"])
+@pytest.mark.parametrize("arguments,output", [((), "sim/build"), (("--outdir", "sim/cnt"), "sim/cnt")])
+def test_a_workspace_behind_a_symbolic_link_records_evidence(remote_simulation, backend, arguments, output):
+    """The tools on the host name the physical directory; fetch and clean still find the same one."""
+    root, remote, run = remote_simulation
+    (remote / "disk").mkdir(parents=True)
+    (remote / "link").symlink_to("disk")
+    result = run(remote / "link/my ws", *arguments, backend=backend)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = last_record(root)
+    experiment = root / "experiment" / record["experiment_id"]
+    assert record["verdict"] == "PASS" and record["outdir"] == str(experiment / output)
+    assert str(root / "sample.v") in record["sources"]
+    folder = remote / "disk/my ws/.rat/experiments" / experiment.name
+    assert not (folder / "active").exists()
+    late = folder / "work/experiment" / experiment.name / output / "late.txt"
+    late.write_text("left on the host")
+    env = {**os.environ, "PATH": f"{root.parent / 'bin'}:{os.environ['PATH']}"}
+
+    def command(*options):
+        return subprocess.run([sys.executable, str(RUNNER), *options], cwd=root, env=env, capture_output=True, text=True,
+                              timeout=30)
+
+    fetched = command("fetch", "--root", ".", "--experiment", experiment.name, f"{output}/late.txt")
+    assert fetched.returncode == 0 and (experiment / output / "late.txt").is_file(), fetched.stderr
+    cleaned = command("clean", "--root", ".", "--experiment", experiment.name)
+    assert cleaned.returncode == 0 and not folder.exists(), cleaned.stderr
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+def test_results_merged_from_behind_a_symbolic_link_record_evidence(remote_simulation):
+    root, remote, run = remote_simulation
+    (remote / "disk").mkdir(parents=True)
+    (remote / "link").symlink_to("disk")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    result = run(remote / "link/ws", results="merge")
+    assert result.returncode == 0, result.stdout + result.stderr
+    record = last_record(root)
+    assert record["verdict"] == "PASS" and record["outdir"] == str(root / "sim/build")
+    assert str(root / "sample.v") in record["sources"]
+
+
 def test_clean_removes_finished_experiments_on_both_sides(remote_project):
     root, remote, _, env = remote_project
     (root / "rat_config.json").write_text(json.dumps({"execution": {

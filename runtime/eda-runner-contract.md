@@ -34,7 +34,8 @@ never in prompts or recorded environment dumps.
 Remote execution additionally needs `execution.host`, an absolute
 `execution.workspace`, and `execution.outputs` (project-relative paths). LSF uses
 the same SSH host and accepts an optional `execution.queue`. Missing remote
-settings are errors; the runner never silently falls back to a local tool.
+settings are errors; the runner never silently falls back to a local tool. The workspace
+may be behind a symbolic link: the run uses its physical path, as the login host names it.
 
 ## Execution
 
