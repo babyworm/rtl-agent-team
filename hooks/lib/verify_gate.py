@@ -161,7 +161,7 @@ def decide(root: Path, state: Path, plugin: str) -> dict[str, str]:
     if running_cover(resolved, tracked, state / "verify-runs"):
         return {"VG_ACTION": "continue"}  # a live run covers every file; its completion decides
     failures: list[tuple[dict, str | None]] = []
-    unused: dict[str, str] = {}
+    unused: dict[str, tuple[str, str]] = {}
     remaining, used = clearing(resolved, tracked, state / "verify-evidence.json", failures, unused)
     if not remaining or (state / "rtl-verify-waiver").exists():
         notice = "" if remaining else cleared_notice(resolved, used)  # before cleanup, so a failure keeps tracking
@@ -173,11 +173,12 @@ def decide(root: Path, state: Path, plugin: str) -> dict[str, str]:
     runner = shq(plugin + "/scripts/eda_runner.py")
     evidence = shq(str(state / "verify-evidence.json"))
     retry = f"Rerun the unresolved failing case(s): {failed_case_labels(failures)}. " if failures else ""
-    idle: dict[str, list[str]] = {}
+    idle: dict[tuple[str, str], list[str]] = {}
     for path in sorted(remaining & unused.keys()):
         idle.setdefault(unused[path], []).append(relative(resolved, path))
-    idle_note = "".join(f"The passing run of {top} compiles but never instantiates {name_list(names)}. "
-                        for top, names in idle.items())
+    idle_note = "".join(f"The passing run of {top} finds {read} instead of {name_list(names)}. " if read else
+                        f"The passing run of {top} compiles but never instantiates {name_list(names)}. "
+                        for (top, read), names in idle.items())
     message = (
         f"[RTL Verify Gate BLOCKED] {count} RTL {'file needs' if count == 1 else 'files need'} "
         f"passing functional verification: {files}. {idle_note}{retry}"

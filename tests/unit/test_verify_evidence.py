@@ -1179,3 +1179,279 @@ def test_filelist_inputs_accept_an_inactive_include_with_known_options(tmp_proje
     assert subprocess.run(command, capture_output=True).returncode == 2
     known = subprocess.run([*command, "--options", ICARUS], capture_output=True, text=True)
     assert known.returncode == 0 and "sim/tb.sv" in known.stdout, known.stderr
+
+
+TWO_HEADERS = {"rtl/dut.sv": '`include "defs.svh"\nmodule dut; endmodule\n', "rtl/defs.svh": "`define W 1\n",
+               "inc/defs.svh": "`define W 2\n", "sim/tb.sv": "module tb; dut u_dut (); endmodule\n",
+               "top.f": "+incdir+inc\nrtl/dut.sv\nsim/tb.sv\n"}
+
+
+def two_headers(root, tool="iverilog", arguments="", code=0, **files):
+    """A finished run over TWO_HEADERS; run_sim.sh passes these flags."""
+    write_files(root, {**TWO_HEADERS, **files})
+    context = f"{tool}|tb|||0||{arguments}" + {"iverilog": "|-s tb", "vcs": "|-top tb"}.get(tool, "")
+    write_files(root, {"out/tb": ""})  # the compiled simulation
+    path, _ = begin_run(root, "--tool", tool, "--filelist", "top.f", "--context", context, "--options", context,
+                        "--artifact", str(root / "out/tb"), sources=("sim/tb.sv",))
+    return finish_run(path, root, code)
+
+
+def edited(root, *names):
+    track = root / ".rat/state/rtl-modified-files.txt"
+    track.write_text("".join(name + "\n" for name in names))
+    return stop(root)
+
+
+@pytest.mark.parametrize("tool", ["iverilog", "verilator"])
+def test_a_header_that_the_simulator_did_not_read_stays_unverified(tmp_project, tool):
+    record = two_headers(tmp_project, tool)
+    assert record["shadowed"] == {"rtl/defs.svh": "inc/defs.svh"} and len(record["header_conflicts"]) == 1
+    blocked = edited(tmp_project, "rtl/dut.sv", "rtl/defs.svh", "inc/defs.svh")
+    assert "1 RTL file needs passing functional verification: rtl/defs.svh." in blocked["reason"]
+    assert "The passing run of tb finds inc/defs.svh instead of rtl/defs.svh. " in blocked["reason"]
+    assert edited(tmp_project, "rtl/dut.sv", "inc/defs.svh") == {"continue": True}
+
+
+def test_the_output_directory_is_searched_first_by_icarus_only(tmp_project):
+    bench = {"out/defs.svh": "`define W 3\n"}
+    assert two_headers(tmp_project, "iverilog", **bench)["shadowed"] == {
+        "inc/defs.svh": "out/defs.svh", "rtl/defs.svh": "out/defs.svh"}
+    record = two_headers(tmp_project, "verilator", **bench)
+    assert record["shadowed"] == {"rtl/defs.svh": "inc/defs.svh"}  # out/ is no input of this run
+    assert not any("/out/" in name for name in record["sources"])
+    assert ("out/defs.svh for Icarus; inc/defs.svh for Verilator; rtl/defs.svh for slang, sv2v, Yosys and svlens"
+            in record["header_conflicts"][0])
+
+
+@pytest.mark.parametrize("tool,arguments", [("vcs", ""), ("iverilog", "-Iother"), ("iverilog", "-grelative-include"),
+                                            ("verilator", "-y other")])
+def test_an_unknown_search_order_claims_no_unread_header(tmp_project, tool, arguments):
+    record = two_headers(tmp_project, tool, arguments)
+    assert not record.get("shadowed") and record["header_conflicts"]
+    assert edited(tmp_project, "rtl/defs.svh") == {"continue": True}
+
+
+def test_equal_copies_and_a_macro_include_claim_no_unread_header(tmp_project):
+    record = two_headers(tmp_project, **{"inc/defs.svh": TWO_HEADERS["rtl/defs.svh"]})
+    assert record["shadowed"] == {} and "header_conflicts" not in record
+    record = two_headers(tmp_project, **{"sim/tb.sv": "`include `FILE\n" + TWO_HEADERS["sim/tb.sv"]})
+    assert record["shadowed"] == {} and "hdl_files" not in record and record["header_conflicts"]
+
+
+def test_a_failure_does_not_hold_a_header_that_it_did_not_read(tmp_project):
+    two_headers(tmp_project, code=1)
+    assert "rtl/defs.svh" not in (blocked := edited(tmp_project, "inc/defs.svh"))["reason"]
+    assert "inc/defs.svh" in blocked["reason"]
+
+
+def test_a_rerun_of_the_compiled_simulation_keeps_the_unread_headers(tmp_project):
+    first = two_headers(tmp_project)
+    path, _ = begin_run(tmp_project, "--run-only", "--context", first["context"])
+    record = finish_run(path, tmp_project)
+    assert record["shadowed"] == first["shadowed"] and record["header_conflicts"] == first["header_conflicts"]
+
+
+def test_finish_names_the_conflict_beside_the_verdict(tmp_project):
+    write_files(tmp_project, TWO_HEADERS)
+    path, _ = begin_run(tmp_project, "--filelist", "top.f", sources=("sim/tb.sv",))
+    log = tmp_project / "run.log"
+    log.write_text("RAT_SIM_PASS\n")
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot",
+                             str(path), "--log", str(log), "--exit-code", "0"], capture_output=True, text=True)
+    warning, verdict = result.stdout.splitlines()[-2:]
+    assert warning.startswith('[run_sim] WARNING: by default, `include "defs.svh" in rtl/dut.sv is a different file')
+    assert verdict.startswith("[run_sim] verdict=PASS")
+
+
+def test_a_linked_header_is_known_by_the_name_in_the_include(tmp_project):
+    write_files(tmp_project, {"cfg/wide.svh": "`define W 2\n"})
+    (tmp_project / "inc").mkdir()
+    (tmp_project / "inc/defs.svh").symlink_to("../cfg/wide.svh")
+    record = two_headers(tmp_project, **{"inc/defs.svh": "`define W 2\n"})
+    assert record["shadowed"] == {"rtl/defs.svh": "cfg/wide.svh"}
+
+
+def test_copies_that_differ_in_a_comment_are_the_same_header(tmp_project):
+    record = two_headers(tmp_project, **{"rtl/defs.svh": "// (c) team\n" + TWO_HEADERS["inc/defs.svh"]})
+    assert record["shadowed"] == {} and "header_conflicts" not in record
+
+
+def test_an_include_that_is_compiled_out_reads_no_header(tmp_project):
+    dut = "`ifdef FPGA\n" + TWO_HEADERS["rtl/dut.sv"].replace("\n", "\n`endif\n", 1)
+    record = two_headers(tmp_project, **{"rtl/dut.sv": dut})
+    assert record["shadowed"] == {} and "header_conflicts" not in record
+    record = two_headers(tmp_project, **{"rtl/dut.sv": "`define FPGA\n" + dut})
+    assert record["shadowed"] and record["header_conflicts"]
+
+
+def test_equal_wrapper_headers_do_not_hide_a_conflict_below_them(tmp_project):
+    wrapper = '`include "cfg.svh"\n'
+    record = two_headers(tmp_project, **{"rtl/defs.svh": wrapper, "inc/defs.svh": wrapper,
+                                         "rtl/cfg.svh": "`define W 1\n", "inc/cfg.svh": "`define W 2\n"})
+    assert record["shadowed"] == {"rtl/cfg.svh": "inc/cfg.svh"}
+    note, = record["header_conflicts"]
+    assert '`include "cfg.svh" in rtl/defs.svh is' in note
+
+
+def test_a_library_directory_hides_the_unread_header_from_verilator_only(tmp_project):
+    files = {"top.f": "-y lib\n" + TWO_HEADERS["top.f"], "lib/cell.v": "module cell1; endmodule\n"}
+    assert two_headers(tmp_project, "iverilog", **files)["shadowed"] == {"rtl/defs.svh": "inc/defs.svh"}
+    assert not two_headers(tmp_project, "verilator", **files).get("shadowed")
+
+
+@pytest.mark.parametrize("tool", ["iverilog", "verilator"])
+def test_without_a_filelist_the_simulator_gets_no_include_directory(tmp_project, tool):
+    write_files(tmp_project, {**TWO_HEADERS, "out/defs.svh": "`define W 3\n",
+                              "rat_config.json": '{"verification": {"include_dirs": ["inc"]}}'})
+    context = f"{tool}|tb|||0||" + ("|-s tb" if tool == "iverilog" else "")
+    _, record = begin_run(tmp_project, "--tool", tool, "--context", context, "--options", context,
+                          sources=("rtl/dut.sv", "sim/tb.sv"))
+    assert record["shadowed"] == {name: "out/defs.svh" for name in ("inc/defs.svh", "rtl/defs.svh")}
+
+
+DOT_V = {"rtl/dut.sv": '`include "defs.v"\nmodule dut; endmodule\n', "rtl/defs.v": "`define W 1\n"}
+
+
+def test_a_rerun_resolves_a_failure_that_1_1_4_recorded(tmp_project):
+    two_headers(tmp_project, code=1)
+    index = tmp_project / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    for key in ("shadowed", "header_conflicts"):
+        del data["runs"][0][key]
+    index.write_text(json.dumps(data))
+    two_headers(tmp_project)
+    assert edited(tmp_project, "rtl/dut.sv") == {"continue": True}
+
+
+@pytest.mark.parametrize("header,resolved", [("inc/defs.svh", True), ("out/defs.svh", False)])
+def test_a_simulator_that_reads_another_header_does_not_resolve_a_failed_build(tmp_project, header, resolved):
+    write_files(tmp_project, {**TWO_HEADERS, header: "`define W 2\n", "out/tb": ""})
+    del_macro = {"rtl/defs.svh": "// one\n", "inc/defs.svh": "parameter A = 2;\n"}  # no macro: order cannot matter
+    write_files(tmp_project, {**del_macro, **({} if resolved else {"out/defs.svh": "parameter A = 3;\n"})})
+    for tool, flag, code, phase in (("verilator", "", 1, ("--phase", "compile")), ("iverilog", "|-s tb", 0, ())):
+        context = f"{tool}|tb|||0||{flag}"
+        path, _ = begin_run(tmp_project, "--tool", tool, "--filelist", "top.f", "--context", context, "--options", context,
+                            *(() if code else ("--artifact", str(tmp_project / "out/tb"))), sources=("sim/tb.sv",))
+        finish_run(path, tmp_project, code, *phase)
+    assert (edited(tmp_project, "rtl/dut.sv") == {"continue": True}) is resolved
+
+
+def test_an_unreadable_include_directory_is_skipped(tmp_project):
+    write_files(tmp_project, {**TWO_HEADERS, "closed/other.svh": "", "top.f": "+incdir+closed\n" + TWO_HEADERS["top.f"]})
+    (tmp_project / "closed").chmod(0o600)
+    try:
+        for command in (["inputs"], ["flatten"]):
+            result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), *command, "--root",
+                                     str(tmp_project), "--filelist", "top.f"], capture_output=True, text=True)
+            assert result.returncode == 0 and "inc/defs.svh for Icarus" in result.stderr, result.stderr
+    finally:
+        (tmp_project / "closed").chmod(0o700)
+
+
+def test_an_unread_link_and_a_header_that_nothing_includes(tmp_project):
+    write_files(tmp_project, {"cfg/narrow.svh": "`define W 1\n", "rtl/dut.sv": ""})
+    (tmp_project / "rtl/defs.svh").symlink_to("../cfg/narrow.svh")
+    record = two_headers(tmp_project, **{"rtl/defs.svh": "`define W 1\n", "inc/other/defs.svh": "`define W 7\n"})
+    assert record["shadowed"] == {"cfg/narrow.svh": "inc/defs.svh"}  # and not inc/other/defs.svh
+
+
+@pytest.mark.parametrize("command", ["inputs", "begin"])
+def test_an_unknown_tool_does_not_stop_on_a_copy_that_it_may_not_read(tmp_project, command):
+    write_files(tmp_project, {"rtl/dut.sv": '`include "defs.inc"\nmodule dut; endmodule\n', "rtl/defs.inc": "",
+                              "inc/defs.inc": '`include "vendor_only.inc"\n', "top.f": "+incdir+inc\nrtl/dut.sv\n"})
+    more = {"inputs": [], "begin": ["--outdir", str(tmp_project / "out"), "--tool", "make", "--top", ""]}[command]
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), command, "--root",
+                             str(tmp_project), "--filelist", "top.f", *more], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def test_an_old_header_in_the_output_directory_does_not_stop_verilator(tmp_project):
+    dut = '`include "defs.svh"\n`ifdef FPGA\n`include "vendor.svh"\n`endif\nmodule dut; endmodule\n'
+    record = two_headers(tmp_project, "verilator", **{"rtl/dut.sv": dut, "out/defs.svh": "`define FPGA\n"})
+    assert record["verdict"] == "PASS"
+
+
+def test_equal_generated_headers_in_two_output_directories_are_one_case(tmp_project):
+    generated = "`define W 5\n"
+    two_headers(tmp_project, code=1, **{"out/defs.svh": generated})
+    write_files(tmp_project, {"other/tb": "", "other/defs.svh": generated})
+    context = "iverilog|tb|||0|||-s tb"
+    path, _ = begin_run(tmp_project, "--outdir", str(tmp_project / "other"), "--filelist", "top.f", "--context", context,
+                        "--options", context, "--artifact", str(tmp_project / "other/tb"), sources=("sim/tb.sv",))
+    finish_run(path, tmp_project)
+    assert edited(tmp_project, "rtl/dut.sv") == {"continue": True}
+
+
+def test_a_pass_without_a_source_of_equal_text_does_not_resolve_a_failed_build(tmp_project):
+    unit = "module `UNIT; endmodule\n"
+    write_files(tmp_project, {"rtl/a/unit.sv": unit, "rtl/b/unit.sv": unit, "rtl/cfg.sv": "`define UNIT one\n",
+                              "rtl/cfg2.sv": "`define UNIT 2bad\n", "sim/tb.sv": "module tb; endmodule\n"})
+    context = ("--context", "iverilog|tb|||0|||-s tb")
+    names = ("rtl/cfg.sv", "rtl/a/unit.sv", "rtl/cfg2.sv", "rtl/b/unit.sv", "sim/tb.sv")
+    path, _ = begin_run(tmp_project, *context, sources=names)
+    assert finish_run(path, tmp_project, 1, "--phase", "compile")["failed_before_simulation"]
+    path, _ = begin_run(tmp_project, *context, sources=[name for name in names if "/b/" not in name])
+    finish_run(path, tmp_project)
+    assert "Rerun the unresolved failing case(s): tb." in edited(tmp_project, "rtl/cfg2.sv")["reason"]
+
+
+UNREAD = {
+    "behind an unread header": ("iverilog", "inc/deep.v", {
+        "rtl/dut.sv": '`include "defs.v"\nmodule dut; endmodule\n', "rtl/defs.v": "", "out/defs.v": "`define W 2\n",
+        "inc/defs.v": '`include "deep.v"\n', "inc/deep.v": ""}),
+    "compiled out": ("iverilog", "out/fpga.svh", {
+        "rtl/dut.sv": '`ifdef FPGA\n`include "fpga.svh"\n`endif\nmodule dut; endmodule\n', "out/fpga.svh": "",
+        "inc/fpga.svh": "`define W 4\n"}),
+    "beside a macro include": ("iverilog", "inc/defs.v", {
+        "rtl/dut.sv": '`include "defs.v"\nmodule dut; endmodule\n', "rtl/defs.v": "", "out/defs.v": "`define W 2\n",
+        "inc/defs.v": "`define W 3\n", "sim/tb.sv": "`include `FILE\nmodule tb; endmodule\n"}),
+    "a module that verilator may load": ("verilator", "out/defs.svh", {
+        "out/defs.svh": "`define W 3\n", "inc/fifo.sv": "module fifo; endmodule\n",
+        "sim/tb.sv": "module tb; wire fifo; dut u_dut (); endmodule\n"}),
+}
+
+
+@pytest.mark.parametrize("tool,name,files", UNREAD.values(), ids=UNREAD.keys())
+def test_a_header_that_is_no_input_of_the_run_stays_unverified(tmp_project, tool, name, files):
+    two_headers(tmp_project, tool, **files)
+    assert name in edited(tmp_project, name)["reason"]
+
+
+def test_a_missing_include_in_a_copy_does_not_stop_the_run(tmp_project):
+    record = two_headers(tmp_project, **{"out/defs.svh": '`ifdef A\n`else\n`include "missing.svh"\n`endif\n'})
+    assert record["verdict"] == "PASS"
+
+
+def test_a_header_name_that_the_locale_cannot_print_does_not_end_a_passing_run(tmp_project):
+    name = "\ud5e4\ub354.svh"
+    files = {**TWO_HEADERS, "rtl/dut.sv": f'`include "{name}"\nmodule dut; endmodule\n', f"rtl/{name}": "`define W 1\n",
+             f"inc/{name}": "`define W 2\n"}
+    for file, text in files.items():
+        (tmp_project / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_project / file).write_text(text, encoding="utf-8")
+    path, _ = begin_run(tmp_project, "--filelist", "top.f", sources=("sim/tb.sv",))
+    log = tmp_project / "run.log"
+    log.write_text("RAT_SIM_PASS\n")
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "finish", "--snapshot",
+                             str(path), "--log", str(log), "--exit-code", "0"], capture_output=True, text=True,
+                            env={**os.environ, "PYTHONIOENCODING": "latin-1"})
+    assert result.returncode == 0 and "WARNING" in result.stdout and "verdict=PASS" in result.stdout, result.stderr
+
+
+def test_one_header_under_two_spellings_was_read(tmp_project):
+    write_files(tmp_project, {"inc/defs.svh": ""})
+    if not (tmp_project / "INC/defs.svh").exists():
+        pytest.skip("the file system distinguishes case")
+    dut = '`include "../INC/defs.svh"\n' + TWO_HEADERS["rtl/dut.sv"]
+    record = two_headers(tmp_project, **{"rtl/dut.sv": dut, "out/defs.svh": "`define W 3\n"})
+    assert record["shadowed"] == {"rtl/defs.svh": "out/defs.svh"}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
+def test_flatten_leaves_an_unreadable_source_to_the_tool(tmp_project):
+    write_files(tmp_project, TWO_HEADERS)
+    (tmp_project / "rtl/dut.sv").chmod(0)
+    result = subprocess.run([sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "flatten", "--root",
+                             str(tmp_project), "--filelist", "top.f"], capture_output=True, text=True)
+    (tmp_project / "rtl/dut.sv").chmod(0o644)
+    assert result.returncode == 0 and "rtl/dut.sv" in result.stdout, result.stderr

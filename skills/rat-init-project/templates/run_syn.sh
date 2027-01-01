@@ -299,11 +299,13 @@ if [[ -n "$FILELIST" ]]; then
   [[ -f "$FILELIST" ]] || { echo "ERROR: filelist not found: $FILELIST" >&2; exit 1; }
   # The parser of the simulation, lint and equivalence scripts, so that all of them read the same RTL.
   INPUT_HELPER="$(dirname "$_TOOL_RUNNER_RUNTIME")/verify_evidence.py"
-  if ! grep -q 'def flatten(' "$INPUT_HELPER" 2>/dev/null; then
+  if ! grep -q 'def header_conflicts(' "$INPUT_HELPER" 2>/dev/null; then
     echo "ERROR: $INPUT_HELPER is missing or older than this script; update the project templates." >&2
     exit 2
   fi
-  INPUT_RECORDS=$("$_TOOL_RUNNER_PYTHON" "$INPUT_HELPER" flatten --root "$PROJECT_ROOT" --filelist "$FILELIST")
+  INPUT_ARGS=(flatten --root "$PROJECT_ROOT" --filelist "$FILELIST")
+  for f in ${FILES[@]+"${FILES[@]}"}; do INPUT_ARGS+=(--source "$(resolve_project_path "$f")"); done
+  INPUT_RECORDS=$("$_TOOL_RUNNER_PYTHON" "$INPUT_HELPER" ${INPUT_ARGS[@]+"${INPUT_ARGS[@]}"})
   while IFS=$'\t' read -r input_kind input_value; do
     case "$input_kind" in
       sources)
@@ -888,4 +890,4 @@ echo ""
 echo "Exit:     $EXIT_CODE"
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.4
+# rat-version: 1.0.5

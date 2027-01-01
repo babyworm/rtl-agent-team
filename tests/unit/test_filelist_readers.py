@@ -188,7 +188,7 @@ def test_an_old_helper_is_named(project):
         (project / "lib" / name).write_text((REPO_ROOT / "scripts" / name).read_text())
     helper = (REPO_ROOT / "scripts/verify_evidence.py").read_text()
     (project / "lib/verify_evidence.py").write_text(helper.replace("def flatten(", "def old_flatten(").replace(
-        '"flatten": flatten', '"flatten": old_flatten'))
+        '"flatten": flatten', '"flatten": old_flatten').replace("header_conflicts(", "old_conflicts("))
     for tool in TOOLS:
         result, sources, _, _ = read(project, tool, "rtl/top.sv\n", RAT_RUNTIME_LIB=str(project / "lib/tool-runner.sh"))
         assert result.returncode == 2 and not sources and "update the project templates" in result.stderr, result.stderr
@@ -244,3 +244,60 @@ def test_an_entry_that_cannot_be_used_stops_before_the_tool(project, tool, text,
 def test_no_script_has_its_own_filelist_reader():
     for script in sorted(TEMPLATES.glob("run_*.sh")) + [REPO_ROOT / "scripts/run_sim.sh"]:
         assert not re.search(r"%%(?://|#)\*", script.read_text()), script.name
+
+
+NOTE = ('WARNING: by default, `include "defs.vh" in rtl/top.sv is a different file for different tools: '
+        "inc/defs.vh for Icarus, Verilator; rtl/defs.vh for slang, sv2v, Yosys and svlens. ")
+
+
+@pytest.mark.parametrize("tool", TOOLS)
+def test_a_header_that_tools_find_in_different_places_is_named(project, tool):
+    (project / "inc").mkdir()
+    (project / "rtl/top.sv").write_text('`include "defs.vh"\nmodule top; endmodule\n')
+    (project / "rtl/defs.vh").write_text("`define W 8\n")
+    (project / "inc/defs.vh").write_text("`define W 9\n")
+    result, sources, _, _ = read(project, tool, "+incdir+inc\nrtl/top.sv\n")
+    assert result.returncode == 0 and sources == ["rtl/top.sv"] and result.stderr.count(NOTE) == 1, result.stderr
+    (project / "inc/defs.vh").write_text("`define W 8\n")
+    assert "WARNING: by default" not in read(project, tool, "+incdir+inc\nrtl/top.sv\n")[0].stderr
+
+
+def test_synthesis_checks_the_headers_of_command_line_files(project):
+    (project / "inc").mkdir()
+    (project / "rtl/top.sv").write_text('`include "defs.vh"\nmodule top; endmodule\n')
+    (project / "rtl/defs.vh").write_text("`define W 8\n")
+    (project / "inc/defs.vh").write_text("`define W 9\n")
+    (project / "top.f").write_text("+incdir+inc\nchild.sv\n")
+    result = run_script(TEMPLATES / "run_syn.sh", "--allow-unmapped", "--tool", "dc_shell", "--top", "top", "-f", "top.f",
+                        "--outdir", "out", "rtl/top.sv", cwd=project, timeout=30,
+                        env={"PATH": f"{project / 'bin'}:{os.environ['PATH']}", "RAT_PROJECT_ROOT": str(project)})
+    assert result.returncode == 0 and NOTE in result.stderr, result.stderr
+    assert next((project / "out/scr").glob("*.tcl")).read_text().count("analyze ") == 2
+
+
+def test_lint_names_a_header_that_tools_find_in_different_places(project):
+    (project / "bin/slang").write_text("#!/bin/sh\n")
+    (project / "bin/slang").chmod(0o755)
+    (project / "inc").mkdir()
+    (project / "rtl/top.sv").write_text('`include "defs.vh"\nmodule top; endmodule\n')
+    (project / "rtl/defs.vh").write_text("`define W 8\n")
+    (project / "inc/defs.vh").write_text("`define W 9\n")
+    (project / "top.f").write_text("+incdir+inc\nrtl/top.sv\n")
+    result = run_script(TEMPLATES / "run_lint.sh", "--tool", "slang", "-f", "top.f", "--outdir", "lint", cwd=project,
+                        timeout=30, env={"PATH": f"{project / 'bin'}:{os.environ['PATH']}", "RAT_PROJECT_ROOT": str(project)})
+    assert result.returncode == 0 and NOTE in result.stderr, result.stdout + result.stderr
+
+
+def test_synthesis_names_a_header_that_only_simulation_gets_from_the_settings(project):
+    (project / "inc").mkdir()
+    (project / "rtl/top.sv").write_text('`include "defs.vh"\nmodule top; endmodule\n')
+    (project / "rtl/defs.vh").write_text("`define W 8\n")
+    (project / "inc/defs.vh").write_text("`define W 9\n")
+    settings = project / "rat_config.json"
+    settings.write_text('{"verification": {"include_dirs": ["missing", "inc"]}}')
+    helper = [sys.executable, str(REPO_ROOT / "scripts/verify_evidence.py"), "flatten", "--root", str(project)]
+    (project / "top.f").write_text("rtl/top.sv\n")
+    result = subprocess.run([*helper, "--filelist", "top.f"], capture_output=True, text=True)
+    assert result.returncode == 0 and NOTE in result.stderr and "includes" not in result.stdout
+    settings.write_text("{")
+    assert subprocess.run([*helper, "--filelist", "top.f"], capture_output=True).returncode == 0

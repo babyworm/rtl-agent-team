@@ -26,8 +26,8 @@
       "sha256": "ae57bdc85b5cbb8cdae8e8ba09570d0a6229042fcc69a7b987a0d03a28e20495"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.7",
-      "sha256": "3528630ff98106f67c56777bbc4c66517e389bfc1233286dcc796f1bcf7618e4"
+      "version": "1.0.8",
+      "sha256": "4f3d975af69acfdbbfbc6346a0bc34fc50965ce7452eba5918f029a1db5139ee"
     },
     "skills/rat-init-project/templates/Makefile": {
       "version": "1.0.6",
@@ -90,8 +90,8 @@
       "sha256": "96901b6ad0df911507cb5eaff66465e3cf7be35a4c6beed4f082b8d02ab5e3cb"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
-      "version": "1.0.4",
-      "sha256": "b004694c3b18a2f3d8787c024ee02501f495cc93c5bc75e8ffc89153e95f2045"
+      "version": "1.0.5",
+      "sha256": "30fd071a192c81427d24d62480f19f1dd3bc3a83f91eb0772c9d749edf308ea8"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
       "version": "1.0.0",
