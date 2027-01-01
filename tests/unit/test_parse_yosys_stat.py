@@ -91,6 +91,84 @@ class TestParseStatOutput:
         assert generate_verdict(parse_stat_output(
             "\n".join(line for line in text.splitlines() if "unknown" not in line))) == "PASS"
 
+    @pytest.mark.parametrize("name", ["$scopeinfo", "$print", "$check", "$assert"])
+    def test_bookkeeping_cells_are_not_hardware(self, name):
+        """'--flatten' leaves one $scopeinfo per instance, $display leaves $print."""
+        text = f"""\
+=== top ===
+       10       36 cells
+        2        -   {name}
+        8       36   DFF_X1
+
+   Area for cell type {name} is unknown!
+
+   Chip area for module '\\top': 36.000000
+"""
+        result = parse_stat_output(text)
+        assert result["total_cells"] == 8 and result["cells"] == {"DFF_X1": 8}
+        assert generate_verdict(result) == "PASS"
+        empty = "\n".join(line for line in text.splitlines() if "DFF" not in line).replace("10       36", "2        -")
+        assert generate_verdict(parse_stat_output(empty)).startswith("FAIL: no cells")
+
+    @pytest.mark.parametrize("area", ["", "       72"])
+    def test_submodule_is_not_a_cell(self, area):
+        name = r"$paramod\lat_ctrl_latch\W=s32'00000000000000000000000000010000"
+        result = parse_stat_output(f"""\
+=== design hierarchy ===
+       16{area} d_top
+       16{area} {name}
+
+       16{area} cells
+       16{area}   DFF
+        1{area} submodules
+        1{area}   {name}
+
+   Chip area for top module '\\d_top': 72.000000
+""")
+        assert result["cells"] == {"DFF": 16} and result["concerns"] == []
+        assert generate_verdict(result) == "PASS"
+
+    def test_last_table_of_an_old_hierarchical_report(self):
+        """Older Yosys lists submodules among the cells of a module, and the whole design last."""
+        result = parse_stat_output("""\
+13. Printing statistics.
+
+=== d_top ===
+
+   Number of wires:                  4
+   Number of cells:                  3
+     DFF_X1                          1
+     lat_ctrl_latch                  2
+
+   Chip area for module '\\d_top': 4.500000
+
+=== lat_ctrl_latch ===
+
+   Number of wires:                  3
+   Number of cells:                 17
+     $_TBUF_                         1
+     DFF_X1                         16
+
+   Area for cell type $_TBUF_ is unknown!
+
+   Chip area for module '\\lat_ctrl_latch': 72.000000
+
+=== design hierarchy ===
+
+   d_top                             1
+     lat_ctrl_latch                  2
+
+   Number of wires:                 10
+   Number of cells:                 35
+     $_TBUF_                         2
+     DFF_X1                         33
+
+   Chip area for top module '\\d_top': 148.500000
+""")
+        assert result["cells"] == {"$_TBUF_": 2, "DFF_X1": 33}
+        assert result["total_cells"] == 35 and result["latches_found"] == 0
+        assert generate_verdict(result).startswith("WARN") and result["cells_without_area"] == ["$_TBUF_"]
+
     def test_basic_cells_parsed(self, yosys_stat_output):
         result = parse_stat_output(yosys_stat_output)
         assert result["cells"]["$_DFF_P_"] == 16
@@ -287,3 +365,19 @@ class TestSeveralLogs:
         result = self.parse(tmp_path, *names)
         assert result.returncode == 2 and "yosys_fifo, yosys_fifo_top" in result.stderr
         assert not (tmp_path / "out.json").exists()
+
+    def test_guide_command_reads_one_top(self, tmp_path):
+        """fifo_top_wrap begins with the name of fifo_top."""
+        guide = SCRIPT_DIR.parents[1] / "rat-init-project" / "templates" / "guides" / "syn-guide.md"
+        command = next(line for line in guide.read_text().splitlines() if "parse_yosys_stat.py" in line)
+        command = command.replace("{plugin_root}", str(SCRIPT_DIR.parents[2])).replace("{module}", "fifo")
+        logs = tmp_path / "syn" / "log"
+        logs.mkdir(parents=True)
+        names = ["yosys_fifo_top_20270101_100000.log", "yosys_fifo_top_20270101_110000.log",
+                 "yosys_fifo_top_wrap_20270101_120000.log", "yosys_fifo_top_2_20270101_120000.log"]
+        for age, name in enumerate(names):
+            (logs / name).write_text(self.CLEAN)
+            os.utime(logs / name, (1000 + age, 1000 + age))
+        result = subprocess.run(["bash", "-c", command], cwd=tmp_path, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        assert f"Log: syn/log/{names[1]}" in result.stdout

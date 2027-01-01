@@ -860,7 +860,10 @@ esac
 MAPPING_STATUS=MAPPED
 if [[ -z "$LIBERTY" ]]; then
   MAPPING_STATUS=UNMAPPED
-elif [[ "$TOOL" == yosys ]] && grep -q 'Area for cell type .* is unknown' "$LOG"; then
+elif [[ "$TOOL" == yosys ]] && awk '
+    # $scopeinfo (left by flatten), $print ($display) and assertions are not hardware
+    /Area for cell type .* is unknown/ && $5 !~ /^\$(scopeinfo|print|check|assert|assume|cover|live|fair)$/ { found = 1 }
+    END { exit !found }' "$LOG"; then
   MAPPING_STATUS=PARTIAL  # the library has no such cell, so the area leaves it out
 fi
 "${RAT_PYTHON:-python3}" - "$DIR_RPT/syn_result.json" "$TOOL" "$TOP" "$EXIT_CODE" "$MAPPING_STATUS" "$LOG" <<'PYSYN'

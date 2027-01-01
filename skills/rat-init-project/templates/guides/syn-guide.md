@@ -32,9 +32,10 @@ syn/scripts/run_syn.sh --tool yosys --top {module}_top -f rtl/filelist_{module}.
 make syn TOP={module}_top LIBERTY=NangateOpenCellLibrary_typical.lib
 
 # Parse results → latches, gate count (NAND2-FO2 equivalent)
-# With several logs of one top it reads the newest; its name is in the "Log:" line
+# It reads the newest log and names it in the "Log:" line. Keep the ? marks: they match
+# the date and time of this top only, not a log of {module}_top_wrap
 # {plugin_root} = plugin root resolved from .rat/state/spawn-context.json (field plugin_root)
-python3 {plugin_root}/skills/rtl-synth-check/scripts/parse_yosys_stat.py syn/log/yosys_{module}_top_*.log
+python3 {plugin_root}/skills/rtl-synth-check/scripts/parse_yosys_stat.py syn/log/yosys_{module}_top_????????_??????.log
 ```
 
 ## Directory Structure (DC-standard)

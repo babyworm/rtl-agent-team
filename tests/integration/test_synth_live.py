@@ -220,6 +220,9 @@ endmodule
         ("pair", ["--flatten"], "UNMAPPED", 16),
         ("pair", ["--liberty", "ff.lib"], "PARTIAL", 16),
         ("plain", ["--liberty", "ff.lib"], "MAPPED", 0),
+        ("regs", ["--liberty", "ff.lib"], "MAPPED", 0),
+        ("regs", ["--flatten", "--liberty", "ff.lib"], "MAPPED", 0),
+        ("show", ["--liberty", "ff.lib"], "MAPPED", 0),
         ("missing", [], "UNMAPPED", "unknown"),
     ])
     def test_summary_counts_latches_and_names_the_mapping(self, tmp_path, top, options, mapping, latches):
@@ -243,6 +246,18 @@ module pair (input logic clk, input logic i_en, input logic [7:0] i_d, output lo
   lat u_lat1 (.i_en, .i_d(o_r), .o_q);
   plain u_plain (.clk, .i_d, .o_r);
 endmodule
+module not_a_latch #(parameter int W = 4) (input logic clk, input logic [W-1:0] i_d, output logic [W-1:0] o_r);
+  always_ff @(posedge clk) o_r <= i_d;
+endmodule
+module regs (input logic clk, input logic [7:0] i_d, output logic [7:0] o_r);
+  not_a_latch #(.W(8)) u_reg (.clk, .i_d, .o_r);
+endmodule
+module show (input logic clk, input logic [7:0] i_d, output logic [7:0] o_r);
+  always_ff @(posedge clk) begin
+    o_r <= i_d;
+    $display("%d", i_d);
+  end
+endmodule
 """)
         result = run_script(SYNTH_SCRIPT, "--tool", "yosys", "--top", top, *options, "m.sv",
                             cwd=tmp_path, env={"RAT_PROJECT_ROOT": str(tmp_path)}, timeout=120)
@@ -256,3 +271,4 @@ endmodule
                                     cwd=tmp_path, capture_output=True, text=True)
             assert f"Latches: {latches}\n" in parsed.stdout
             assert parsed.returncode == (1 if latches else 0)
+            assert ("Verdict: PASS" in parsed.stdout) == (mapping == "MAPPED"), parsed.stdout

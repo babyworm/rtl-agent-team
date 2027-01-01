@@ -22,6 +22,11 @@ from pathlib import Path
 # NanGate45 NAND2X1 area in um2 (TSMC 28nm proxy)
 NAND2_AREA_UM2 = 0.798
 
+# Yosys cells that are not hardware: what 'flatten' keeps of an instance, $display and assertions
+BOOKKEEPING_CELLS = {
+    "$scopeinfo", "$print", "$check", "$assert", "$assume", "$cover", "$live", "$fair",
+}
+
 
 def parse_stat_output(text: str) -> dict:
     """Parse Yosys stat command output."""
@@ -55,6 +60,9 @@ def parse_stat_output(text: str) -> dict:
             in_stat = False
             in_modern_stat = True
             in_modern_cells = False
+            if line == "=== design hierarchy ===":
+                # This table covers all modules; old ones count a submodule as a cell.
+                result.update(cells={}, total_cells=0, latches_found=0, concerns=[])
 
         if "Statistics" in line or "Number of cells:" in line:
             in_stat = True
@@ -115,12 +123,14 @@ def parse_stat_output(text: str) -> dict:
         if cell_match and cell_match.group(1).lower() in _SUMMARY_WORDS:
             cell_match = None
         modern_cell_match = None
-        if in_modern_stat:
-            if in_modern_cells:
-                modern_cell_match = re.match(r'^(\d+)\s+(\S+)$', line)
-            else:
-                modern_cell_match = re.match(r'^(\d+)\s+(\$\S+)$', line)
-        if cell_match:
+        if in_modern_cells:  # the rows after 'submodules' are modules, not cells
+            modern_cell_match = re.match(r'^(\d+)\s+(\S+)$', line)
+        if cell_match and cell_match.group(1) in BOOKKEEPING_CELLS:
+            cell_type = None
+        elif modern_cell_match and modern_cell_match.group(2) in BOOKKEEPING_CELLS:
+            result["total_cells"] -= int(modern_cell_match.group(1))
+            cell_type = None
+        elif cell_match:
             cell_type = cell_match.group(1)
             count = int(cell_match.group(2))
             result["cells"][cell_type] = count
@@ -131,7 +141,6 @@ def parse_stat_output(text: str) -> dict:
             result["cells"][cell_type] = count
         else:
             cell_type = None
-            count = 0
 
         if cell_type is not None:
             upper_cell = cell_type.upper()
@@ -173,7 +182,7 @@ def parse_stat_output(text: str) -> dict:
             result["memories"] = int(mem_match.group(1))
 
         unknown_match = re.match(r'Area for cell type (\S+) is unknown', line)
-        if unknown_match and unknown_match.group(1) not in result["cells_without_area"]:
+        if unknown_match and unknown_match.group(1) not in BOOKKEEPING_CELLS.union(result["cells_without_area"]):
             result["cells_without_area"].append(unknown_match.group(1))
 
         # Area (from stat -liberty)
@@ -203,10 +212,11 @@ def generate_verdict(result: dict) -> str:
 
 
 def newest_log(logs: list) -> Path:
-    """The newest log; a glob such as yosys_fifo_* also matches yosys_fifo_top_<time>.log."""
+    """The newest log; a glob such as yosys_fifo_* also matches yosys_fifo_top_<date>_<time>.log."""
     tops = {re.sub(r"_\d{8}_\d{6}$", "", log.stem) for log in logs}
     if len(tops) > 1:
-        raise ValueError("the logs belong to several tops, pass the logs of one: " + ", ".join(sorted(tops)))
+        raise ValueError("the logs belong to several tops, pass the logs of one: " + ", ".join(sorted(tops))
+                         + " (yosys_<top>_????????_??????.log matches one top)")
     return max(logs, key=lambda log: (log.stat().st_mtime_ns, log.name))
 
 
