@@ -394,7 +394,8 @@ class TestMergeCoverage:
         for name in ("find", "sort", "mkdir", "dirname", "cat", "grep", "bash"):
             (binary / name).symlink_to(shutil.which(name))
         tool = binary / "verilator_coverage"
-        tool.write_text('#!/bin/bash\ncase "$1" in --write*) out="$2"; shift 2; cat "$@" > "$out" ;; esac\n')
+        # Read everything first: an input that is also the output would grow without end.
+        tool.write_text('#!/bin/bash\ncase "$1" in --write*) out="$2"; shift 2; data=$(cat "$@"); printf "%s\\n" "$data" > "$out" ;; esac\n')
         tool.chmod(0o755)
         return run_script(MERGE_COVERAGE, *args, cwd=str(tmp_path), env={"PATH": str(binary)})
 
