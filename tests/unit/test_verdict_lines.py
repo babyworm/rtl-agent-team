@@ -96,6 +96,20 @@ Failed: 0 Time: 120 ns
 Tests failed: 0 at 120 ns
 FAILED: 0 (seed 3)
 FAIL=0 ERR=0
+Tests failed ........ 0
+Tests failed ---------- 0
+Failed: 0 OK
+Failed: 0 PASS
+Tests failed: 0 PASSED
+Failed tests: 0
+Failed checks: 0
+FAIL count: 0
+9 passed, 0 failed
+9 passed, 3 failed as expected
+Expected: FAIL
+expected result: FAIL
+   12 |   $display("STATUS: FAIL");
+Columns: PASS/FAIL
 CRC mismatch seen as expected: exp=5 act=7""".splitlines()
 
 # Each line is followed by RAT_SIM_PASS, which it overrules.
@@ -156,6 +170,23 @@ TEST FAILED 3 errors
 TEST FAILED 3/10 checks
 TEST FAILED path: wrong data
 FAILED: 0 of 12 checks passed
+[TB] FAIL: 0 != 1
+Tests: 12, Failed: 0, Status: FAIL
+Tests failed: 0 | Result: FAIL
+Failed: 0 | TEST FAILED
+Failed: 0, 3 mismatches
+Tests: 12 | Failed: 0 | UVM_ERROR: 3
+Failed tests: 0 != 1
+UVM_INFO sb.sv(10) @ 20: uvm_test_top [SB] *** TEST FAILED ***
+120ns TEST FAILED
+@ 1.5 ns TEST FAILED
+Test reset: FAILED
+test_reset: FAILED
+fifo_test ........ FAIL
+STATUS: FAIL
+expected: PASS got: FAIL
+9 passed, 3 failed
+TEST FAILED as expected=5 got=6
 Failed: 0, mismatches: 3
 [TB] FAIL: 0, expected: 5
 \x1b[31mTEST FAILED\x1b[0m

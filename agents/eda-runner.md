@@ -43,7 +43,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   4. Select the appropriate CLI tool and construct the Bash command:
 
      **Verilator (simulation + lint):**
-     - Lint, both engines with one result: `lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f`.
+     - Lint, both engines with one result: `lint/scripts/run_lint.sh --tool both --top {top} -f rtl/filelist_{module}.f`.
+       `{top}` is the name of the SystemVerilog module: `{module}_top` for the top of a block by the naming rule.
        A project copy that rejects `both` is older: run it once per engine.
      - Read the findings in the output. Do not pipe the command; a pipe hides its exit status.
      - Apply a reviewed waiver file: add `--waiver <file>.vlt`
@@ -63,8 +64,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
      - Run: `vvp sim_out -fst` (a bench that calls `$dumpfile` then writes FST)
 
      **Yosys (synthesis):**
-     - Generic: `yosys -p "read_verilog -sv *.sv; synth -top <mod>; stat"`
-     - With tech mapping: `yosys -p "read_verilog -sv *.sv; synth -top <mod>; dfflibmap -liberty sky130.lib; abc -liberty sky130.lib; stat"`
+     - Generic: `yosys -p "read_verilog -sv *.sv; synth -top {top}; stat"`
+     - With tech mapping: `yosys -p "read_verilog -sv *.sv; synth -top {top}; dfflibmap -liberty sky130.lib; abc -liberty sky130.lib; stat"`
      - Latch detection: check `stat` output for `$_DLATCH_` cells
      - Resource report: parse `Number of cells:`, `$_DFF_`, `$_MUX_` counts
 
@@ -76,10 +77,10 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
      - Use `abc pdr` for unbounded model checking (often faster than induction)
 
      **cocotb (functional verification):**
-     - Icarus backend: `make SIM=icarus TOPLEVEL=<mod> MODULE=test_<mod>`
-     - Verilator backend: `make SIM=<configured-cocotb-simulator> TOPLEVEL=<mod> MODULE=test_<mod> EXTRA_ARGS="--trace-fst --timing"`
-     - Multi-seed: `make SIM=icarus TOPLEVEL=<mod> MODULE=test_<mod> RANDOM_SEED=42`
-     - Coverage (Icarus has none): `make SIM=verilator TOPLEVEL=<mod> MODULE=test_<mod> COVERAGE=1`
+     - Icarus backend: `make SIM=icarus TOPLEVEL={top} MODULE=test_<mod>`
+     - Verilator backend: `make SIM=<configured-cocotb-simulator> TOPLEVEL={top} MODULE=test_<mod> EXTRA_ARGS="--trace-fst --timing"`
+     - Multi-seed: `make SIM=icarus TOPLEVEL={top} MODULE=test_<mod> RANDOM_SEED=42`
+     - Coverage (Icarus has none): `make SIM=verilator TOPLEVEL={top} MODULE=test_<mod> COVERAGE=1`
      - X resolution: add `COCOTB_RESOLVE_X=RANDOM` for X-propagation handling
   5. Run the CLI command via Bash. Display the full invocation.
   6. Capture stdout and stderr. Check exit code.
@@ -95,7 +96,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   - Bash: primary execution method for all EDA CLI tools
     - `lint/scripts/run_lint.sh`: verilator, slang and verible lint
     - `scripts/run_sim.sh`: verilator, iverilog and commercial simulation
-    - yosys: synthesis (`yosys -p "synth -top <mod>"`) with optional tech lib mapping
+    - yosys: synthesis (`yosys -p "synth -top {top}"`) with optional tech lib mapping
     - sby: SymbiYosys formal verification (`sby -f <config>.sby bmc/prove/cover`)
     - cocotb: Python testbench execution via Makefile (`make SIM=icarus` or `SIM=<configured-cocotb-simulator>`)
   - Use Bash in parallel for independent tool runs when possible

@@ -24,30 +24,38 @@ import uuid
 PASS_PATTERN = r"(?im)^[^\S\n]*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
 FAIL_PATTERN = r"(?im)(?:^[^\S\n]*(?:#\s*)?\[?(?:FATAL|FAIL(?:ED|URE|URES)?)\b|%Error(?=[:-])|\bERROR\s*:|\*[EF],|assertion[^\n]*failed|\bFAIL(?:ED|URES?)?\s*[=:]\s*[1-9]\d*)"
 # An explicit failed test that FAIL_PATTERN does not see: "[TB] FAIL: o_c", "*** 2 TEST(S) FAILED ***", "seed 3: TEST FAILED".
-# A line without bracket tags and repeated blanks is read at its start and after each colon; see failed_test().
+# A line is read at its start, after a leading time, after each colon and after each bracket tag; see failed_test().
 BRACKET_TAG = re.compile(r"\[[^\[\]]*\]")
-LINE_PART = re.compile(r"(?:^|:)[\W_]*")
+LINE_PART = re.compile(r"(?:^(?:[\W_]*\d+(?:\.\d+)? ?[fpnum]?s\b)?|:)[\W_]*")
 FAILED_TEST = re.compile(r"""
     (?: (?: some | all | [1-9]\d* (?: \ ?(?:of|/)\ ?\d+ )? ) \  )?          # how many
     (?: tests? (?: \(s\) | \ cases? )? | result | simulation | regression ) (?: \ result )?
     (?: (?<!s) [ ]\#?\d+ | :?\ [1-9]\d* )?  [\W_]{0,40} (?: (?:has|have)\  )? (?: failed | (?-i:FAIL) ) \b""", re.I | re.X)
 FAILED_WORD = re.compile(r"(?:fail(?:ed)?|fatal)\b", re.I)
+# "Test reset: FAILED", "fifo_test .... FAIL", but not "expected: FAIL" and not a quoted source line.
+CLOSING_FAIL = re.compile(r"[:.=-] ?FAIL(?:ED)?[ *!.#=<>:-]*$")
+EXPECTED_FAIL = re.compile(r"\bexpect\w*(?: \w+)? ?[:=]? ?FAIL", re.I)
+# "9 passed, 3 failed"
+SOME_PASSED = re.compile(r"\b\d+ (?:(?:tests?|checks?|cases?|vectors?) )?passed\b", re.I)
+SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! as expected)", re.I)
 # What may follow in a line that reports no failure: the tested path, or a zero count and nothing but other counts.
-TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w)| path\W{0,9}(?:ok|passed)\b", re.I)
-ZERO_FAILED = re.compile(r"(?: (?:tests?|checks?|count|total|list)){0,2}\W{0,9}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
+TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w| ?=| ?: ?[\d'])| path\W{0,9}(?:ok|passed)\b", re.I)
+ZERO_FAILED = re.compile(r"(?: (?:tests?|checks?|count|total|list)){0,2}\W{0,40}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
                          r"(?: ?\(?0(?:\.0+)? ?%)?", re.I)
 OTHER_COUNT = re.compile(r"\b(?:(?:total|tests|checks) )?(?:(?:pass(?:ed)?|skip(?:ped)?|total|tests|checks|warnings?) ?[:=] ?\d+"
                          r"|(?:fail(?:ed|ures)?|errors?) ?[:=] ?0|\d+ (?:passed|skipped|total))\b", re.I)
 # What may follow the zero of a counter such as "Failed: 0" or "Tests failed: 0". "TEST FAILED: 0 ..." is a headline, not a counter.
 COUNTER_END = re.compile(r"(?: (?:tests?|checks?|vectors?|cases?))?(?:$| ?[^\w\s]| (?:at|in|after|with)\b| \w+ ?[:=])"
-                         r"| passed \d| (?:\d+ tests|all) passed\b", re.I)
-NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received)\b|\b(?:mismatch\w*|err(?:ors?)?|fail\w*) ?[:=] ?[1-9]", re.I)
+                         r"| (?:ok|pass(?:ed)?)\W*$| passed \d| (?:\d+ tests|all) passed\b", re.I)
+NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received|should|want(?:ed)?|ref|golden|dut|rtl)\b|!=|<>"
+                      r"|(?:mismatch\w*|err(?:ors?)?|error_?(?:count|cnt)|fatal|timeouts?|fail\w*) ?[:=] ?0*[1-9]"
+                      r"|\b0*[1-9]\d* (?:\w+ )?(?:mismatch\w*|errors?|fail\w*)\b|\b(?-i:FAIL(?:ED)?)\b(?! ?[:=]? ?0\b)", re.I)
 # "MISMATCH o_c: expected 8'h05, got 6"
 VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
 EXPECTED = re.compile(r"\b(?:expected|expect|exp|golden|ref)" + VALUE, re.I)
 ACTUAL = re.compile(r"\b(?:actual|act|got|received|rtl|dut)" + VALUE, re.I)
 RADIX = re.compile(r"(?:\d*'s?[hdbo]|0x)?0*")
-INTENDED = re.compile(r"inject\w* mismatch|mismatch\w* inject|mismatch\w* (?:detected |found |seen )?as expected", re.I)
+INTENDED = re.compile(r"inject\w* mismatch|(?<![a-z])mismatch[a-z]* inject|(?<![a-z])mismatch[a-z]* (?:detected |found |seen )?as expected", re.I)
 # A completion line must cover the whole run: "PASS: 12 checks", not "PASS: reset" and not "RAT_SIM_PASS checks=0".
 COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples?)"
 DONE = r"(?: (?:run|done|executed|performed|completed|passed))?"
@@ -936,7 +944,9 @@ def flatten(args) -> int:
 
 def failed_test(line: str) -> bool:
     """The line says that a test failed. Only a zero count or a clearly tested failure is excused."""
-    line = " ".join(BRACKET_TAG.sub(" ", line).split())
+    line = " ".join(BRACKET_TAG.sub(" : ", line).split())
+    if CLOSING_FAIL.search(line) and not EXPECTED_FAIL.search(line) or SOME_PASSED.search(line) and SOME_FAILED.search(line):
+        return True
     for part in LINE_PART.finditer(line):
         found = FAILED_TEST.match(line, part.end()) or (not part.start() and FAILED_WORD.match(line, part.end()))
         if found and not TESTED_PATH.match(line, found.end()):
@@ -997,7 +1007,8 @@ def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, che
     uvm_failures = re.findall(r"(?im)^[^\S\n]*UVM_(?:ERROR|FATAL)\s*:\s*(\d+)", text)
     if any(int(value) for value in uvm_failures):
         return "FAIL"
-    cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b", "", text)
+    cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b"
+                     r"|\bFAIL(?:ED)? (?:tests?|checks?|count)\s*[=:]\s*0\b", "", text)
     if exit_code != 0 or re.search(FAIL_PATTERN, cleaned) or any(map(reports_failure, text.split("\n"))):
         return "FAIL"
     cocotb = re.search(r"TESTS\s*=\s*(\d+)\s+PASS\s*=\s*(\d+)\s+FAIL\s*=\s*0\b", text)

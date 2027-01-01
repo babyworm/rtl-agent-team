@@ -113,11 +113,12 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - **Always use SVF when available** — without it, Formality must infer transformations
 
     ### Preferred: Use replayable wrapper
+    `{top}` is the name of the SystemVerilog module: `{module}_top` for the top of a block by the naming rule.
     ```bash
     syn/scripts/run_formality.sh \
-      --top {module} \
+      --top {top} \
       --rtl rtl/filelist_{module}.f \
-      --netlist syn/vnet/{module}.v \
+      --netlist syn/vnet/{top}.v \
       --svf syn/svf/{module}.svf \
       --liberty {technology.liberty from rat_config.json}
     ```
@@ -185,9 +186,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     ### Preferred: Use replayable wrapper
     ```bash
     syn/scripts/run_conformal.sh \
-      --top {module} \
+      --top {top} \
       --rtl rtl/filelist_{module}.f \
-      --netlist syn/vnet/{module}.v \
+      --netlist syn/vnet/{top}.v \
       --liberty {technology.liberty from rat_config.json}
     ```
 
@@ -319,10 +320,10 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     EQUIV_TOOL=$(python3 -c "import json; print(json.load(open('rat_config.json')).get('preferences',{}).get('equivalence',''))" 2>/dev/null)
     if [[ "$EQUIV_TOOL" == "fm_shell" ]] && command -v fm_shell >/dev/null 2>&1; then
       # Formality flow — use wrapper script
-      syn/scripts/run_formality.sh --top {module} --rtl rtl/filelist_{module}.f --netlist {netlist} --svf {svf}
+      syn/scripts/run_formality.sh --top {top} --rtl rtl/filelist_{module}.f --netlist {netlist} --svf {svf}
     elif [[ "$EQUIV_TOOL" == "lec" ]] && command -v lec >/dev/null 2>&1; then
       # Conformal flow — use wrapper script
-      syn/scripts/run_conformal.sh --top {module} --rtl rtl/filelist_{module}.f --netlist {netlist}
+      syn/scripts/run_conformal.sh --top {top} --rtl rtl/filelist_{module}.f --netlist {netlist}
     else
       # Yosys fallback
       yosys -p "..." 2>&1 | tee syn/rpt/equiv_{module}.txt

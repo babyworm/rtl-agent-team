@@ -1,7 +1,8 @@
 # rat-version: 1.0.0
 # Files that the EDA runners generate. Remove a line to keep that output in Git.
 # A remote run sends only files that Git does not ignore, so do not add inputs such as
-# syn/svf/, syn/vnet/, your own scripts in syn/scr/, or refc/build/*.so.
+# syn/svf/, syn/vnet/, your own scripts in syn/scr/, refc/build/*.so, sim/**/regression/ (read by
+# the coverage merge) or sim/**/.rat-coverage-*.mk (read by a coverage run, which deletes it).
 /.rat/audit/
 /.rat/experiments/
 /.rat/remote-runs/

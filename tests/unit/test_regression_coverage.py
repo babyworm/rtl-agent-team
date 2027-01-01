@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -306,6 +307,30 @@ class TestRunRegression:
         assert "TB_ROOT" not in line or "root=[sim]" in log
         assert [path.name for path in bench.iterdir() if path.name.startswith(".rat-")] == []
         assert "HERE" not in line or f"here=[{name}]".lower() in log.lower()
+
+    def test_overlapping_coverage_campaigns_on_one_bench_keep_their_evidence(self, tmp_path):
+        """The second campaign starts while the wrapper of the first exists and ends after it is deleted."""
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (tmp_path / ".rat/state").mkdir(parents=True)
+        (bench / "dut.sv").write_text("module dut; endmodule\n")
+        (bench / "Makefile").write_text(
+            "VERILOG_SOURCES = dut.sv\nTOPLEVEL = dut\n"
+            "sim:\n\t@touch started$(RANDOM_SEED)\n"
+            "\t@i=0; until [ -e started2 ] && { [ $(RANDOM_SEED) = 1 ] || [ $$(ls -A | grep -c rat-coverage) = 1 ]; }; "
+            "do sleep 0.1; i=$$((i+1)); [ $$i -lt 200 ] || exit 1; done\n"
+            "\t@echo RAT_SIM_PASS\n")
+        env = {**os.environ, "RAT_EXECUTION_LOCAL": "1", "RAT_PROJECT_ROOT": str(tmp_path), "RAT_PYTHON": sys.executable}
+        runs = []
+        for seed in "1", "2":
+            runs.append(subprocess.Popen(
+                ["bash", str(RUN_REGRESSION), "--seeds", seed, "--sim", "verilator", "--tb-dir", "sim"],
+                cwd=tmp_path, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT))
+            deadline = time.monotonic() + 20
+            while not (bench / f"started{seed}").exists() and runs[-1].poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+        outputs = [run.communicate(timeout=60)[0] for run in runs]
+        assert [run.returncode for run in runs] == [0, 0], "\n".join(outputs)
 
     @pytest.mark.parametrize("writes", [True, False])
     def test_a_passing_seed_without_coverage_data_is_named(self, tmp_path, writes):

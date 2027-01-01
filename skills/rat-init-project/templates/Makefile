@@ -470,12 +470,12 @@ endif
 	@echo "  Config: edit config.mk or re-run generate_config.sh to change defaults"
 	@echo ""
 	@echo "  Examples:"
-	@echo "    make sim TOP=entropy_coder"
-	@echo "    make lint TOP=entropy_coder"
-	@echo "    make syn TOP=entropy_coder LIBERTY=lib/sky130_fd_sc_hd.lib"
-	@echo "    make syn_dc TOP=entropy_coder"
+	@echo "    make sim TOP=entropy_coder_top"
+	@echo "    make lint TOP=entropy_coder_top"
+	@echo "    make syn TOP=entropy_coder_top LIBERTY=lib/sky130_fd_sc_hd.lib"
+	@echo "    make syn_dc TOP=entropy_coder_top"
 	@echo "    make sim_regression TOP=entropy_coder_top BLK=entropy_coder SEEDS=\"42 123 456\""
-	@echo "    make cdc TOP=entropy_coder"
+	@echo "    make cdc TOP=entropy_coder_top"
 	@echo ""
 
 clean:

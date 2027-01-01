@@ -9,11 +9,11 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [1.1.9] - 2027-01-01
 
-- A simulation log with an explicit failed test, such as `TEST FAILED`, `[TB] FAIL:` or
-  `Result: FAIL`, or with a mismatch of two different values, is now FAIL, even when a pass
-  marker is also present. Before, such a run could open the Stop gate on broken RTL.
-  Coloured lines are read too. A zero count such as `Failed: 0` and `FAILED as expected` are
-  no failure.
+- A simulation log with an explicit failed test, such as `TEST FAILED`, `[TB] FAIL:`, `Test
+  reset: FAILED` or `9 passed, 3 failed`, or with a mismatch of two different values, is now
+  FAIL, even when a pass marker is also present. Before, such a run could open the Stop gate
+  on broken RTL. Coloured lines are read too. A zero count such as `Failed: 0` and `FAILED
+  as expected` are no failure.
 - A run that reports zero checks, or only `PASS: <step>` lines, is now INCONCLUSIVE.
   `run_sim.sh` says which of the two it is and, for the second, to print `RAT_SIM_PASS`
   after all checks pass. A summary with a nonzero number of checks stays complete, whatever

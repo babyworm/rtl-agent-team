@@ -57,11 +57,13 @@ rst_n or {domain}_rst_n, u_ instance prefix, gen_ generate prefix, logic only),
 
 ## Step 2: Refactoring Implementation
 
+`{top}` is the name of the SystemVerilog module: `{module}_top` for the top of a block by the naming rule.
+
 ```
 Task(subagent_type="rtl-agent-team:rtl-coder",
      prompt="Apply refactoring plan to rtl/{module}/{module}.sv: [paste plan].
 Ensure all names use project conventions. Do not change behavior.
-After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f
+After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {top} -f rtl/filelist_{module}.f
 (if the filelist is missing, write it first: +incdir+ lines, packages, then sources).")
 ```
 
@@ -69,7 +71,7 @@ After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {module} -f r
 
 ```
 Task(subagent_type="rtl-agent-team:lint-checker",
-     prompt="Run lint on {module}: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f.
+     prompt="Run lint on {module}: lint/scripts/run_lint.sh --tool auto --top {top} -f rtl/filelist_{module}.f.
 Report violations. Verify naming conventions.")
 ```
 
