@@ -386,7 +386,7 @@ class TestAgentDefinitions:
                 ignoring.append(path.name)
         assert ignoring == []
         # These spawn agents that initialize, so the refusal must travel through them.
-        for name in ("autopilot-orchestrator", "p5-verify-orchestrator"):
+        for name in ("autopilot-orchestrator", "p4-implement-orchestrator", "p5-verify-orchestrator"):
             text = " ".join((AGENTS_DIR / f"{name}.md").read_text().split())
             assert re.search(r"`INIT=declined`[^.]*\..*?`plugin_root`[^.]* prompt of each agent you spawn", text), name
         pipeline = " ".join((SKILLS_DIR / "rat-refc-to-p5/SKILL.md").read_text().split())

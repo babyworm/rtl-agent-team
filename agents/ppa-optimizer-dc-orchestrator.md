@@ -29,7 +29,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     Read reviews/phase-5-verify/final-compliance.md  (prereq check; advisory)
     ```
     If `.claude/rules/rtl-coding-conventions.md` is missing, halt with:
-    "SETUP MISSING — run rat-init-project first". If your prompt says `INIT=declined`, halt with:
+    "SETUP MISSING — run rat-init-project first". If it is missing and your prompt says `INIT=declined`, halt with:
     "SETUP DECLINED — this loop needs the project files that the user declined; ask the user".
 
     If `.rat/state/ppa-loop-state.json` is missing, halt with:
