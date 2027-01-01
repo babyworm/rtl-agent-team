@@ -28,14 +28,17 @@ SIM ?= icarus
 # ─── Source files ───────────────────────────────────────────────────────────
 # Option 1: Read the filelist of TOPLEVEL (filelist_x.f for x or x_top), else filelist_top.f (recommended)
 module_name := $(patsubst tb_%,%,$(TOPLEVEL))
+# The program that reads a filelist. A project without rat-init-project has no lib/verify_evidence.py:
+# name the one in scripts/ of the plugin here or in the environment.
+FILELIST_READER ?= ../../lib/verify_evidence.py
 FILELIST := $(firstword $(foreach name,$(module_name) $(module_name:_top=) top,$(wildcard ../../rtl/filelist_$(name).f)))
 ifneq ($(FILELIST),)
   # Use the simulator runner's filelist resolver to preserve nested source order.
   filelist_sources := $(shell \
-    inputs=$$(python3 ../../lib/verify_evidence.py inputs --root ../.. --filelist "$(abspath $(FILELIST))") || { echo FAILED; exit; }; \
+    inputs=$$(python3 "$(FILELIST_READER)" inputs --root ../.. --filelist "$(abspath $(FILELIST))") || { echo FAILED; exit; }; \
     printf '%s\n' "$$inputs" | awk -F '\t' '$$1 == "sources" { print $$2 }')
   ifeq ($(filelist_sources),FAILED)
-    $(error Could not resolve $(FILELIST))
+    $(error Could not resolve $(FILELIST) with FILELIST_READER=$(FILELIST_READER))
   endif
   VERILOG_SOURCES += $(filelist_sources)
 else

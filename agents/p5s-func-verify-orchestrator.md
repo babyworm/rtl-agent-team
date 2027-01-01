@@ -127,6 +127,7 @@ Do NOT wait for all TBs — pipeline per module:
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Write cocotb test sim/{module}/test_{module}.py.
 If sim/{module}/Makefile does not exist, copy {plugin_root}/skills/rat-init-project/templates/cocotb-makefile to it.
+If lib/verify_evidence.py does not exist, set FILELIST_READER in the copy to {plugin_root}/scripts/verify_evidence.py.
 Do not call random.seed with a constant: cocotb seeds random from RANDOM_SEED.
 Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming per conventions.
 Drive RTL, compare output with ref model binary on 100 random vectors.
@@ -349,6 +350,7 @@ Below target: select requirement-relevant gaps, generate directed tests, and run
 `{plugin_root}` comes from `.rat/state/spawn-context.json`. `{top}` is the RTL top, `{module}_top` by the
 naming rule. `sim/{module}/Makefile` is a copy of
 `{plugin_root}/skills/rat-init-project/templates/cocotb-makefile`.
+If `lib/verify_evidence.py` does not exist, set `FILELIST_READER` in the copy to `{plugin_root}/scripts/verify_evidence.py`.
 
 ```bash
 # Multi-seed regression of one module. Only Verilator collects coverage; `--sim auto` can be Icarus.

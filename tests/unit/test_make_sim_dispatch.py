@@ -297,6 +297,21 @@ def cocotb_bench(root, rules):
     return run
 
 
+def test_cocotb_makefile_reads_a_filelist_in_a_project_without_setup(tmp_path):
+    run = cocotb_bench(tmp_path, "sim: ; @echo '$(notdir $(VERILOG_SOURCES))'\n")
+    shutil.rmtree(tmp_path / "lib", ignore_errors=True)
+    (tmp_path / "rtl/b.sv").write_text("module b; endmodule\n")
+    (tmp_path / "rtl/a.sv").write_text("module a; endmodule\n")
+    (tmp_path / "rtl/filelist_cnt.f").write_text("rtl/b.sv\nrtl/a.sv\n")
+    makefile = tmp_path / "sim/cnt/Makefile"
+    template = makefile.read_text()
+    reader = f"FILELIST_READER ?= {REPO_ROOT}/scripts/verify_evidence.py"
+    makefile.write_text(template.replace("FILELIST_READER ?= ../../lib/verify_evidence.py", reader))
+    assert run("sim", "TOPLEVEL=cnt_top") == "b.sv a.sv"
+    makefile.write_text(template)
+    assert run("sim", "TOPLEVEL=cnt_top", FILELIST_READER=f"{REPO_ROOT}/scripts/verify_evidence.py") == "b.sv a.sv"
+
+
 @pytest.mark.parametrize(("args", "expected"), [
     ([], "test_cnt|"), (["MODULE=mine"], "mine|"), (["COCOTB_TEST_MODULES=mine"], "|mine")])
 def test_cocotb_test_module_defaults_to_the_name_of_the_bench(tmp_path, args, expected):

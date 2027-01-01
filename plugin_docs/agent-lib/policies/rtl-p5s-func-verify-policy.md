@@ -59,6 +59,7 @@ Below target: select requirement-relevant gaps, generate directed tests, and run
 `{plugin_root}` comes from `.rat/state/spawn-context.json`. `{top}` is the RTL top, `{module}_top` by the
 naming rule. `sim/{module}/Makefile` is a copy of
 `{plugin_root}/skills/rat-init-project/templates/cocotb-makefile`.
+If `lib/verify_evidence.py` does not exist, set `FILELIST_READER` in the copy to `{plugin_root}/scripts/verify_evidence.py`.
 
 ```bash
 # Multi-seed regression of one module. Only Verilator collects coverage; `--sim auto` can be Icarus.

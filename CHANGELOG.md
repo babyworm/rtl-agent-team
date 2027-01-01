@@ -61,7 +61,8 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 - The cocotb test template no longer sets a constant random seed, which made all seeds of a
   regression equal. With the Makefile template, every `make sim` runs the simulation, the
   test module defaults to `test_<directory>`, and `COVERAGE=1` uses its own build. Copy the
-  templates again into existing benches to get this.
+  templates again into existing benches to get this. A project without setup names the
+  filelist reader of the plugin in `FILELIST_READER`.
 - `make sim TOP=<module>_top` finds `sim/<module>/tb_<module>.sv` and prints that it uses
   this bench. The project CLAUDE.md and the synthesis guide use `TOP=<module>_top` for all
   these targets, and list `make cdc`. Without svlens, `make cdc` reports INCOMPLETE, because
