@@ -82,6 +82,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
        - Rule: "assume the inputs, assert the internals and the outputs"
        - When a small module is embedded in a larger one, input assumptions become assertions
     7. Write cover properties to confirm key states are reachable under assumptions.
+       For Critical/High implications pair the trigger with a separate full successful
+       sequence cover (not a vacuously true implication). Share reset, sampling and
+       transaction identity. Record both IDs by AC; explain any inapplicable cover.
     8. For OSS SBY, run `sv2v --write=<module>_v2v.v` on DUT RTL only and verify the file exists.
     9. Generate `formal/{module}_formal_harness.sv` from the Yosys harness template.
     10. Write SymbiYosys .sby config: [options], [engines], [script], [files] sections.

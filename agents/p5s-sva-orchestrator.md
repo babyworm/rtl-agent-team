@@ -206,6 +206,14 @@ Save the note at `.rat/scratch/phase-5/sva-iteration-{module}.md`.
 - [ ] No "failed" status without counterexample attached
 - [ ] Timeouts documented and flagged for simulation fallback
 
+## Checker qualification
+
+After extraction, follow `{plugin_root}/runtime/checker-qualification.md` once per module.
+Delegate blind read-back to a fresh `formal-reviewer` before comparing with the spec.
+For Critical/High checks shared with simulation, have `eda-runner` run a targeted
+mutation pair once the bench is ready. Reuse current evidence across bundled and
+standalone runs. Report missing evidence separately from solver status.
+
 ## Assume/Assert Principle and Engine Guide
 
 Use assume statements to constrain inputs to legal protocol ranges before proving.

@@ -130,6 +130,12 @@ The runner records source-bound evidence in `.rat/state/verify-evidence.json`;
 a bare `make` run records none, so the Stop gate would still ask for verification.
 Record the root cause, fix rationale and both runs' evidence paths in `.rat/scratch/phase-4/bugfix-decision-{N}.md`.
 
+## Step 5.5: Bug neighborhood
+
+After the unchanged reproducer passes, follow the Bug neighborhood section in
+`{plugin_root}/runtime/checker-qualification.md` for each confirmed functional bug,
+including parallel fixes. Keep these additional results separate from Step 5.
+
 ## Step 6: Phase 5→4 Feedback Return
 
 When `feedback_origin` is specified (e.g., "5a-formal", "5b-cdc", "5c-integration"):
