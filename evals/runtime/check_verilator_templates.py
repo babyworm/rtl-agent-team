@@ -14,6 +14,7 @@ PLUGIN=Path(__file__).resolve().parents[2]
 def check(workspace, verilator):
     results=[]
     env={**os.environ,'PATH':str(verilator.parent)+os.pathsep+os.environ['PATH']}
+    for name in ('RAT_DATA_DIR','CLAUDE_PLUGIN_DATA'):env.pop(name,None)  # records stay in each root/.rat
     for kind,relative,top,summary in [
         ('unit','skills/rtl-p4s-unit-test/templates/sv-testbench-template.sv','tb_dut','    // ─── Summary'),
         ('integration','skills/rtl-p5s-integration-test/templates/integration-tb-template.sv','integration_tb_dut','    // ── Summary'),

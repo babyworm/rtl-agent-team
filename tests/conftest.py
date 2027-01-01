@@ -15,6 +15,11 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 HOOKS_DIR = REPO_ROOT / "hooks"
 SKILLS_DIR = REPO_ROOT / "skills"
 
+# In a session the shell names the real plugin data folder. Drop it here, before any
+# fixture of a wider scope runs; _default_stop_block_limit gives each test its own.
+for _name in ("RAT_DATA_DIR", "CLAUDE_PLUGIN_DATA"):
+    os.environ.pop(_name, None)
+
 
 @pytest.fixture(autouse=True)
 def _default_stop_block_limit(monkeypatch, tmp_path_factory):
