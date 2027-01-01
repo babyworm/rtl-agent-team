@@ -26,7 +26,7 @@ cocotb test files MUST use correct signal names matching RTL port conventions:
 
 ## Multi-Seed Strategy
 
-- Default 5 seeds: 1, 42, 123, 1337, 65536 (configurable via `sim/regression/seed_list.txt`)
+- Default 5 seeds: 1, 42, 123, 1337, 65536 (change them with `--seeds`)
 - Each seed tests different random stimulus ordering
 - A module passes multi-seed regression only when ALL seeds pass
 - Use `COCOTB_RESOLVE_X=RANDOM` for X-state handling
@@ -54,34 +54,33 @@ cocotb test files MUST use correct signal names matching RTL port conventions:
 
 Below target: select requirement-relevant gaps, generate directed tests, and run them once. Report remaining gaps. Further runs need a concrete failure, new evidence, or a user request.
 
-## Coverage Collection
+## Regression and Coverage Commands
+
+`{plugin_root}` comes from `.rat/state/spawn-context.json`. `{top}` is the RTL top, `{module}_top` by the
+naming rule. `sim/{module}/Makefile` is a copy of
+`{plugin_root}/skills/rat-init-project/templates/cocotb-makefile`.
+If `lib/verify_evidence.py` does not exist, set `FILELIST_READER` in the copy to `{plugin_root}/scripts/verify_evidence.py`.
 
 ```bash
-# Verilator compilation with coverage
-make -C sim/{module} sim SIM=<configured-cocotb-simulator> EXTRA_ARGS="--coverage --trace-fst" TOPLEVEL=dut MODULE=test_dut
-
-# Merge multi-seed coverage data
-verilator_coverage --write-info merged.info seed_*/coverage.dat
-
-# Coverage HTML report
-genhtml sim/coverage/merged.info -o sim/coverage/html/ --title "Regression Coverage"
-```
-
-## Regression Scripts
-
-```bash
-# Automated multi-seed regression ({plugin_root} = plugin root resolved from .rat/state/spawn-context.json)
+# Multi-seed regression of one module. Only Verilator collects coverage; `--sim auto` can be Icarus.
+# Add --parallel N only when the user asks for it.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh \
-  --mode local --seeds "1 42 123 1337 65536" --sim auto
+  --tb-dir sim/{module} --module {module} --top {top} --test-module test_{module} \
+  --mode local --seeds "1 42 123 1337 65536" --sim verilator
 
-# Optional override when user explicitly asks
-bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh \
-  --mode local --parallel "$(($(nproc)-2))" --seeds "1 42 123 1337 65536" --sim auto
-
-# Coverage merge
+# Merge the seeds. {run} is the directory in the "Report:" line of that regression.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh \
-  --format verilator --output sim/coverage/merged.info
+  --results-dir {run} --coverage-dir sim/coverage/{module}
+
+# Compare with the targets: 0 = PASS, 1 = FAIL or INCOMPLETE (the file cannot show a targeted metric)
+python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py \
+  sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 ```
+
+- Read `merged.dat`, not `merged.info`. Verilator writes toggle points into the `.info` file as lines and
+  branches, so low toggle coverage is not visible there.
+- For coverage of one run use `make -C sim/{module} sim SIM=verilator COVERAGE=1`. Do not add `--coverage`
+  with `EXTRA_ARGS`: cocotb does not rebuild an old build for it and writes no data.
 
 ## Requirement Traceability Matrix Format
 
@@ -198,13 +197,11 @@ enabling prioritized debugging and requirement-level risk assessment.
 - [ ] All test vectors run to completion
 - [ ] RTL vs ref model comparison done per vector
 - [ ] Waveform analysis done for all failures
-- [ ] sim/coverage/coverage.xml generated
-- [ ] sim/regression/*_result.json written per test
 - [ ] Multi-seed regression passed (5 seeds per module: 1, 42, 123, 1337, 65536)
 - [ ] Per-module pipelined execution used (TB → sim without waiting for all TBs)
-- [ ] Coverage merged across seeds (sim/coverage/merged.info or sim/coverage/coverage.xml)
+- [ ] Coverage merged across seeds (sim/coverage/{module}/merged.dat)
 - [ ] Coverage targets met: line ≥ 90%, toggle ≥ 80%, FSM ≥ 70%
-- [ ] sim/regression/seed_{seed}_results.json written per seed
+- [ ] sim/regression/run_{timestamp}/seed_{seed}_results.json written per seed
 - [ ] Early termination applied if failure rate >5%
 - [ ] Requirement Traceability Matrix produced (AC-level when structured acceptance_criteria exist, REQ-level otherwise)
 - [ ] Every REQ-NNN in `docs/phase-1-research/iron-requirements.json` (canonical) or legacy `docs/phase-1-research/requirements.json` (fallback) covered by at least one test

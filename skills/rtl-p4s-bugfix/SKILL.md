@@ -27,7 +27,7 @@ Modified .sv files are automatically tracked, and session termination is blocked
 <Do_Not_Use_When>
 - Coding convention changes only (e.g., port renaming with no functional change) → use rtl-p4s-refactor
 - Writing a new module from scratch → use rtl-p4-implement
-- Simple lint error fixes (e.g., removing unused signals) → use rtl-lint-check
+- Lint cleanup with no functional change (e.g., removing unused signals) → use rtl-p4s-refactor
 </Do_Not_Use_When>
 
 <Why_This_Exists>

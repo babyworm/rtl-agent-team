@@ -28,7 +28,8 @@ sources from `rtl/common/` automatically.
 The runner consumes configured tool paths, environments and execution backend.
 DC requires technology.db; Genus uses the configured Liberty library. Missing
 libraries block mapped synthesis. `--allow-unmapped` is only for an explicit
-exploratory run; its UNMAPPED result is not signoff. A required gate cannot pass
+exploratory run; its UNMAPPED result is not signoff. PARTIAL means that Yosys
+knows no area for some cells, so the area is too low. A required gate cannot pass
 as SKIPPED. Do not run sv2v separately: the Yosys wrapper owns that conversion.
 Read `references/yosys-commands.md` only for a Yosys-specific issue.
 

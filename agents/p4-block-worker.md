@@ -28,6 +28,8 @@ Team task protocol (when spawned with `team_name`) — wraps the Worker Lifecycl
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
 explicit `PROJECT_ROOT=<abs>` line in your spawning prompt > `project_root` field in `.rat/state/spawn-context.json` (authoritative when present) > `$RAT_PROJECT_ROOT` env > process CWD (legacy default).
 
+**If your prompt says `INIT=declined`**, the user refused project initialization: never run `rat-init-project`, whatever the checks below say. Use the bundled scripts under the `plugin_root` from your prompt, copy both lines into the prompt of each agent you spawn, and report that without `.rat/` RTL edits are not tracked and the Stop gate does not check them.
+
 ```
 Read(".rat/state/spawn-context.json")
 ```
@@ -146,7 +148,9 @@ Task(
 
 ```python
 # If the filelist is missing, write it first: +incdir+ lines, packages, then sources.
-Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool auto --top {block} -f rtl/filelist_{block}.f")
+# Use `--tool auto` when the configured `preferences.lint` is a commercial tool.
+# A project copy that rejects `both` is older: run it once with `--tool verilator` and once with `--tool slang`.
+Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool both --top {block} -f rtl/filelist_{block}.f")
 ```
 
 If lint fails, fix and re-lint up to 3 rounds. After 3 failures, report to coordinator.
@@ -225,10 +229,6 @@ Implement from the settled microarchitecture. Required measured work is configur
 lint, source-bound functional unit verification, applicable synthesis/CDC/protocol
 checks and equivalence for behavioral-preserving refactors. Order work by real
 dependencies; there is no fixed number of waves or review passes.
-
-## Wave Overlap Rules
-
-Owned by the wave sequencer: see "Wave Overlap Rules" in the p4-implement-orchestrator agent prompt (modules progress through waves independently per that schedule).
 
 ## Per-Module State Tracker Schema
 

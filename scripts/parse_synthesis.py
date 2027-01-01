@@ -4,7 +4,6 @@ import argparse
 import importlib.util
 import json
 from pathlib import Path
-import sys
 
 PLUGIN=Path(__file__).resolve().parents[1]
 
@@ -29,7 +28,7 @@ def main():
         module=load(PLUGIN/'skills/rtl-synth-check/scripts/parse_yosys_stat.py')
         config=root/'rat_config.json'
         tech=json.loads(config.read_text()).get('technology',{}) if config.is_file() else {}
-        result=module.parse_stat_output(args.log.read_text())
+        result=module.parse_stat_output(args.log.read_text(encoding="utf-8", errors="replace"))
         area=tech.get('nand2_area_um2')
         result.update(technology=tech.get('target') or 'unspecified',library=tech.get('liberty') or None,
                       nand2_area_um2=area, gate_count_nand2=round(result['area_um2']/area) if area and result['area_um2'] is not None else None)

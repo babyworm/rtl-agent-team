@@ -22,6 +22,8 @@ Mission:
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
 explicit `PROJECT_ROOT=<abs>` line in your spawning prompt > `project_root` field in `.rat/state/spawn-context.json` (authoritative when present) > `$RAT_PROJECT_ROOT` env > process CWD (legacy default).
 
+**If your prompt says `INIT=declined`**, the user refused project initialization: never run `rat-init-project`, whatever the checks below say. Use the bundled scripts under the `plugin_root` from your prompt, copy both lines into the prompt of each agent you spawn, and report that without `.rat/` RTL edits are not tracked and the Stop gate does not check them.
+
 ```
 Read(".rat/state/spawn-context.json")
 ```
@@ -40,6 +42,9 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 
 ## Workflow
 
+`MODE=refactor` in the spawn prompt permits edits. With `MODE=review` or no mode, do Steps 1, 2
+and 5 only: change no project source, and list SAFE changes as proposals.
+
 ### Step 1: Review collection (read-first)
 - Run focused review delegates:
   - `rtl-critic` for RTL logic/style
@@ -49,7 +54,7 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 
 ### Step 2: Refactor planning
 - Categorize each finding by severity and change risk.
-- Auto-apply only safe class from `refactor-classification-policy`.
+- With `MODE=refactor`, auto-apply only safe class from `refactor-classification-policy`.
 - Mark approval-required items explicitly.
 
 ### Step 3: Controlled execution
@@ -66,7 +71,7 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 ### Step 5: Report
 - Emit:
   - findings summary
-  - applied changes
+  - applied changes (`none` in review mode)
   - skipped/approval-required items
   - validation verdict and evidence paths
 
@@ -192,7 +197,7 @@ Use the following refactor execution report:
   - `lint/scripts/run_cdc.sh --tool structural --top <top> -f rtl/filelist_top.f --outdir lint/cdc`
 - Functional smoke/regression:
   - `{plugin_root}/scripts/run_sim.sh --sim auto --top <tb_top> -f rtl/filelist_top.f --outdir sim/reports <tb_file>`
-  - `bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh --mode local --seeds "1 42 123 1337 65536" --sim verilator` (`{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`)
+  - `bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh --tb-dir sim/{module} --module {module} --top {top} --test-module test_{module} --mode local --seeds "1 42 123 1337 65536" --sim verilator` (cocotb bench in `sim/{module}`; `{plugin_root}` = plugin root resolved from `.rat/state/spawn-context.json`)
 - Synthesis/timing recheck:
   - `syn/scripts/run_syn.sh --tool auto --top <top> -f rtl/filelist_top.f`
   - If STA wrapper exists: `syn/scripts/run_sta.sh --tool opensta --top <top> --outdir syn/rpt`

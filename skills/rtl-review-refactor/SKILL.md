@@ -1,6 +1,6 @@
 ---
 name: rtl-review-refactor
-description: "LLM code review + controlled refactor with mandatory re-validation gates; cross-cutting support for P4-P6, not a phase step. Trigger: 'review and refactor'."
+description: "LLM code review that reports findings; edits RTL only when asked to refactor or fix. Cross-cutting support, not a phase step. Trigger: 'review and refactor'."
 user-invocable: true
 argument-hint: "[scope: module|block|top]"
 allowed-tools: Read, Write, Edit, Task, Grep, Glob
@@ -29,4 +29,8 @@ Run structured review/refactor workflow with explicit severity and re-validation
 ## Execution
 
 Task(subagent_type="rtl-agent-team:review-refactor-orchestrator",
-     prompt="Run review/refactor workflow for scope: $ARGUMENTS")
+     prompt="MODE=review|refactor. Run review/refactor workflow for scope: $ARGUMENTS")
+
+Use `MODE=refactor` only when the user asked to change code (refactor, fix, clean up, apply).
+Otherwise use `MODE=review`: report findings and proposed changes, and edit nothing. Then
+`applied-edits-verified` is met, because there are no edits to verify.

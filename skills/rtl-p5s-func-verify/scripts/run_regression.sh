@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 # Multi-Seed Regression Runner
 # Usage:
 #   bash run_regression.sh [--seeds "1 42 123 1337 65536"] [--sim icarus|verilator]
-#                          [--parallel N] [--mode local|aws-batch]
+#                          [--tb-dir sim/<module>] [--module <module>] [--top <module>_top]
+#                          [--test-module test_<module>] [--parallel N] [--mode local|aws-batch]
 #
 # Local-first policy:
 #   - Default mode is local.
@@ -33,9 +34,12 @@ EVIDENCE_HELPER="${RAT_RUNTIME_HELPERS:-$(dirname "$_LIB_RUNNER")}/verify_eviden
 [[ -f "$EVIDENCE_HELPER" ]] || EVIDENCE_HELPER="$SCRIPT_DIR/../../../scripts/verify_evidence.py"
 REGRESSION_HELPER="$(dirname "$EVIDENCE_HELPER")/regression_evidence.py"
 CAMPAIGN_SNAPSHOT=""
+COVERAGE_MAKEFILE=""
 finish_campaign() {
   local code=$?
   trap - EXIT
+  kill_active_jobs
+  if [[ -n "$COVERAGE_MAKEFILE" ]]; then rm -f -- "$COVERAGE_MAKEFILE"; fi
   if [[ -n "$CAMPAIGN_SNAPSHOT" ]]; then
     local combined="$CAMPAIGN_OUTDIR/campaign.log" seed_log
     local -a seed_args=()
@@ -151,16 +155,21 @@ harvest_new_results() {
   done
 }
 
+# Each parallel seed is a process group, so the signal also reaches the runner and the simulator.
+kill_active_jobs() {
+  local pid
+  for pid in $(jobs -pr); do
+    kill -- "-$pid" 2>/dev/null || true
+  done
+}
+
 terminate_active_jobs() {
-  local active_pids
-  active_pids=$(jobs -pr)
-  if [[ -z "$active_pids" ]]; then
+  if [[ -z "$(jobs -pr)" ]]; then
     return
   fi
 
   echo "Stopping active jobs due to early termination threshold..."
-  # shellcheck disable=SC2086
-  kill $active_pids 2>/dev/null || true
+  kill_active_jobs
 }
 
 should_halt_by_fail_rate() {
@@ -329,6 +338,25 @@ FAILED_SEEDS=""
 STOP_DISPATCH=0
 PROCESSED_RESULT_FILES=""
 
+# Read the testbench Makefile as it is, then append to its SIM_ARGS. Setting SIM_ARGS from outside
+# would drop the arguments of a bench with `SIM_ARGS ?=` (environment) or `SIM_ARGS =` (make argument).
+# It lies in the bench directory, because a bench may look for its root beside the first makefile.
+write_coverage_makefile() {
+  cat > "$1" <<'MAKE'
+# The bench must not see this file in MAKEFILE_LIST, but the sub-make of cocotb 1 must read it again.
+rat_bench_wrapper := $(lastword $(MAKEFILE_LIST))
+MAKEFILE_LIST :=
+include $(firstword $(wildcard GNUmakefile makefile Makefile))
+MAKEFILE_LIST := $(rat_bench_wrapper) $(MAKEFILE_LIST)
+# Use override only if needed: after it, make ignores `sim: SIM_ARGS += ...` of the bench.
+ifneq ($(filter override command,$(origin SIM_ARGS)),)
+override SIM_ARGS += +verilator+coverage+file+$(RAT_COVERAGE_FILE)
+else
+SIM_ARGS += +verilator+coverage+file+$(RAT_COVERAGE_FILE)
+endif
+MAKE
+}
+
 run_seed() {
   local seed="$1"
   local result_file="$RESULTS_DIR/seed_${seed}_results.json"
@@ -342,11 +370,25 @@ run_seed() {
   # make -C changes directory. Keep each seed's build and results at the campaign path.
   sim_build_dir=$(cd "$sim_build_dir" && pwd -P)
   local -a result_args=("COCOTB_RESULTS_FILE=$sim_build_dir/results.xml" "COVERAGE_FILE=$sim_build_dir/.coverage")
-  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
+  local coverage_file=""
+  local -a makefile_args=()
+  if [[ -n "$COLLECT_COVERAGE" ]]; then
+    # HDL coverage only: cocotb 2 also reads COVERAGE as Python coverage and stops without that package.
+    result_args+=("COCOTB_USER_COVERAGE=${COCOTB_USER_COVERAGE:-}")
+    if [[ "$SIM" == verilator ]]; then
+      # Without this, every seed writes the same coverage.dat in the testbench directory.
+      coverage_file="$sim_build_dir/coverage.dat"
+      makefile_args=(-f "${COVERAGE_MAKEFILE##*/}" "RAT_COVERAGE_FILE=$coverage_file")
+    fi
+  fi
+  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" ${makefile_args[@]+"${makefile_args[@]}"} sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
        > "$log_file" 2>&1 || rc=$?
   observed=$("$RAT_PYTHON" "$EVIDENCE_HELPER" classify --log "$log_file" --exit-code "$rc")
   if [[ "$observed" == PASS ]]; then
     echo "[seed=$seed] PASS"
+    if [[ -n "$coverage_file" && ! -s "$coverage_file" ]]; then
+      echo "[seed=$seed] WARNING: no coverage data in $coverage_file. The testbench Makefile must build with coverage when COVERAGE is set and give SIM_ARGS to the simulation."
+    fi
     "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE_LABEL" "$MODE" "$TIMESTAMP" <<'PY'
 import json, sys
 out, seed, module, mode, ts = sys.argv[1:]
@@ -385,7 +427,11 @@ if [[ "$RAT_EVIDENCE_REQUIRED" == 1 ]]; then
   probe_args=()
   for arg in ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"}; do probe_args+=(--make-arg "$arg"); done
   CAMPAIGN_SNAPSHOT=$(RAT_CONTEXT_TOOL="$SIM" rat_capture_path "$RAT_PYTHON" "$REGRESSION_HELPER" --root "$PROJECT_ROOT" --tb-dir "$TB_DIR" --outdir "$CAMPAIGN_OUTDIR" --tool "$SIM" --top "${RTL_TOP:-$MODULE_LABEL}" --seeds "$SEEDS" --runner-pid "$$" ${probe_args[@]+"${probe_args[@]}"})
-  trap finish_campaign EXIT
+fi
+trap finish_campaign EXIT
+if [[ -n "$COLLECT_COVERAGE" && "$SIM" == verilator ]]; then
+  COVERAGE_MAKEFILE="$TB_DIR/.rat-coverage-$TIMESTAMP.mk"
+  write_coverage_makefile "$COVERAGE_MAKEFILE"
 fi
 
 # Run seeds (sequential or parallel)
@@ -393,7 +439,9 @@ for seed in ${SEED_ARRAY[@]+"${SEED_ARRAY[@]}"}; do
   TOTAL=$((TOTAL + 1))
 
   if [[ "$PARALLEL" -gt 1 ]]; then
-    run_seed "$seed" &
+    set -m  # a process group of its own, see kill_active_jobs
+    run_seed "$seed" < /dev/null &
+    set +m
     while [[ "$(count_active_jobs)" -ge "$PARALLEL" ]]; do
       sleep 0.2
       harvest_new_results

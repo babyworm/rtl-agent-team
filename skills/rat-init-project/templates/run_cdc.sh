@@ -174,6 +174,7 @@ echo "[run_cdc] Working directory: $(pwd)"
 
 REPORT="$OUTDIR/cdc_${TOOL}_${TIMESTAMP}.log"
 EXIT_CODE=0
+RESULT=""
 
 case "$TOOL" in
   structural)
@@ -181,7 +182,7 @@ case "$TOOL" in
       echo "=== Structural CDC Quick Check (grep heuristic) ==="
       echo "Top: ${TOP:-N/A}"
       echo "Files: ${#SRC_FILES[@]}"
-      echo "Rule: detect clock/reset naming patterns and obvious async crossings."
+      echo "Rule: list clock and reset names. This step does not look for crossings."
       echo ""
       echo "Clock-like signals:"
       grep -RhoE '\b[a-zA-Z0-9_]*_clk\b|\bclk\b' ${SRC_FILES[@]+"${SRC_FILES[@]}"} 2>/dev/null | sort -u || true
@@ -224,6 +225,7 @@ case "$TOOL" in
         EXIT_CODE=$SVLENS_EXIT
       fi
     else
+      RESULT="INCOMPLETE: only clock and reset names were listed; no crossing was checked"
       echo ""
       echo "[INFO] svlens not installed. Install for AST-based CDC crosscheck:"
       echo "  git clone https://github.com/babyworm/svlens.git ~/tools/svlens"
@@ -388,8 +390,9 @@ echo "Top:      ${TOP:-N/A}"
 echo "Files:    ${#SRC_FILES[@]}"
 echo "Report:   $REPORT"
 if [[ -f "$REPLAY_SCRIPT" ]]; then echo "Replay:   $REPLAY_SCRIPT"; fi
+if [[ -n "$RESULT" ]]; then echo "Result:   $RESULT"; fi
 echo "Exit:     $EXIT_CODE"
 
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.2
+# rat-version: 1.0.3

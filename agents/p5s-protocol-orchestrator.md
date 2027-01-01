@@ -28,6 +28,8 @@ conventions, mandatory protocol rules per standard, assertion templates, and esc
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
 explicit `PROJECT_ROOT=<abs>` line in your spawning prompt > `project_root` field in `.rat/state/spawn-context.json` (authoritative when present) > `$RAT_PROJECT_ROOT` env > process CWD (legacy default).
 
+**If your prompt says `INIT=declined`**, the user refused project initialization: never run `rat-init-project`, whatever the checks below say. Use the bundled scripts under the `plugin_root` from your prompt, copy both lines into the prompt of each agent you spawn, and report that without `.rat/` RTL edits are not tracked and the Stop gate does not check them.
+
 ```
 Read(".rat/state/spawn-context.json")
 ```
@@ -116,7 +118,7 @@ Use templates/protocol-report.md as format reference for the final report.")
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Bind formal/{bus}_assertions.sv to rtl/{module}/{module}.sv.
 Run cocotb regression with assertions enabled via Bash CLI:
-  make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module} MODULE=test_{module}
+  make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module}_top MODULE=test_{module}
 Report ALL assertion violations with:
   - Assertion name
   - Cycle number of violation

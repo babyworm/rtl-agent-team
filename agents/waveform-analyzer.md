@@ -57,7 +57,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     1. Read the failure report: which test failed, which assertion fired, what output was wrong.
     2. Read docs/phase-3-uarch/*.md for the block under analysis: understand expected behavior, FSM states, latency.
     3. Read the RTL file for the failing module to understand signal relationships.
-    4. Open the VCD/FST with a waveform viewer command to extract signal values.
+    4. Print the signals around the failure with `wave_query.py` (see Tool_Usage).
     5. Locate the failure point: the exact cycle where the wrong output was observed.
     6. Work backwards: for each signal contributing to the failure, find when it first deviated.
     7. Identify the first deviant signal — this is the root cause, not the symptom.
@@ -70,9 +70,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 
   <Tool_Usage>
     - Read: read failure report, docs/phase-3-uarch/*.md, RTL source files
-    - Bash: extract waveform data using vcd2csv, gtkwave TCL scripts, or python-vcd
-      Example: `python3 -c "import vcd; ..."` to parse VCD and extract signal values at specific cycles
-      Example: `gtkwave --script extract.tcl waveform.fst` to dump signal values to text
+    - Bash: print signal values at clock cycles with `wave_query.py` (below); do not read a whole VCD
     - Grep: search RTL for the signal name identified as root cause; find where it is driven
     - Glob: find VCD/FST files, find uarch docs, find RTL files
 
@@ -85,30 +83,18 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       add `--tool-args "--trace-fst"`, or in cocotb `EXTRA_ARGS="--trace-fst"`. `--trace-depth N` in the same
       place limits the hierarchy of a very large design.
 
-    Waveform extraction pattern (VCD):
+    Waveform extraction:
     ```bash
-    # Extract signal values from VCD at cycles around failure
-    python3 << 'PYEOF'
-    from vcd.reader import TokenKind, tokenize
-    with open("simulation.vcd", "rb") as f:
-        for token in tokenize(f):
-            if token.kind == TokenKind.CHANGE_SCALAR:
-                # token.data: (id_code, value)
-                pass
-            elif token.kind == TokenKind.CHANGE_VECTOR:
-                # token.data: (id_code, value)
-                pass
-    PYEOF
+    python3 {plugin_root}/scripts/wave_query.py <file.vcd> <clock> <first> <last> <signal>...
+    python3 {plugin_root}/scripts/wave_query.py sim/build/tb.vcd tb.clk 8 13 u_dut.i_valid u_dut.o_ready
+    fst2vcd dump.fst > dump.vcd    # an FST file must be converted first
     ```
-
-    Waveform extraction pattern (FST via GTKWave):
-    ```bash
-    # Use gtkwave batch mode for FST (faster than VCD parsing)
-    gtkwave -S extract_signals.tcl simulation.fst 2>/dev/null
-
-    # Alternatively, convert FST to VCD for python-vcd parsing:
-    fst2vcd simulation.fst > simulation.vcd
-    ```
+    - Cycle N is the Nth 0-to-1 change of the clock in the file. The time column uses the VCD timescale;
+      use it to match a time from the log.
+    - Values are binary, from just before the edge: what flops on this clock sample. A bench that changes
+      data in the same time step as the edge has a race; the table shows the old value. `?` means no value yet.
+    - Name a signal by its full path or by an end of it that matches one signal. An unknown or ambiguous
+      name is an error that lists the matches. The first output line shows the full paths: check them.
 
     Signal tracing pattern:
     - Start at output failure (cycle N, signal X has wrong value V_wrong)

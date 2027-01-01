@@ -3,7 +3,9 @@
 Pick one plausible non-equivalent RTL fault for each AC selected for mutation, such as
 a dropped valid, an off-by-one bound or an incorrect stall enable. Use an
 existing simulation point ID, deterministic seed and a reviewed local command
-that rebuilds from the listed files and emits one RAT_CHECK_POINT per ID.
+that rebuilds from the listed files. The bench must print one line per ID with
+decimal counts: `RAT_CHECK_POINT <id> <completed> <failures>`, for example
+`RAT_CHECK_POINT limit.reached 12 0`. Print it before the final PASS or FAIL line.
 Example from the project root (replace paths, fragment and ID):
 
 ```sh
@@ -21,8 +23,8 @@ Check that it actually compiles the edited RTL. Do not edit the production tree.
 A clean, exercised baseline is required. Killed (exit 0) means the target
 reported a failure; survived (1) means the target completed without detecting
 the edit on a passing run. Inconclusive (2) includes missing evidence or a
-failed baseline. Retain result.json and both available logs. Investigate a
-survivor for equivalent behavior, insufficient stimulus or a weak checker.
+failed baseline; stderr and `error` in result.json name the reason. Retain
+result.json and both available logs. Investigate a survivor for equivalent behavior, insufficient stimulus or a weak checker.
 For formal-only points mark simulation mutation N/A. No mutation result can
 clear a failing regression or prove a property.
 

@@ -7,6 +7,92 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.9] - 2027-01-01
+
+- A simulation log with an explicit failed test, such as `TEST FAILED`, `[TB] FAIL:`, `Test
+  reset: FAILED` or `9 passed, 3 failed`, or with a mismatch of two different values, is now
+  FAIL, even when a pass marker is also present. Before, such a run could open the Stop gate
+  on broken RTL. Coloured lines are read too. A zero count such as `Failed: 0` and `FAILED
+  as expected` are no failure.
+- A run that reports zero checks, or only `PASS: <step>` lines, is now INCONCLUSIVE.
+  `run_sim.sh` says which of the two it is and, for the second, to print `RAT_SIM_PASS`
+  after all checks pass. A summary with a nonzero number of checks stays complete, whatever
+  else is zero.
+- Logs with many blank lines are judged quickly (20,000 blank lines took 13 s).
+- A compile that reached its time or stall limit, for example while waiting for a licence,
+  no longer blocks after a later PASS of the same design. The same is true for a build that
+  failed because a file was missing from the filelist, when the sources have ordinary
+  include guards.
+- The Stop message of the RTL verification gate shows the command that repeats an earlier
+  run, unresolved failures first. It refers to the evidence file when the command is too
+  long, or when a verify-run names a remote root or a directory outside the project, and it
+  no longer prints the directory of a remote host.
+- The RTL verification gate no longer fails on recorded simulation arguments that contain
+  broken characters. Remote runs record evidence when `execution.workspace` is behind a
+  symbolic link on the host.
+- The synthesis summary shows the number of inferred latches of a Yosys run, the mapping
+  status, and whether an SDC file was used, is missing, or is not read by the tool.
+  `syn_result.json` says `"mapping": "PARTIAL"` when Yosys knows no area for some hardware
+  cells; it said `MAPPED` whenever a library was given.
+- `parse_yosys_stat.py` and `parse_synthesis.py` read library-mapped reports of current
+  Yosys, which they reported as an empty design. A hardware cell without a library area
+  gives WARN instead of PASS. Bookkeeping cells such as `$scopeinfo` are not counted, and a
+  submodule whose name contains `latch` is no longer an inferred latch. Hierarchical reports
+  of older Yosys use the table of the whole design. Logs with bytes other than UTF-8 no
+  longer stop them.
+- `parse_yosys_stat.py` with several logs reads the newest one and prints its name; it read
+  the oldest log of the command in the synthesis guide, which could hide a new latch. Logs
+  of different tops are refused.
+- `parse_coverage.py` no longer reports PASS for an lcov `.info` file while toggle or FSM
+  coverage has a target, because this format cannot show them, or for a file in which no
+  metric was judged. It reports INCOMPLETE with exit status 1; use `merged.dat`. A target of
+  0 means that the metric is not required.
+- Coverage of every Verilator regression seed now reaches the merge. Before, all seeds wrote
+  the same `coverage.dat` in the bench directory. The `SIM_ARGS` and `PLUSARGS` of the bench
+  Makefile stay in effect, and a passing seed without coverage data gives a warning.
+- A parallel regression that stops early, because of the failure limit or a signal, now also
+  ends the simulations that are still running. Before, they ran to their end in the
+  background and could hold simulator licences.
+- A regression with coverage no longer fails on cocotb 2 without the Python coverage
+  package. Set `COCOTB_USER_COVERAGE=1` if you want Python coverage of the tests.
+- `merge_coverage.sh` merges only the newest campaign unless `--results-dir` is given, also
+  writes `merged.dat`, warns about failed seeds, works without genhtml, and does not count
+  its own earlier output as a seed.
+- The cocotb test template no longer sets a constant random seed, which made all seeds of a
+  regression equal. With the Makefile template, every `make sim` runs the simulation, the
+  test module defaults to `test_<directory>`, and `COVERAGE=1` uses its own build. Copy the
+  templates again into existing benches to get this. A project without setup names the
+  filelist reader of the plugin in `FILELIST_READER`.
+- `make sim TOP=<module>_top` finds `sim/<module>/tb_<module>.sv` and prints that it uses
+  this bench. The project CLAUDE.md and the synthesis guide use `TOP=<module>_top` for all
+  these targets, and list `make cdc`. Without svlens, `make cdc` reports INCOMPLETE, because
+  it then checks no crossing.
+- The documented multi-seed regression and coverage commands work in an initialized project
+  and name Verilator, the only open-source simulator here that collects coverage. Measured
+  coverage is in `sim/coverage/<module>/`.
+- `rat-init-project` installs a root `.gitignore` for generated EDA files when the project
+  has none.
+- In a project without setup, Claude is told to ask once before a phase agent adds the
+  project files. If you decline, the agents are told not to initialize and to pass your
+  decision on. Without `.rat/`, RTL edits are then not tracked and the Stop gate does not
+  check them. Initialization stays the default when no answer is possible.
+- `rtl-review-refactor` edits RTL only when the request asks for a change; a review request
+  reports findings. Lint fixes are sent to `rtl-p4s-refactor` or `rtl-p4s-bugfix`; the
+  bug-fix and lint skills referred them to each other.
+- New `scripts/wave_query.py` prints chosen VCD signals per clock cycle, with the values
+  from just before the clock edge. It needs no extra package. The waveform-analyzer agent
+  uses it instead of a `python-vcd` sample that could not run in a normal setup.
+- The rtl-coder and p4-block-worker agents are told to lint new RTL with Verilator and slang
+  (`--tool both`), so a combinational loop can be found at the first lint. Projects that
+  configure a commercial linter keep it.
+- When `qualify_checker.py` ends with `inconclusive`, it now says why on stderr and in
+  `result.json`. The mutation guide shows the syntax of the `RAT_CHECK_POINT` line.
+- The SystemVerilog module scaffold moves one word per cycle instead of one word in three
+  cycles. Agent examples use an asynchronous active-low reset, as the coding conventions
+  require.
+- Developers: the tests and the Verilator template evaluation no longer write into the real
+  plugin data folder, and the evaluation works when `RAT_DATA_DIR` is set.
+
 ## [1.1.8] - 2027-01-01
 
 - Remote synthesis and equivalence runs accept a nested filelist that is written without a

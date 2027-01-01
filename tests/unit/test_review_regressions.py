@@ -7,6 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from tests.conftest import HOOKS_DIR, REPO_ROOT, SKILLS_DIR, run_hook, run_script
 
 
@@ -190,6 +192,56 @@ def test_run_syn_writes_syn_result_json_on_tool_failure(tmp_path: Path) -> None:
     payload = json.loads(syn_json.read_text())
     assert payload["exit_code"] == 2
     assert payload["tool"] == "yosys"
+
+
+@pytest.mark.parametrize("cell,mapping", [("ffs", "MAPPED"), ("sram", "PARTIAL")])
+def test_a_submodule_with_its_own_table_has_an_area(tmp_path: Path, cell: str, mapping: str) -> None:
+    """Yosys 0.33 to 0.50 lists a submodule as a cell without area. A macro has no table of its own."""
+    (tmp_path / "top.sv").write_text("module top; endmodule\n")
+    (tmp_path / "all.lib").write_text("library(all) {}\n")
+    (tmp_path / "stat.txt").write_text(
+        "=== ffs ===\n  Number of cells: 2\n  DFF_X1 2\n  Chip area for module '\\ffs': 9.0\n"
+        f"=== top ===\n  Number of cells: 1\n  {cell} 1\n  Area for cell type \\{cell} is unknown!\n")
+    (tmp_path / "bin").mkdir()
+    yosys = tmp_path / "bin" / "yosys"
+    yosys.write_text(f"#!/bin/sh\ncat '{tmp_path}/stat.txt'\n")
+    yosys.chmod(0o755)
+    res = run_script(
+        SKILLS_DIR / "rat-init-project" / "templates" / "run_syn.sh",
+        "--tool", "yosys", "--top", "top", "--liberty", "all.lib", "top.sv", cwd=tmp_path,
+        env={"PATH": f"{yosys.parent}:{os.environ.get('PATH', '')}", "RAT_PROJECT_ROOT": str(tmp_path)},
+    )
+    assert res.returncode == 0, res.stderr
+    assert json.loads((tmp_path / "syn/rpt/syn_result.json").read_text())["mapping"] == mapping
+
+
+def test_synthesis_log_that_is_not_utf8_is_read(tmp_path: Path) -> None:
+    """RTL names can hold EUC-KR bytes; macOS awk stops on them in a UTF-8 locale."""
+    (tmp_path / "top.sv").write_text("module top; endmodule\n")
+    (tmp_path / "all.lib").write_text("library(all) {}\n")
+    (tmp_path / "stat.txt").write_bytes(
+        b"Warning: \xc7\xd1 \xff\n=== top ===\n  9 40 cells\n  8 40 DFF_X1\n  1 - $_TBUF_\n"
+        b"  Area for cell type $_TBUF_ is unknown!\n  Chip area for module '\\top': 40.0\n")
+    (tmp_path / "bin").mkdir()
+    yosys = tmp_path / "bin" / "yosys"
+    yosys.write_text(f"#!/bin/sh\ncat '{tmp_path}/stat.txt'\n")
+    yosys.chmod(0o755)
+    res = subprocess.run(
+        ["bash", str(SKILLS_DIR / "rat-init-project" / "templates" / "run_syn.sh"),
+         "--tool", "yosys", "--top", "top", "--liberty", "all.lib", "top.sv"],
+        cwd=tmp_path, capture_output=True, text=True, errors="replace",
+        env={**os.environ, "PATH": f"{yosys.parent}:{os.environ.get('PATH', '')}", "LC_ALL": "en_US.UTF-8",
+             "RAT_PROJECT_ROOT": str(tmp_path)},
+    )
+    assert res.returncode == 0, res.stderr
+    assert "Mapping:  PARTIAL\nLatches:  0\n" in res.stdout
+    log = json.loads((tmp_path / "syn/rpt/syn_result.json").read_text())["log"]
+    for command in (["skills/rtl-synth-check/scripts/parse_yosys_stat.py", log],
+                    ["scripts/parse_synthesis.py", "--root", str(tmp_path), "--tool", "yosys", "--log", log]):
+        parsed = subprocess.run([sys.executable, str(SKILLS_DIR.parent / command[0]), *command[1:]],
+                                cwd=tmp_path, capture_output=True, text=True)
+        assert parsed.returncode == 0, parsed.stderr
+        assert json.loads((tmp_path / "syn/summary.json").read_text())["total_cells"] == 9
 
 
 def test_compare_output_all_skipped_mandatory_is_inconclusive(tmp_path: Path) -> None:

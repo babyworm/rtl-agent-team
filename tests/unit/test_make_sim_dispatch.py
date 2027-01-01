@@ -112,11 +112,15 @@ BENCH, OTHER = "sim/cnt/tb_cnt.sv", "sim/blocks/tb_cnt.sv"
     ([BENCH, OTHER], ["TOP=cnt"], "tb_cnt", "cnt", [BENCH]),
     ([BENCH], ["TOP=tb_cnt"], "tb_cnt", "cnt", [BENCH]),
     ([OTHER], ["TOP=cnt"], "tb_cnt", "cnt", [OTHER]),
+    # The top of module x is x_top by the naming rule.
+    ([BENCH], ["TOP=cnt_top"], "tb_cnt", "cnt", [BENCH]),
+    ([BENCH, "sim/cnt/tb_cnt_top.sv"], ["TOP=cnt_top"], "tb_cnt_top", "cnt", ["sim/cnt/tb_cnt_top.sv"]),
     ([BENCH], ["TOP=cnt", "FILELIST=rtl/filelist_top.f"], "tb_cnt", "top", [BENCH]),
     ([], ["TOP=top_module"], "tb_top_module", "top", ["sim/top/tb_top_module.sv"]),  # no filelist_top_module.f
     # What the user names is used as it is.
     ([BENCH], ["TOP=tb_cnt", "FILELIST=rtl/filelist_cnt.f"], "tb_cnt", "cnt", []),
     ([], ["TOP=bench", "FILELIST=rtl/filelist_cnt.f"], "bench", "cnt", []),
+    ([BENCH], ["TOP=cnt_top", "FILELIST=rtl/filelist_cnt.f"], "cnt_top", "cnt", []),
     ([BENCH], ["TOP=mine", "TB=sim/a.sv sim/b.sv"], "mine", "top", ["sim/a.sv", "sim/b.sv"]),
     ([BENCH], ["TOP=cnt", "CPP_HARNESS=sim/cnt/main.cpp"], "cnt", "cnt", ["--cpp-harness", "sim/cnt/main.cpp"]),
 ])
@@ -128,7 +132,17 @@ def test_sim_finds_the_filelist_and_the_bench_of_the_module(tmp_path, benches, a
     assert result.returncode == 0, result.stdout + result.stderr
     expected = ["--sim", "verilator", "--top", top, "-f", f"rtl/filelist_{filelist}.f",
                 "--outdir", "sim/build/verilator", *tail]
-    assert "".join(f"<{word}>" for word in expected) == result.stdout.strip().splitlines()[-1]
+    lines = result.stdout.strip().splitlines()
+    assert "".join(f"<{word}>" for word in expected) == lines[-1]
+    # Simulating the bench of another name than the one asked for must be visible.
+    assert any("no testbench tb_cnt_top" in line and "tb_cnt" in line for line in lines[:-1]) is (
+        args == ["TOP=cnt_top"] and top == "tb_cnt")
+
+
+def test_a_named_bench_is_never_replaced_by_another_one(tmp_path):
+    bench_project(tmp_path, BENCH)
+    result = run_make(tmp_path, "sim", "TOP=tb_cnt_top")
+    assert result.returncode != 0 and "sim/cnt_top/tb_cnt_top.sv does not exist" in result.stderr, result.stdout
 
 
 @pytest.mark.parametrize("source", ["environment", "config.mk"])
@@ -141,7 +155,7 @@ def test_filelist_of_the_user_wins_over_the_one_of_the_module(tmp_path, source):
     assert "<--top><tb_cnt><-f><rtl/mine.f>" in result.stdout and "tb_cnt.sv" not in result.stdout
 
 
-@pytest.mark.parametrize("top", ["cnt", "tb_cnt"])
+@pytest.mark.parametrize("top", ["cnt", "tb_cnt", "cnt_top"])
 def test_bench_that_the_filelist_has_is_not_compiled_twice(tmp_path, top):
     bench_project(tmp_path, BENCH)
     (tmp_path / "rtl/filelist_cnt.f").write_text("cnt/cnt.sv\n-f ../sim/bench.f\n")
@@ -265,6 +279,75 @@ def test_cocotb_makefile_reads_the_filelist_of_the_module(tmp_path, toplevel, ex
     result = run_make(tmp_path, "-C", "sim/cnt", "--no-print-directory", f"TOPLEVEL={toplevel}",
                       PATH=f"{tmp_path}/bin:{os.environ['PATH']}")
     assert result.stdout.strip() == f"../../rtl/filelist_{expected}.f", result.stderr
+
+
+def cocotb_bench(root, rules):
+    """sim/cnt with the cocotb Makefile of the plugin and a stand-in for the one of cocotb."""
+    bench_project(root)
+    executable(root / "bin/cocotb-config", f"#!/bin/sh\necho '{root}/bin'\n")
+    (root / "bin/Makefile.sim").write_text(rules)
+    (root / "sim/cnt").mkdir()
+    shutil.copy(REPO_ROOT / "skills/rat-init-project/templates/cocotb-makefile", root / "sim/cnt/Makefile")
+
+    def run(*args, **env):
+        result = run_make(root, "-C", "sim/cnt", "--no-print-directory", *args,
+                          **{"PATH": f"{root}/bin:{os.environ['PATH']}", "MODULE": "", "COCOTB_TEST_MODULES": "", **env})
+        assert result.returncode == 0, result.stdout + result.stderr
+        return result.stdout.strip()
+    return run
+
+
+def test_cocotb_makefile_reads_a_filelist_in_a_project_without_setup(tmp_path):
+    run = cocotb_bench(tmp_path, "sim: ; @echo '$(notdir $(VERILOG_SOURCES))'\n")
+    shutil.rmtree(tmp_path / "lib", ignore_errors=True)
+    (tmp_path / "rtl/b.sv").write_text("module b; endmodule\n")
+    (tmp_path / "rtl/a.sv").write_text("module a; endmodule\n")
+    (tmp_path / "rtl/filelist_cnt.f").write_text("rtl/b.sv\nrtl/a.sv\n")
+    makefile = tmp_path / "sim/cnt/Makefile"
+    template = makefile.read_text()
+    reader = f"FILELIST_READER ?= {REPO_ROOT}/scripts/verify_evidence.py"
+    makefile.write_text(template.replace("FILELIST_READER ?= ../../lib/verify_evidence.py", reader))
+    assert run("sim", "TOPLEVEL=cnt_top") == "b.sv a.sv"
+    makefile.write_text(template)
+    assert run("sim", "TOPLEVEL=cnt_top", FILELIST_READER=f"{REPO_ROOT}/scripts/verify_evidence.py") == "b.sv a.sv"
+
+
+@pytest.mark.parametrize(("args", "expected"), [
+    ([], "test_cnt|"), (["MODULE=mine"], "mine|"), (["COCOTB_TEST_MODULES=mine"], "|mine")])
+def test_cocotb_test_module_defaults_to_the_name_of_the_bench(tmp_path, args, expected):
+    run = cocotb_bench(tmp_path, "sim: ; @echo '$(MODULE)|$(COCOTB_TEST_MODULES)'\n")
+    assert run("sim", *args) == expected
+
+
+def test_every_cocotb_make_runs_the_simulation(tmp_path):
+    """cocotb 2 has these two rules. In a parallel make the second one sees the old results file."""
+    run = cocotb_bench(tmp_path, """sim: remove regression
+remove: ; @sleep 0.3; rm -f results.xml
+regression: results.xml
+results.xml: model ; @echo simulated; touch $@
+.PHONY: sim remove regression
+""")
+    for name in ("model", "results.xml"):
+        (tmp_path / "sim/cnt" / name).write_text("")
+    for _ in range(2):
+        assert run("sim", MAKEFLAGS="-j4") == "simulated"
+        assert (tmp_path / "sim/cnt/results.xml").is_file()
+
+
+@pytest.mark.parametrize(("args", "env", "expected"), [
+    (["COVERAGE=1", "SIM=verilator"], {}, "|--coverage|sim_build/cov/obj"),
+    (["COVERAGE=1", "SIM=verilator", "SIM_BUILD=mine"], {}, "|--coverage|mine"),
+    (["COVERAGE=1", "SIM=verilator"], {"COCOTB_USER_COVERAGE": "1"}, "1|--coverage|sim_build/cov/obj"),
+    (["COVERAGE=", "SIM=verilator"], {}, "unset||sim_build"),
+])
+def test_cocotb_coverage_has_its_own_build_and_no_python_coverage(tmp_path, args, env, expected):
+    run = cocotb_bench(tmp_path, """SIM_BUILD ?= sim_build
+ifneq ($(COVERAGE),)
+COCOTB_USER_COVERAGE := $(COVERAGE)
+endif
+sim: ; @echo "$${COCOTB_USER_COVERAGE-unset}|$(strip $(EXTRA_ARGS))|$(SIM_BUILD)"
+""")
+    assert run("sim", *args, **env) == expected
 
 
 @pytest.mark.parametrize("simulator", ["vcs", "xrun"])

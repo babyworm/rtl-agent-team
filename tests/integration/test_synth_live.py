@@ -213,3 +213,62 @@ endmodule
         assert ("sv2v not found" in result.stdout) == (converter == "yosys")
         netlist = (tmp_path / "out/vnet/m.v").read_text()
         assert "o_w = 8'h3c" in netlist and "o_on = 1'h1" in netlist and "o_old = 1'h0" in netlist
+
+    @pytest.mark.parametrize(("top", "options", "mapping", "latches"), [
+        ("lat", [], "UNMAPPED", 8),
+        ("pair", [], "UNMAPPED", 16),
+        ("pair", ["--flatten"], "UNMAPPED", 16),
+        ("pair", ["--liberty", "ff.lib"], "PARTIAL", 16),
+        ("plain", ["--liberty", "ff.lib"], "MAPPED", 0),
+        ("regs", ["--liberty", "ff.lib"], "MAPPED", 0),
+        ("regs", ["--flatten", "--liberty", "ff.lib"], "MAPPED", 0),
+        ("show", ["--liberty", "ff.lib"], "MAPPED", 0),
+        ("missing", [], "UNMAPPED", "unknown"),
+    ])
+    def test_summary_counts_latches_and_names_the_mapping(self, tmp_path, top, options, mapping, latches):
+        (tmp_path / "ff.lib").write_text("""\
+library(ff) {
+  cell(INV) { area : 0.5; pin(A) { direction : input; } pin(Y) { direction : output; function : "!A"; } }
+  cell(DFF) { area : 4.5; ff(IQ, IQN) { clocked_on : "CK"; next_state : "D"; }
+    pin(D) { direction : input; } pin(CK) { direction : input; clock : true; }
+    pin(Q) { direction : output; function : "IQ"; } }
+}
+""")
+        (tmp_path / "m.sv").write_text("""\
+module lat (input logic i_en, input logic [7:0] i_d, output logic [7:0] o_q);
+  always_latch if (i_en) o_q = i_d;
+endmodule
+module plain (input logic clk, input logic [7:0] i_d, output logic [7:0] o_r);
+  always_ff @(posedge clk) o_r <= i_d;
+endmodule
+module pair (input logic clk, input logic i_en, input logic [7:0] i_d, output logic [7:0] o_p, o_q, o_r);
+  lat u_lat0 (.i_en, .i_d, .o_q(o_p));
+  lat u_lat1 (.i_en, .i_d(o_r), .o_q);
+  plain u_plain (.clk, .i_d, .o_r);
+endmodule
+module not_a_latch #(parameter int W = 4) (input logic clk, input logic [W-1:0] i_d, output logic [W-1:0] o_r);
+  always_ff @(posedge clk) o_r <= i_d;
+endmodule
+module regs (input logic clk, input logic [7:0] i_d, output logic [7:0] o_r);
+  not_a_latch #(.W(8)) u_reg (.clk, .i_d, .o_r);
+endmodule
+module show (input logic clk, input logic [7:0] i_d, output logic [7:0] o_r);
+  always_ff @(posedge clk) begin
+    o_r <= i_d;
+    $display("%d", i_d);
+  end
+endmodule
+""")
+        result = run_script(SYNTH_SCRIPT, "--tool", "yosys", "--top", top, *options, "m.sv",
+                            cwd=tmp_path, env={"RAT_PROJECT_ROOT": str(tmp_path)}, timeout=120)
+        assert (result.returncode == 0) == (top != "missing"), result.stdout[-2000:] + result.stderr
+        assert f"Latches:  {latches}\n" in result.stdout
+        assert "SDC:      not used by yosys" in result.stdout
+        record = json.loads((tmp_path / "syn/rpt/syn_result.json").read_text())
+        assert record["mapping"] == mapping
+        if options[:1] == ["--liberty"]:
+            parsed = subprocess.run([sys.executable, str(PARSE_SCRIPT), record["log"]],
+                                    cwd=tmp_path, capture_output=True, text=True)
+            assert f"Latches: {latches}\n" in parsed.stdout
+            assert parsed.returncode == (1 if latches else 0)
+            assert ("Verdict: PASS" in parsed.stdout) == (mapping == "MAPPED"), parsed.stdout

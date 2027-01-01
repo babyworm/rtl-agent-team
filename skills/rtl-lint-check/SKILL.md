@@ -26,8 +26,9 @@ zero exit. Tool absence, an unknown goal format, or a timeout is not PASS.
 Report tool, checked scope, exit/verdict, log path, and findings with file/line/rule/
 severity. Group shared root causes without hiding individual affected locations.
 Distinguish a style/syntax scan from semantic elaboration. Use lint-checker when
-cross-file diagnosis is needed. This action reports findings; fixing belongs to the
-implementation or bugfix action and requires affected functional verification.
+cross-file diagnosis is needed. This action reports findings; a lint
+fix with no functional change belongs to rtl-p4s-refactor and any other fix to
+rtl-p4s-bugfix, each with affected functional verification.
 
 For a relevant Verilator diagnostic or waiver syntax, read
 `references/verilator-warnings.md`. Preserve project naming rules and existing

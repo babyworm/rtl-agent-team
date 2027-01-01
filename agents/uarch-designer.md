@@ -277,7 +277,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       | IDLE    | 001    | 0      | 0       | 0       |
       | PROCESS | 010    | 1      | 0       | 0       |
       | ERROR   | 100    | 0      | 0       | 1       |
-      Reset state: IDLE (3'b001). Reset is synchronous active-low via `sys_rst_n` per timing_constraints.json.
+      Reset state: IDLE (3'b001). Reset is asynchronous active-low via `sys_rst_n` per timing_constraints.json.
     </Good>
     <Bad>
       "The FSM has IDLE, PROCESS, and ERROR states. It goes to ERROR when something goes wrong."

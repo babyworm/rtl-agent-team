@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Parse Yosys 'stat' output and produce syn/summary.json.
-Usage: python parse_yosys_stat.py <yosys_output.txt> [--output syn/summary.json]
+Usage: python parse_yosys_stat.py <yosys_output.txt>... [--output syn/summary.json]
+With several logs of one top, the newest is parsed and its name is printed.
 
 Target: ASIC TSMC 28nm (NanGate45 proxy)
 Area metric: NAND2-FO2 gate equivalents (NAND2X1 = 0.798 um2 in NanGate45)
@@ -13,13 +14,18 @@ Detects:
 - NAND2-FO2 gate count (area / 0.798)
 """
 
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 # NanGate45 NAND2X1 area in um2 (TSMC 28nm proxy)
 NAND2_AREA_UM2 = 0.798
+
+# Yosys cells that are not hardware: what 'flatten' keeps of an instance, $display and assertions
+BOOKKEEPING_CELLS = {
+    "$scopeinfo", "$print", "$check", "$assert", "$assume", "$cover", "$live", "$fair",
+}
 
 
 def parse_stat_output(text: str) -> dict:
@@ -37,6 +43,7 @@ def parse_stat_output(text: str) -> dict:
         "area_um2": None,
         "gate_count_nand2": None,
         "nand2_area_um2": NAND2_AREA_UM2,
+        "cells_without_area": [],
         "concerns": [],
     }
 
@@ -53,6 +60,9 @@ def parse_stat_output(text: str) -> dict:
             in_stat = False
             in_modern_stat = True
             in_modern_cells = False
+            if line == "=== design hierarchy ===":
+                # This table covers all modules; old ones count a submodule as a cell.
+                result.update(cells={}, total_cells=0, latches_found=0, concerns=[])
 
         if "Statistics" in line or "Number of cells:" in line:
             in_stat = True
@@ -64,6 +74,9 @@ def parse_stat_output(text: str) -> dict:
             in_modern_cells = False
 
         if in_modern_stat:
+            # stat -liberty puts an area column after the count: "16  36 cells", "8  -  $_DLATCH_P_"
+            line = re.sub(r'^(\d+)\s+(?:-|\d[\d.]*(?:[eE][+-]?\d+)?)\s+(?=\S)', r'\1 ', line)
+
             modern_wire_match = re.match(r'(\d+)\s+wires$', line)
             modern_wire_bits_match = re.match(r'(\d+)\s+wire bits$', line)
             modern_mem_match = re.match(r'(\d+)\s+memories$', line)
@@ -96,6 +109,7 @@ def parse_stat_output(text: str) -> dict:
                 result["cells"] = {}
                 result["total_cells"] = int(modern_total_match.group(1))
                 result["latches_found"] = 0
+                result["cells_without_area"] = []
                 result["concerns"] = []
                 in_modern_cells = True
                 continue
@@ -109,12 +123,14 @@ def parse_stat_output(text: str) -> dict:
         if cell_match and cell_match.group(1).lower() in _SUMMARY_WORDS:
             cell_match = None
         modern_cell_match = None
-        if in_modern_stat:
-            if in_modern_cells:
-                modern_cell_match = re.match(r'^(\d+)\s+(\S+)$', line)
-            else:
-                modern_cell_match = re.match(r'^(\d+)\s+(\$\S+)$', line)
-        if cell_match:
+        if in_modern_cells:  # the rows after 'submodules' are modules, not cells
+            modern_cell_match = re.match(r'^(\d+)\s+(\S+)$', line)
+        if cell_match and cell_match.group(1) in BOOKKEEPING_CELLS:
+            cell_type = None
+        elif modern_cell_match and modern_cell_match.group(2) in BOOKKEEPING_CELLS:
+            result["total_cells"] -= int(modern_cell_match.group(1))
+            cell_type = None
+        elif cell_match:
             cell_type = cell_match.group(1)
             count = int(cell_match.group(2))
             result["cells"][cell_type] = count
@@ -125,7 +141,6 @@ def parse_stat_output(text: str) -> dict:
             result["cells"][cell_type] = count
         else:
             cell_type = None
-            count = 0
 
         if cell_type is not None:
             upper_cell = cell_type.upper()
@@ -166,10 +181,19 @@ def parse_stat_output(text: str) -> dict:
         if mem_match:
             result["memories"] = int(mem_match.group(1))
 
+        unknown_match = re.match(r'Area for cell type (\S+) is unknown', line)
+        if unknown_match and unknown_match.group(1) not in BOOKKEEPING_CELLS.union(result["cells_without_area"]):
+            result["cells_without_area"].append(unknown_match.group(1))
+
         # Area (from stat -liberty)
         area_match = re.match(r'Chip area for .*:\s+([\d.]+)', line)
         if area_match:
             result["area_um2"] = float(area_match.group(1))
+
+    # Older Yosys counts a submodule as a cell of its parent. Its area is in its own table.
+    modules = {name.removeprefix("\\") for name in re.findall(r"(?m)^\s*=== (\S+) ===\s*$", text)}
+    result["cells_without_area"] = [cell for cell in result["cells_without_area"]
+                                    if cell.removeprefix("\\") not in modules]
 
     # Compute NAND2-FO2 gate count from area
     if result["area_um2"] is not None:
@@ -186,25 +210,33 @@ def generate_verdict(result: dict) -> str:
         return "FAIL: no cells synthesized (empty design or synthesis error)"
     if result["area_um2"] is None:
         return "WARN: no liberty-mapped area — ensure NanGate45 liberty was used"
+    if result.get("cells_without_area"):
+        return ("WARN: the area leaves out cells that have no area in the library: "
+                + ", ".join(result["cells_without_area"]))
     return "PASS"
 
 
+def newest_log(logs: list) -> Path:
+    """The newest log; a glob such as yosys_fifo_* also matches yosys_fifo_top_<date>_<time>.log."""
+    tops = {re.sub(r"_\d{8}_\d{6}$", "", log.stem) for log in logs}
+    if len(tops) > 1:
+        raise ValueError("the logs belong to several tops, pass the logs of one: " + ", ".join(sorted(tops))
+                         + " (yosys_<top>_????????_??????.log matches one top)")
+    return max(logs, key=lambda log: (log.stat().st_mtime_ns, log.name))
+
+
 def main():
-    if len(sys.argv) < 2:
-        print(f"Usage: {sys.argv[0]} <yosys_output.txt> [--output file.json]")
-        sys.exit(2)
+    parser = argparse.ArgumentParser(description="Parse Yosys 'stat' output")
+    parser.add_argument("logs", nargs="+", type=Path, metavar="yosys_output.txt")
+    parser.add_argument("--output", type=Path, default=Path("syn/summary.json"))
+    args = parser.parse_args()
+    output_file = args.output
+    try:
+        input_file = newest_log(args.logs)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
-    input_file = Path(sys.argv[1])
-    output_file = Path("syn/summary.json")
-
-    if "--output" in sys.argv:
-        idx = sys.argv.index("--output")
-        if idx + 1 >= len(sys.argv):
-            print("ERROR: --output requires a file path", file=sys.stderr)
-            sys.exit(2)
-        output_file = Path(sys.argv[idx + 1])
-
-    text = input_file.read_text()
+    text = input_file.read_text(encoding="utf-8", errors="replace")
     result = parse_stat_output(text)
     result["verdict"] = generate_verdict(result)
     result["source_file"] = str(input_file)
@@ -212,6 +244,7 @@ def main():
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(result, indent=2))
 
+    print(f"Log: {input_file}")
     print(f"Technology: {result['technology']}")
     print(f"Cells: {result['total_cells']}")
     print(f"Latches: {result['latches_found']}")
@@ -224,8 +257,8 @@ def main():
     print(f"Verdict: {result['verdict']}")
     print(f"Written to: {output_file}")
 
-    sys.exit(1 if result["verdict"].startswith("FAIL") else 0)
+    return 1 if result["verdict"].startswith("FAIL") else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

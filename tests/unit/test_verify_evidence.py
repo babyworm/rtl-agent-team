@@ -4,6 +4,8 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -858,11 +860,12 @@ SYSTEM = {"rtl/cnt.sv": CNT, "rtl/sys.sv": "module sys; cnt u (); endmodule\n",
 SYSTEM_RUN = ("rtl/cnt.sv", "rtl/sys.sv", "sim/tb_sys.sv")
 
 
-def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run"):
+def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run",
+                   output=None):
     """A finished record with the context that run_sim.sh writes."""
     context = f"{tool}|{top}|{defines}|{parameters}|0|{library}|{arguments}" + (f"|-s {top}" if tool == "iverilog" else "")
     path, _ = begin_run(root, "--tool", tool, "--context", context, "--options", context, *flags, top=top, sources=sources)
-    return finish_run(path, root, code, "--phase", phase)
+    return finish_run(path, root, code, "--phase", phase, output=output)
 
 
 def gate(root, *tracked):
@@ -895,6 +898,17 @@ def test_failed_build_is_resolved_only_by_a_pass_of_the_same_design(tmp_project,
         flags = ("--filelist", "defines.f")
     passed = run_sim_record(tmp_project, "verilator", options.pop("top", "tb_sys"), sources, *flags, **options)
     assert passed["verdict"] == "PASS"
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+@pytest.mark.parametrize("code,verdict", [(124, "TIMEOUT"), (125, "STALL")])
+@pytest.mark.parametrize("phase,expected", [("compile", "open"), ("run", "block")])
+def test_a_time_limit_in_the_build_is_a_failed_build(tmp_project, code, verdict, phase, expected):
+    """A compiler that waits for a licence simulated nothing; a simulation at its limit may hang."""
+    write_files(tmp_project, SYSTEM)
+    failure = run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=code, phase=phase, output=f"RAT_{verdict}\n")
+    assert failure["verdict"] == verdict
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN)
     assert gate(tmp_project, "rtl/cnt.sv") == expected
 
 
@@ -938,6 +952,36 @@ def test_another_file_list_resolves_a_failed_build_unless_macros_can_leak(tmp_pr
     write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": cnt, "rtl/unread.svh": "`define OTHER\n"})
     run_sim_record(tmp_project, "iverilog", "tb_cnt", failed, code=2, phase="compile")
     run_sim_record(tmp_project, "verilator", "tb_cnt", passed)
+    assert gate(tmp_project, "sim/tb_cnt.sv") == expected
+
+
+GUARDED = "`ifndef DEFS_SVH\n`define DEFS_SVH\ntypedef logic bit_t;\n`endif\n"
+PACKAGE = "package p; endpackage\n"
+
+
+@pytest.mark.parametrize("files,order,expected", [
+    ({}, "p cnt tb_cnt", "open"),
+    ({"rtl/p.sv": "`ifndef P_SV\n`define P_SV\n" + PACKAGE + "`endif\n"}, "p cnt tb_cnt", "open"),
+    ({}, "p tb_cnt cnt", "block"),
+    ({"rtl/p.sv": '`include "defs.svh"\n' + PACKAGE}, "p cnt tb_cnt", "block"),  # cnt.sv then includes an empty text
+    ({"rtl/p.sv": "`include `NAME\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`define FAST\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`undef DEFS_SVH\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "//pragma protect begin\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("typedef", "`define FAST\ntypedef")}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("`define DEFS_SVH", "`define DEFS_SVH 1")}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("`define DEFS_SVH", "`define OTHER")}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`ifdef DEFS_SVH\n`endif\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+])
+def test_an_include_guard_does_not_keep_a_failed_build(tmp_project, files, order, expected):
+    """A package was missing from the list, and the list with it can never fail again."""
+    write_files(tmp_project, {"rtl/defs.svh": GUARDED, "rtl/cnt.sv": '`include "defs.svh"\n' + CNT, "rtl/p.sv": PACKAGE,
+                              "sim/tb_cnt.sv": SYSTEM["sim/tb_cnt.sv"], **files})
+    flags = ("--include-dir", "rtl")
+    paths = {"p": "rtl/p.sv", "cnt": "rtl/cnt.sv", "tb_cnt": "sim/tb_cnt.sv"}
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", ("rtl/cnt.sv", "sim/tb_cnt.sv"), *flags, code=2, phase="compile")
+    passed = run_sim_record(tmp_project, "iverilog", "tb_cnt", [paths[name] for name in order.split()], *flags)
+    assert passed["verdict"] == "PASS"
     assert gate(tmp_project, "sim/tb_cnt.sv") == expected
 
 
@@ -1455,3 +1499,137 @@ def test_flatten_leaves_an_unreadable_source_to_the_tool(tmp_project):
                              str(tmp_project), "--filelist", "top.f"], capture_output=True, text=True)
     (tmp_project / "rtl/dut.sv").chmod(0o644)
     assert result.returncode == 0 and "rtl/dut.sv" in result.stdout, result.stderr
+
+
+def test_the_gate_shows_the_command_that_repeats_a_run(simulation):
+    root, source, run = simulation
+    awkward = ["--trace", "--define", "LABEL=a", "--sim-args", "+note='a b' +path=\"x\\y\" +cost=\\$5"]
+    assert run(*awkward, SIM_OUTPUT="FAIL: dut").returncode != 0
+    index = root / ".rat/state/verify-evidence.json"
+    failed, = json.loads(index.read_text())["runs"]
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    reason = stop(root)["reason"]
+    assert f"To repeat an earlier run from the project root: `{failed['command']}`. " in reason
+    fake = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"]}
+    for shell in filter(shutil.which, ("/bin/bash", "zsh")):
+        again = subprocess.run([shell, "-c", failed["command"]], cwd=root, env=fake, capture_output=True, text=True)
+        assert again.returncode == 0, again.stdout + again.stderr
+        passed = json.loads(index.read_text())["runs"][-1]
+        assert passed["command"] == failed["command"] and passed["runtime_args"] == failed["runtime_args"]
+    assert stop(root) == {"continue": True}  # the command was the same case, so its PASS resolves the failure
+    source.write_text("module dut; wire changed; endmodule\n")
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    assert f"`{failed['command']}`" in stop(root)["reason"]  # an edit makes every record stale
+
+
+@pytest.mark.parametrize("shell", ["bash", "/bin/bash"])
+@pytest.mark.parametrize("mode", ["block", "notify"])
+def test_a_non_ascii_argument_is_shown_and_keeps_the_decision(simulation, shell, mode):
+    """bash 3.2 quotes single bytes of a character, which Python cannot print."""
+    root, _, _ = simulation
+    if not shutil.which(shell):
+        pytest.skip(f"no {shell}")
+    (root / "rat_config.json").write_text(json.dumps({"verification": {"stop_gate": mode}}))
+    env = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"], "LC_ALL": "en_US.UTF-8"}
+    arguments = ["--sim", "iverilog", "--top", "tb", "--sim-args", "+n=\ud55c\uae00 +bad", "rtl/dut.sv"]
+    script = str(REPO_ROOT / "scripts/run_sim.sh")
+    subprocess.run([shell, script, *arguments], cwd=root, env={**env, "SIM_OUTPUT": "FAIL: dut"}, capture_output=True)
+    record, = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    assert record["verdict"] == "FAIL" and shlex.split(record["command"]) == [script, *arguments]
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    answer = stop(root)
+    if mode == "notify":
+        assert answer == {"systemMessage": "Info> Functional verification is pending for 1 RTL file(s) "
+                                           "(verification.stop_gate=notify)."}
+    else:
+        assert f"`{record['command']}`" in answer["reason"]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "latin-1"])
+@pytest.mark.parametrize("field", ["command", "runtime_args", "top"])
+def test_text_of_a_record_never_stops_the_gate(simulation, field, encoding):
+    """Also for a record written by an earlier version, and for a locale without the character."""
+    root, _, run = simulation
+    assert run(SIM_OUTPUT="FAIL: dut").returncode != 0
+    index = root / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    data["runs"][0][field] = "run $'+n=\udced\\225\\234' \ud55c"
+    index.write_text(json.dumps(data))
+    (root / ".rat/state/rtl-modified-files.txt").write_text("rtl/dut.sv\n")
+    answer = run_hook(REPO_ROOT / "hooks/rtl-verify-stop-gate.sh", {"cwd": str(root)}, env={"PYTHONIOENCODING": encoding})
+    assert answer["decision"] == "block" and "needs passing functional verification: rtl/dut.sv" in answer["reason"]
+    if field == "command":
+        assert f"<the command of run {data['runs'][0]['run_id']} in " in answer["reason"]
+
+
+@pytest.mark.parametrize("option,variable,shown", [
+    ((), "iverilog", "--sim iverilog"), (("--sim", "auto"), "", "--sim iverilog"), (("--sim", "icarus"), "", None)])
+def test_the_command_names_the_simulator_that_ran(simulation, option, variable, shown):
+    root, source, _ = simulation
+    env = {**os.environ, "PATH": str(root / "fake-bin") + os.pathsep + os.environ["PATH"], "SIM": variable}
+    result = subprocess.run(["bash", str(REPO_ROOT / "scripts/run_sim.sh"), *option, "--top", "tb", "rtl/dut.sv"],
+                            cwd=root, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    record, = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    command = " ".join([str(REPO_ROOT / "scripts/run_sim.sh"), *option, "--top tb rtl/dut.sv", *([shown] if shown else [])])
+    assert record["command"] == command
+
+
+def test_a_run_only_command_cannot_build_an_edited_source(simulation):
+    root, _, run = simulation
+    assert run().returncode == 0 and run("--run-only").returncode == 0
+    first, second = json.loads((root / ".rat/state/verify-evidence.json").read_text())["runs"]
+    assert "command" in first and "command" not in second
+
+
+def test_commands_are_ordered_and_bounded(tmp_path):
+    index = tmp_path / "verify-evidence.json"
+
+    def shown(*runs, remaining=("a", "b"), unresolved=()):
+        records = [{"run_id": str(number), "root": str(tmp_path), "sources": dict.fromkeys(files, ""), "verdict": verdict,
+                    "command": command, **more} for number, (command, files, verdict, more) in enumerate(runs)]
+        index.write_text(json.dumps({"runs": records}))
+        return evidence.rerun_commands(set(remaining), index, [(records[number], None) for number in unresolved])
+
+    old, new = ("old", "a", "PASS", {}), ("new", "ab", "PASS", {})
+    assert shown(old, new) == ["new"]
+    assert shown(new, old) == ["old", "new"]
+    assert shown(("bad", "a", "FAIL", {}), new) == ["bad", "new"]
+    assert shown(("bad", "a", "FAIL", {}), ("worse", "a", "FAIL", {}), new, unresolved=[0]) == ["bad", "new"]
+    assert shown(("bad", "a", "FAIL", {}), ("bad", "a", "PASS", {}), new) == ["new"]  # the last run of a command counts
+    assert shown(*((name, "a", "FAIL", {}) for name in "wxyz"), unresolved=range(4)) == ["z", "y", "x"]
+    for other in (("no", "a", "NOT_RUN", {}), ("no", "a", "COMPILED", {"compile_only": True}), (["no"], "a", "PASS", {}),
+                  (None, "a", "PASS", {}), ("no", "c", "PASS", {}), ("no", "a", "PASS", {"not_exercised": ["x"], "root": 3})):
+        assert shown(old, other) == ["old"]
+    long = "x" * 1001
+    assert shown((long, "a", "PASS", {}), ("short", "b", "PASS", {})) == ["short", f"<the command of run 0 in {index}>"]
+    for hidden in ("\udced", "a\nb"):
+        assert shown((hidden, "a", "PASS", {})) == [f"<the command of run 0 in {index}>"]
+    assert evidence.rerun_commands({"a"}, tmp_path / "absent.json", []) == []
+
+
+@pytest.mark.parametrize("argument,printed", [
+    ("sim/run.sh", True), ("./a/b", True), ("../x", True), ("--dir=out/x", True), ("{root}/sim", True), ("--ws={root}/sim", True),
+    ("{plugin}/scripts/run_regression.sh", True), ("/proj/ws", False), ("--ws=/proj/ws", False), ("-I/proj/ws", False),
+    ("host:/proj/ws", False), ("cd /proj/ws && make", False), ("~/ws", False), ("{root}/../ws", False), ("{root}x/ws", False),
+    ("a:{root}/x:/proj/ws", False), ("\"/proj/a b\"", False)])
+def test_a_verify_run_shows_no_directory_of_a_host(tmp_path, argument, printed):
+    argument = argument.format(root=tmp_path, plugin=REPO_ROOT)
+    argv = ["./run.sh", "host", argument]
+    record = {"run_id": "7", "root": str(tmp_path), "sources": {"a": ""}, "verdict": "FAIL", "origin": "verify-run", "argv": argv,
+              "command": shlex.join(["python3", "/cache/eda_runner.py", "verify-run", "--root", ".", "--", *argv])}
+    index = tmp_path / "verify-evidence.json"
+    index.write_text(json.dumps({"runs": [record]}))
+    assert evidence.rerun_commands({"a"}, index, []) == [record["command"] if printed else f"<the command of run 7 in {index}>"]
+    assert evidence.failed_case_labels([(record, None)]) == (" ".join(argv) if printed else "verify-run 7 (run.sh)")
+
+
+def test_the_command_is_no_part_of_the_case(tmp_project):
+    write_files(tmp_project, SYSTEM)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=1)
+    run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN)
+    index = tmp_project / ".rat/state/verify-evidence.json"
+    data = json.loads(index.read_text())
+    data["runs"][0]["command"], data["runs"][1]["command"] = "one", "two"
+    index.write_text(json.dumps(data))
+    assert gate(tmp_project, "rtl/cnt.sv") == "open"

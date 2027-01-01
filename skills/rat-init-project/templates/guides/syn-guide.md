@@ -10,7 +10,7 @@ Synthesis is **estimation mode** by default. Target: ASIC TSMC 28nm, approximate
 | **Liberty file** | NanGate45 (`NangateOpenCellLibrary_typical.lib`) as 28nm proxy |
 | **Area metric** | Gate count (NAND2-FO2 equivalent). NAND2X1 ≈ 0.798 μm² |
 | **Gate count** | `gate_count = total_area_um2 / 0.798` |
-| **SDC** | Constraints MUST be created BEFORE synthesis estimation |
+| **SDC** | Constraints MUST be created BEFORE synthesis estimation (Yosys does not read them and checks no timing) |
 
 ## sv2v Conversion Policy
 
@@ -23,16 +23,19 @@ Synthesis is **estimation mode** by default. Target: ASIC TSMC 28nm, approximate
 ## Standard ASIC Estimation Flow
 
 ```bash
+# The top is the Verilog module name: {module}_top for the block in rtl/{module}/
 # Use the synthesis wrapper (handles sv2v, tool selection, directory layout)
-syn/scripts/run_syn.sh --tool yosys --top {module} -f rtl/filelist_{module}.f \
+syn/scripts/run_syn.sh --tool yosys --top {module}_top -f rtl/filelist_{module}.f \
   --liberty NangateOpenCellLibrary_typical.lib
 
 # Or via Makefile:
-make syn TOP={module} LIBERTY=NangateOpenCellLibrary_typical.lib
+make syn TOP={module}_top LIBERTY=NangateOpenCellLibrary_typical.lib
 
-# Parse results → gate count (NAND2-FO2 equivalent)
+# Parse results → latches, gate count (NAND2-FO2 equivalent)
+# It reads the newest log and names it in the "Log:" line. Keep the ? marks: they match
+# the date and time of this top only, not a log of {module}_top_wrap
 # {plugin_root} = plugin root resolved from .rat/state/spawn-context.json (field plugin_root)
-python {plugin_root}/skills/rtl-synth-check/scripts/parse_yosys_stat.py syn/log/yosys_{module}_*.log
+python3 {plugin_root}/skills/rtl-synth-check/scripts/parse_yosys_stat.py syn/log/yosys_{module}_top_????????_??????.log
 ```
 
 ## Directory Structure (DC-standard)
@@ -52,4 +55,4 @@ syn/
     └── design.sdc
 ```
 
-<!-- rat-version: 1.0.0 -->
+<!-- rat-version: 1.0.1 -->

@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 SKILL_DIR = ROOT / "skills" / "rtl-p5s-coverage-analyze"
 SCRIPT = SKILL_DIR / "scripts" / "parse_coverage.py"
@@ -99,7 +101,7 @@ class TestLcov:
             "BRDA:5,0,2,-\nend_of_record\n")
         out = tmp_path / "out.json"
         result = run_script(info, "-o", out, "--target-line", "50")
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 1, result.stderr
         doc = load_json(out)
         branch = doc["summary"]["metrics"]["branch"]
         assert branch == {"covered": 1, "total": 3, "pct": 33.33,
@@ -120,10 +122,32 @@ class TestLcov:
         out = tmp_path / "out.json"
         result = run_script(EXAMPLES / "merged.info", "-o", out,
                             "--target-line", "80")
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 1, result.stderr
         doc = load_json(out)
         assert doc["summary"]["metrics"]["line"]["verdict"] == "PASS"
-        assert doc["summary"]["overall_verdict"] == "PASS"
+        # An .info file cannot show that toggle and fsm meet their targets.
+        assert doc["summary"]["overall_verdict"] == "INCOMPLETE"
+
+    def test_a_file_without_any_judged_metric_is_incomplete(self, tmp_path):
+        dat = tmp_path / "merged.dat"
+        dat.write_text("# SystemC::Coverage-3\nC '\x01f\x02a.sv\x01l\x025\x01page\x02v_branch/a\x01o\x02if' 3\n")
+        result = run_script(dat)
+        assert result.returncode == 1 and '"overall_verdict": "INCOMPLETE"' in result.stdout, result.stdout
+        # A module of assigns has toggle points only.
+        dat.write_text("# SystemC::Coverage-3\nC '\x01f\x02a.sv\x01l\x025\x01page\x02v_toggle/a\x01o\x02q' 3\n")
+        result = run_script(dat)
+        assert result.returncode == 0 and '"overall_verdict": "PASS"' in result.stdout, result.stdout
+
+    def test_only_metrics_the_format_lacks_are_incomplete(self, tmp_path):
+        info = tmp_path / "cov.info"
+        info.write_text("SF:a.sv\nBRDA:5,0,0,3\nend_of_record\n")
+        result = run_script(info, "--target-branch", "50")
+        assert result.returncode == 1 and '"INCOMPLETE"' in result.stdout
+        assert "cannot show toggle" in result.stderr and "cannot show fsm" in result.stderr
+        # Target 0 means that the metric is not required.
+        result = run_script(info, "--target-branch", "50", "--target-toggle", "0", "--target-fsm", "0")
+        assert result.returncode == 0 and '"PASS"' in result.stdout, result.stdout
+        assert "NOTE: no line points" in result.stderr and "cannot show" not in result.stderr
 
     def test_da_before_sf_is_error(self, tmp_path):
         info = tmp_path / "bad.info"
@@ -198,6 +222,31 @@ class TestVerilatorDat:
         doc = load_json(out)
         totals = {k: v["total"] for k, v in doc["summary"]["metrics"].items()}
         assert totals == {"line": 1, "toggle": 0, "fsm": 0, "branch": 0}
+
+    @pytest.mark.parametrize("kind,count,missing,verdict", [
+        ("toggle", 1, ["line", "fsm"], "PASS"),  # a module with only assign statements
+        ("toggle", 0, ["line", "fsm"], "FAIL"),
+        ("line", 1, ["toggle", "fsm"], "PASS"),
+    ])
+    def test_a_metric_without_points_cannot_fail_but_is_named(self, tmp_path, kind, count, missing, verdict):
+        dat = tmp_path / "cov.dat"
+        dat.write_text(f"# SystemC::Coverage-3\nC '\x01f\x02a.sv\x01l\x021\x01page\x02v_{kind}/a\x01o\x02x' {count}\n")
+        result = run_script(dat)
+        summary = json.loads(result.stdout)["summary"]
+        assert (result.returncode, summary["overall_verdict"]) == (0 if verdict == "PASS" else 1, verdict)
+        for metric in missing:
+            assert summary["metrics"][metric]["verdict"] == "N/A"
+            assert f"NOTE: no {metric} points" in result.stderr
+        assert "cannot show" not in result.stderr
+
+    def test_missing_fsm_points_do_not_block_a_dat_file(self, tmp_path):
+        """Verilator has no FSM point type, so a .dat file normally has none."""
+        dat = tmp_path / "cov.dat"
+        dat.write_text("# SystemC::Coverage-3\n" + "".join(
+            f"C '\x01f\x02a.sv\x01l\x021\x01page\x02v_{kind}/a\x01o\x02x' 1\n" for kind in ("line", "toggle")))
+        result = run_script(dat)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["summary"]["overall_verdict"] == "PASS"
 
     def test_malformed_dat_entry_is_error(self, tmp_path):
         dat = tmp_path / "cov.dat"

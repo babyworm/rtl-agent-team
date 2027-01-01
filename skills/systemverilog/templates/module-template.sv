@@ -39,15 +39,14 @@ module {{MODULE_NAME}} #(
   // ===========================================================================
   // Every localparam must be referenced — Verilator -Wall (which rtl-coder runs
   // after every write) reports an unused one as UNUSEDPARAM and fails the lint.
-  localparam int unsigned L_STATE_WIDTH = 2;
+  localparam int unsigned L_STATE_WIDTH = 1;
 
   // ===========================================================================
   // Type Definitions (or import from _pkg.sv)
   // ===========================================================================
   typedef enum logic [L_STATE_WIDTH-1:0] {
-    ST_IDLE    = 2'b00,
-    ST_ACTIVE  = 2'b01,
-    ST_DONE    = 2'b10
+    ST_EMPTY = 1'b0,
+    ST_FULL  = 1'b1
   } state_t;
 
   // ===========================================================================
@@ -77,27 +76,28 @@ module {{MODULE_NAME}} #(
     o_data  = '0;
 
     unique case (state_q)
-      ST_IDLE: begin
+      ST_EMPTY: begin
         o_ready = 1'b1;
         if (i_valid) begin
-          state_d = ST_ACTIVE;
+          state_d = ST_FULL;
         end
       end
 
-      ST_ACTIVE: begin
+      ST_FULL: begin
         o_valid = 1'b1;
         o_data  = data_q;
+        // Full rate: take the next word in the cycle that drains this one. o_ready
+        // then depends on i_ready; a registered ready needs a two-entry buffer.
         if (i_ready) begin
-          state_d = ST_DONE;
+          o_ready = 1'b1;
+          if (!i_valid) begin
+            state_d = ST_EMPTY;
+          end
         end
-      end
-
-      ST_DONE: begin
-        state_d = ST_IDLE;
       end
 
       default: begin
-        state_d = ST_IDLE;
+        state_d = ST_EMPTY;
       end
     endcase
   end
@@ -107,7 +107,7 @@ module {{MODULE_NAME}} #(
   // ===========================================================================
   always_ff @(posedge sys_clk or negedge sys_rst_n) begin
     if (!sys_rst_n) begin
-      state_q <= ST_IDLE;
+      state_q <= ST_EMPTY;
       data_q  <= '0;
     end else begin
       state_q <= state_d;

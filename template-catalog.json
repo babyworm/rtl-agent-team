@@ -6,8 +6,8 @@
       "sha256": "462aa2738cad007802b9fd4049d1bd6f6fbfbba1a993d6cf05267faeb0ac93d4"
     },
     "scripts/eda_runner.py": {
-      "version": "1.0.5",
-      "sha256": "535f9537b6a47c928f3115298fc2474fa70b915c15e9685e5cdd4e6823f06f73"
+      "version": "1.0.6",
+      "sha256": "b1cd3715978849cd4d19347cace51f8d2e188a3b01d069dc33b2495d3169cb20"
     },
     "scripts/eda_setup.py": {
       "version": "1.0.0",
@@ -18,20 +18,20 @@
       "sha256": "eca35e804062d65e0a8026dfc659d5786caf1e18320b760fdea9f744714e5ea9"
     },
     "scripts/regression_evidence.py": {
-      "version": "1.0.1",
-      "sha256": "da1c0f19631ca9409175c351e81f3082d1d37bc36b052db620fdd05972260a8c"
+      "version": "1.0.2",
+      "sha256": "87a56e01e5f07c3c91688168811457a8889d901a6209aa0435023867ec6e3d93"
     },
     "scripts/run_sim.sh": {
-      "version": "1.0.5",
-      "sha256": "ae57bdc85b5cbb8cdae8e8ba09570d0a6229042fcc69a7b987a0d03a28e20495"
+      "version": "1.0.6",
+      "sha256": "3422a88006c2b9d009144451deb64574f147abbef87048b09113c29d4d410a56"
     },
     "scripts/verify_evidence.py": {
-      "version": "1.0.9",
-      "sha256": "f1c99bc38ac95e294419b2dc4fca8dd721b8bc84eccaf270d5db37cad027bca9"
+      "version": "1.0.10",
+      "sha256": "d814b386fac194556c11c5b2992fb5e51f05b532805ba618e1402ecc72ba631d"
     },
     "skills/rat-init-project/templates/Makefile": {
-      "version": "1.0.6",
-      "sha256": "3dc6bb821dc0c1c031d6dc9742f94912aa77e99aafff4ffa3dc37b1a74fa46ab"
+      "version": "1.0.7",
+      "sha256": "d9ed971ac5cd64e39a252d06633e574eb7af6bafdfe70460c8bd23d2183098ba"
     },
     "skills/rat-init-project/templates/experiment.gitignore": {
       "version": "1.0.0",
@@ -54,16 +54,20 @@
       "sha256": "357faa9d9c9fcfff26c582878cf0647a0b73d5126ef40b76acc46a8aa6a03e03"
     },
     "skills/rat-init-project/templates/guides/sim-guide.md": {
-      "version": "1.0.1",
-      "sha256": "9364a4588ab1d78e8ed4bef6f68b9430e23a7d00fc73b7c44040f2bcbc7be9a3"
+      "version": "1.0.2",
+      "sha256": "a7a2f32d39fe2b9153d0c95d6383802059bbc4861db21b0f0edf7d65f3aaf0a4"
     },
     "skills/rat-init-project/templates/guides/syn-guide.md": {
-      "version": "1.0.0",
-      "sha256": "6c688ad0f89699d9db422ccbe67cff22c186a6d3be495bd5290c8d0ccd262fdc"
+      "version": "1.0.1",
+      "sha256": "568c6882dff9d92b1b153f190e3266e039ba6e74dc04f3c0cdfcf11c5cc4d406"
     },
     "skills/rat-init-project/templates/lib/tool-runner.sh": {
       "version": "1.0.1",
       "sha256": "635972542c3fdebb601f6b9caa7a09f18fa4579981b8f79a5499d36f5dc8bc4a"
+    },
+    "skills/rat-init-project/templates/project.gitignore": {
+      "version": "1.0.0",
+      "sha256": "4f5accd27c4ce71321e3a935fee9270f2469b0e82c630a6df78a7628c0f65927"
     },
     "skills/rat-init-project/templates/rules/rtl-coding-conventions.md": {
       "version": "1.0.1",
@@ -74,8 +78,8 @@
       "sha256": "616832c0aa2ff5450734237cbe8086b81947409af95087166ff76f6934a36365"
     },
     "skills/rat-init-project/templates/run_cdc.sh": {
-      "version": "1.0.2",
-      "sha256": "2f78ab4de039e9ce5cd5266320af2e0dc3385e8f4498d9696363b3bed12ec31d"
+      "version": "1.0.3",
+      "sha256": "618880792b2136adc407c54b06a474297aec2274e9cde7614710179fdecc4bef"
     },
     "skills/rat-init-project/templates/run_conformal.sh": {
       "version": "1.0.2",
@@ -90,12 +94,12 @@
       "sha256": "96901b6ad0df911507cb5eaff66465e3cf7be35a4c6beed4f082b8d02ab5e3cb"
     },
     "skills/rat-init-project/templates/run_syn.sh": {
-      "version": "1.0.5",
-      "sha256": "30fd071a192c81427d24d62480f19f1dd3bc3a83f91eb0772c9d749edf308ea8"
+      "version": "1.0.6",
+      "sha256": "14ea3a74efdc885d89949e8d032352d4691997b367592ba61dbc1ba47c60633c"
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
-      "version": "1.0.0",
-      "sha256": "ca068ffdb5420eca46f0abf72bd2cd05ff380cd937e7b6f262c5d2735b156b91"
+      "version": "1.0.1",
+      "sha256": "4990abf6ff715b07fbe8a7d5fe8ea67f5a4941ffa6b914017a26e5793b647672"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
       "version": "1.0.1",

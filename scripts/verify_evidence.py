@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.9
+# rat-version: 1.0.10
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+from fractions import Fraction
 import hashlib
 import functools
 import json
@@ -21,8 +22,56 @@ import time
 import uuid
 
 
-PASS_PATTERN = r"(?im)^\s*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
-FAIL_PATTERN = r"(?im)(?:^\s*(?:#\s*)?\[?(?:FATAL|FAIL(?:ED|URE|URES)?)\b|%Error(?=[:-])|\bERROR\s*:|\*[EF],|assertion[^\n]*failed|\bFAIL(?:ED|URES?)?\s*[=:]\s*[1-9]\d*)"
+PASS_PATTERN = r"(?im)^[^\S\n]*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
+FAIL_PATTERN = r"(?im)(?:^[^\S\n]*(?:#\s*)?\[?(?:FATAL|FAIL(?:ED|URE|URES)?)\b|%Error(?=[:-])|\bERROR\s*:|\*[EF],|assertion[^\n]*failed|\bFAIL(?:ED|URES?)?\s*[=:]\s*[1-9]\d*)"
+# An explicit failed test that FAIL_PATTERN does not see: "[TB] FAIL: o_c", "*** 2 TEST(S) FAILED ***", "seed 3: TEST FAILED".
+# A line is read at its start, after a leading time, after each colon and after each bracket tag; see failed_test().
+BRACKET_TAG = re.compile(r"\[[^\[\]]*\]")
+LINE_PART = re.compile(r"(?:^(?:[\W_]*\d+(?:\.\d+)? ?[fpnum]?s\b)?|:)[\W_]*")
+FAILED_TEST = re.compile(r"""
+    (?: (?: some | all | [1-9]\d* (?: \ ?(?:of|/)\ ?\d+ )? ) \  )?          # how many
+    (?: tests? (?: \(s\) | \ cases? )? | result | simulation | regression ) (?: \ result )?
+    (?: (?<!s) [ ]\#?\d+ | :?\ [1-9]\d* )?  [\W_]{0,40} (?: (?:has|have)\  )? (?: failed | (?-i:FAIL) ) \b""", re.I | re.X)
+FAILED_WORD = re.compile(r"(?:fail(?:ed)?|fatal)\b", re.I)
+# "Test reset: FAILED", "fifo_test .... FAIL", but not "expected: FAIL" and not a quoted source line.
+CLOSING_FAIL = re.compile(r"[:.=-] ?FAIL(?:ED)?[ *!.#=<>:-]*$")
+EXPECTED_FAIL = re.compile(r"\b(?:exp|expect\w*(?: \w+)?|resp(?:onse)?) ?[:=]? ?FAIL|state ?= ?FAIL", re.I)
+# "9 passed, 3 failed"
+SOME_PASSED = re.compile(r"\b\d+ (?:(?:tests?|checks?|cases?|vectors?) )?passed\b", re.I)
+SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! \(?(?:as )?expected\b(?! \d)| ?[:=] ?\d| 0(?:$| ?[^\w\s]| \w+ ?[:=]? ?\d))", re.I)
+# What may follow in a line that reports no failure: the tested path, or a zero count and nothing but other counts.
+TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w| ?=| ?: ?[\d'])| path\W{0,9}(?:ok|passed)\b", re.I)
+ZERO_FAILED = re.compile(r"(?: (?:tests|checks|(?:(?:test|check) )?count|total|list)){0,2}\W{0,40}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
+                         r"(?: ?\(?0(?:\.0+)? ?%)?", re.I)
+OTHER_COUNT = re.compile(r"\b(?:(?:total|tests|checks) )?(?:(?:pass(?:ed)?|skip(?:ped)?|total|tests|checks|warnings?) ?[:=] ?\d+"
+                         r"|(?:fail(?:ed|ures)?|errors?) ?[:=] ?0|\d+ (?:passed|skipped|total))\b", re.I)
+# What may follow the zero of a counter such as "Failed: 0" or "Tests failed: 0". "TEST FAILED: 0 ..." is a headline, not a counter.
+COUNTER_END = re.compile(r"(?: (?:tests?|checks?|vectors?|cases?))?(?:$| ?[^\w\s]| (?:at|in|after|with)\b| \w+ ?[:=])"
+                         r"| (?:ok|pass(?:ed)?)\W*$| passed \d| (?:\d+ tests|all) passed\b", re.I)
+NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received|should|want(?:ed)?|(?:ref|golden|dut|rtl)(?= ?[:=]? ?[\d']))\b|!=|<>"
+                      r"|(?<![a-z])(?:mismatch\w*|err(?:ors?)?|error_?(?:count|cnt)|fatal|timeouts|fail\w*) ?[:=] ?0*[1-9]"
+                      r"|\b0*[1-9]\d* (?:\w+ )?(?:mismatch\w*|errors?|fail\w*)\b|\b(?-i:FAIL(?:ED)?)\b(?! ?[:=]? ?0\b)", re.I)
+# "MISMATCH o_c: expected 8'h05, got 6"
+VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
+EXPECTED = re.compile(r"\b(?:expected|expect|exp|golden|ref)" + VALUE, re.I)
+ACTUAL = re.compile(r"\b(?:actual|act|got|received|rtl|dut)" + VALUE, re.I)
+RADIX = re.compile(r"(?:\d*'s?([hdbo])|(0x))?0*")
+BASES = {"h": 16, "d": 10, "b": 2, "o": 8}
+# Text that a tool or make echoes: $display("..."), `uvm_error("SB", "..."), echo "...", or a compiler excerpt "  5 | ...".
+SOURCE_LINE = re.compile(r"""\(\s*(?:\w+\s*,\s*)?[fr]?"|\b(?:echo|printf|grep)(?:\ +-\w+)?\ +["']|^\s*\d+\ \|""", re.X)
+STRING = re.compile(r'(?<!\\)"(?:\\.|[^"\\])*"' r"|(?<!\w)'[^']*'")
+INTENDED = re.compile(r"inject\w* mismatch|(?<![a-z])mismatch[a-z]* inject|(?<![a-z])mismatch[a-z]* (?:detected |found |seen )?as expected", re.I)
+# A completion line must cover the whole run: "PASS: 12 checks", not "PASS: reset" and not "RAT_SIM_PASS checks=0".
+COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples?)"
+DONE = r"(?: (?:run|done|executed|performed|completed|passed))?"
+# Counts of something other than finished checks: "0 checks failed", "outstanding transactions=0", "0 samples dropped".
+NOT_CHECKS = r"(?:(?:fail|mismatch|differ)[a-z]*|errors?|skipped|dropped|lost|outstanding|pending)"
+NO_FAILURES = re.compile(rf"\b{NOT_CHECKS}[ _]\w+ ?[:=] ?0\b|\b0(?: ?(?:of|/) ?\d+)? (?:\w+ )?{NOT_CHECKS}\b(?! ?[:=])", re.I)
+CHECK_COUNT = re.compile(rf"^\W{{0,5}}(\d+)(?:/\d+)?(?= ?(?:$|[^\w\s./]| \w+ ?[:=]))"  # PASS=0 FAIL=0
+                         rf"|(?:\b|_){COUNTED}{DONE} ?[:=] ?(\w+)|(?<!test )\b(\d+)(?: ?(?:of|/) ?\d+)? {COUNTED}\b(?! ?[:=])", re.I)
+CHECK_TOTAL = re.compile(rf"(?im)^[^\w\n]{{0,9}}(?:total )?(?:tests|checks|comparisons){DONE}\s*[:=]\s*(\d+)[^\w\n]*$")
+PASS_SUMMARY = re.compile(r"rate ?[:=] ?100(?:\.0+)? ?%$|\W*(?:$|\d|tb_|\w+_tb\b|(?:all|total|simulation|testbench)\b)"
+                          r"|.*\b(?:(?:no|0) (?:errors?|mismatch\w*|failures?)|errors?\s*[:=]\s*0)\b", re.I)
 CHECK_POINT = re.compile(r"RAT_CHECK_POINT ([A-Za-z0-9_.:\[\]-]+) ([0-9]+) ([0-9]+)")
 
 
@@ -898,7 +947,88 @@ def flatten(args) -> int:
     return 0
 
 
+def failed_test(line: str) -> bool:
+    """The line says that a test failed. Only a zero count or a clearly tested failure is excused."""
+    if SOURCE_LINE.search(line):  # its strings are not output of the run
+        line = STRING.sub('""', line)
+    line = " ".join(BRACKET_TAG.sub(" : ", line).split())
+    if CLOSING_FAIL.search(line) and not EXPECTED_FAIL.search(line) or SOME_PASSED.search(line) and SOME_FAILED.search(line):
+        return True
+    for part in LINE_PART.finditer(line):
+        found = FAILED_TEST.match(line, part.end()) or (not part.start() and FAILED_WORD.match(line, part.end()))
+        if found and not TESTED_PATH.match(line, found.end()):
+            zero = ZERO_FAILED.match(line, found.end())
+            if not zero:
+                return True
+            rest = line[zero.end():]
+            if not re.match(r"\W*(?:test(?! ?\(s\)|s)|result|simulation|regression)", found[0], re.I) \
+                    and COUNTER_END.match(rest) and not NOT_ZERO.search(rest) \
+                    and not (re.search(r"(?:of|/) ?\d+$", zero[0]) and re.match(" passed", rest, re.I)):  # "FAILED: 0/12 passed"
+                return False
+            return bool(re.search(r"\w", OTHER_COUNT.sub("", rest)))
+    return False
+
+
+def readings(value: str) -> dict:
+    """The numbers that a printed value can mean, by base. Without a prefix it is decimal or hexadecimal."""
+    value = value.lower().replace("_", "")
+    sign, value = (-1, value[1:]) if value.startswith("-") else (1, value)
+    radix = RADIX.match(value)
+    base = 16 if radix[2] else BASES.get(radix[1])
+    digits = value[radix.end():] or "0"
+    if digits[0] == ".":  # "0.5" without its zero
+        digits = "0" + digits
+    numbers = {}
+    for read in ([base] if base else [10, 16]):
+        try:
+            if read == 10 and not re.fullmatch(r"\d+(?:\.\d+)?", digits):
+                raise ValueError
+            numbers[read] = sign * (Fraction(digits) if read == 10 else int(digits, read))
+        except ValueError:  # x and z digits, or a letter in a decimal reading
+            numbers[read] = digits
+    return numbers
+
+
+def same_value(first: str, second: str) -> bool:
+    """"0x10" is 16. Two values without a prefix are printed in the same base, so "10" is not "16"."""
+    one, two = readings(first), readings(second)
+    if len(one) == len(two) == 2:
+        return any(one[base] == two[base] for base in one)
+    return bool(set(one.values()) & set(two.values()))
+
+
+def reports_failure(line: str) -> bool:
+    """An explicit failed test, or a mismatch that shows two different values."""
+    if failed_test(line):
+        return True
+    if "mismatch" not in line.lower() or INTENDED.search(line):
+        return False
+    expected, actual = EXPECTED.search(line), ACTUAL.search(line)
+    return bool(expected and actual) and not same_value(expected[1], actual[1])
+
+
+def completion(text: str, pass_pattern: str = PASS_PATTERN) -> str:
+    """"complete" when a completion line covers the run, "zero" when the log counts no check, "" otherwise."""
+    totals = CHECK_TOTAL.findall(text)
+    zero = bool(totals) and not totals[-1].strip("0")
+    found = ""
+    for line in text.split("\n"):
+        marker = re.match(pass_pattern, line)
+        if not marker:
+            continue
+        rest = " ".join(line[marker.end():].split())
+        counts = ["".join(groups) for groups in CHECK_COUNT.findall(NO_FAILURES.sub("", rest))]
+        if any(not re.fullmatch(r"(?:0x)?0+", count) for count in counts):
+            return "complete"
+        if marker[0].strip().upper() != "PASS" or counts or PASS_SUMMARY.match(rest):
+            if not counts and not zero:
+                return "complete"
+            found = "zero"
+    return found
+
+
 def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, check_points: bool = True) -> str:
+    text = re.sub(r"\x1b\[[0-9;]*m", "", text)  # colour
     if exit_code == 124 or "RAT_TIMEOUT" in text:
         return "TIMEOUT"
     if "RAT_STALL" in text:
@@ -907,16 +1037,17 @@ def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, che
         return "HANG"
     if check_points and "RAT_CHECK_POINT" in text and log_has_failed_point(text.splitlines()):
         return "FAIL"
-    for message in re.findall(r"(?im)^\s*(?:#\s*)?UVM_(?:ERROR|FATAL)\b(.*)$", text):
+    for message in re.findall(r"(?im)^[^\S\n]*(?:#\s*)?UVM_(?:ERROR|FATAL)\b(.*)$", text):
         if not re.fullmatch(r"\s*:\s*0\s*",message): return "FAIL"
-    uvm_failures = re.findall(r"(?im)^\s*UVM_(?:ERROR|FATAL)\s*:\s*(\d+)", text)
+    uvm_failures = re.findall(r"(?im)^[^\S\n]*UVM_(?:ERROR|FATAL)\s*:\s*(\d+)", text)
     if any(int(value) for value in uvm_failures):
         return "FAIL"
-    cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b", "", text)
-    if exit_code != 0 or re.search(FAIL_PATTERN, cleaned):
+    cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b"
+                     r"|\bFAIL(?:ED)? (?:tests|checks|count)\s*[=:]\s*0\b", "", text)
+    if exit_code != 0 or re.search(FAIL_PATTERN, cleaned) or any(map(reports_failure, text.split("\n"))):
         return "FAIL"
     cocotb = re.search(r"TESTS\s*=\s*(\d+)\s+PASS\s*=\s*(\d+)\s+FAIL\s*=\s*0\b", text)
-    if re.search(pass_pattern, text) or (cocotb and int(cocotb[1]) > 0 and cocotb[1] == cocotb[2]):
+    if completion(text, pass_pattern) == "complete" or (cocotb and int(cocotb[1]) > 0 and cocotb[1] == cocotb[2]):
         return "PASS"
     return "INCONCLUSIVE"
 
@@ -1115,7 +1246,8 @@ def finish(args) -> int:
     text = log.read_text(errors="replace") if log.is_file() else ""
     runtime_log=Path(args.runtime_log) if args.runtime_log else None
     runtime_text=runtime_log.read_text(errors="replace") if runtime_log and runtime_log.is_file() else "" if runtime_log else text
-    verdict = classify(args.exit_code, runtime_text, getattr(args, "pass_pattern", PASS_PATTERN))
+    pass_pattern = getattr(args, "pass_pattern", PASS_PATTERN)
+    verdict = classify(args.exit_code, runtime_text, pass_pattern)
     all_logs=classify(args.exit_code,text,check_points=False)
     if all_logs in ("FAIL","TIMEOUT","STALL","HANG"): verdict=all_logs
     no_summary = verdict == "INCONCLUSIVE"
@@ -1150,8 +1282,10 @@ def finish(args) -> int:
         verdict = "NOT_RUN"
         record["not_run_reason"] = not_run
         print(f"[run_sim] nothing was simulated: {not_run}.")
-    elif phase == "compile" and verdict == "FAIL":
+    elif phase == "compile" and verdict in ("FAIL", "TIMEOUT", "STALL"):
         record["failed_before_simulation"] = True
+    if os.environ.get("RAT_RERUN_COMMAND"):  # only text for the Stop message, no part of the case
+        record["command"] = os.environ["RAT_RERUN_COMMAND"]
     record.update(getattr(args, "extra", None) or {})
     record.update(verdict=verdict, completed_at=time.time(), exit_code=args.exit_code,
                   log=str(log.resolve()), log_sha256=digest(log) if log.is_file() else None)
@@ -1171,6 +1305,10 @@ def finish(args) -> int:
             if verdict in ("PASS", "COMPILED"):
                 record["verdict"] = verdict = "INCONCLUSIVE"
     atomic_json(target, record)
+    if no_summary and verdict == "INCONCLUSIVE":
+        reason = ("the summary reports zero checks." if completion(runtime_text, pass_pattern) == "zero" else
+                  "no line says that the whole run passed. The testbench must print RAT_SIM_PASS after all checks pass.")
+        print(f"[{getattr(args, 'label', 'run_sim')}] {reason}")
     if verdict in ("PASS", "COMPILED"):
         atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
     index = Path(record["state_dir"]) / "verify-evidence.json"
@@ -1411,6 +1549,25 @@ def run_settings(record: dict) -> tuple:
     return settings, native, arguments[:len(arguments) - len(flag)]
 
 
+def only_own_guards(needed: list, built: list, codes: list) -> bool:
+    """True when every macro is the include guard of one file, so the added files change no needed file."""
+    added = [code for name, code in zip(built, codes) if name not in needed]
+    if ([name for name in built if name in needed] != needed
+            or any(re.search(r"`include\b(?!\s*\")", code) for code in added)
+            # The later include of a guarded header that an added file reads first is empty.
+            or included_names(added) & {Path(name).name for name in needed}):
+        return False
+    for number, code in enumerate(codes):
+        if "`undef" in code or HDL_ENCRYPTED.search(code):
+            return False
+        if "`define" in code:
+            guard = re.match(r"\s*`ifndef\s+(\w+)\s+`define\s+\1[ \t]*\r?\n", code)
+            if not guard or code.count("`define") > 1 or any(
+                    re.search(rf"\b{guard[1]}\b", other) for other in codes[:number] + codes[number + 1:]):
+                return False
+    return True
+
+
 def built_later(failure: dict, record: dict) -> bool:
     """True when a PASS built and simulated all that a failure before its simulation would have.
 
@@ -1437,7 +1594,8 @@ def built_later(failure: dict, record: dict) -> bool:
                         or all(map(HARMLESS_ARGUMENT.fullmatch, (arguments + " " + passed).split())))):
             return False
         codes = [hdl_code(Path(name)) for name in built]
-        if needed != built and any(re.search(r"`(?:define|undef)", code) for code in codes):
+        if (needed != built and any(re.search(r"`(?:define|undef)", code) for code in codes)
+                and not only_own_guards(needed, built, codes)):
             return False  # a macro of another file, or another order, changes what the same text means
         if record["tool"] != failure["tool"]:
             named = "|".join([PREDEFINED[record["tool"]], PREDEFINED[failure["tool"]], "ICARUS", "SYSTEMVERILOG", "SV_COV_"])
@@ -1532,21 +1690,40 @@ def assess_records(tracked: set[str], records: list, unused: dict | None = None)
     return remaining, used, unresolved
 
 
-def clearing(root: Path, tracked: set[str], index: Path, failures=None, unused=None) -> tuple[set[str], list]:
+def recorded_runs(index: Path) -> list:
     try:
         records = json.loads(index.read_text())["runs"]
     except (OSError, ValueError, KeyError, TypeError):
-        records = []
-    remaining, used, unresolved = assess_records(tracked, records, unused)
+        return []
+    return records if isinstance(records, list) else []
+
+
+def clearing(root: Path, tracked: set[str], index: Path, failures=None, unused=None) -> tuple[set[str], list]:
+    remaining, used, unresolved = assess_records(tracked, recorded_runs(index), unused)
     if failures is not None:
         failures.extend(unresolved)
     return remaining, used
 
 
+# An absolute or ~ path in a command line, also after an option, as in --ws=/a, -I/a and host:/a.
+LONE_PATH = re.compile(r"""(?:(?<![\w.)}*?-])|(?<=[\s='"]-[A-Za-z]))(?:~\w*)?/[^\s'":,;=]*""")
+
+
+def names_host_path(record: dict, text: str) -> bool:
+    """The text may name a directory of a remote host: a path outside the project and the plugin."""
+    bases = [str(base) for base in (record.get("root"), Path(__file__).resolve().parents[1]) if base]
+    return any(".." in found[0].split("/") or not any(
+        re.match(re.escape(base) + r"""(?:$|[/\s'":,;=])""", text[found.start():]) for base in bases)
+        for found in LONE_PATH.finditer(text))
+
+
 def failed_case_labels(failures) -> str:
     labels = []
     for record, seed in failures:
-        case = record.get("top") or " ".join(record.get("argv", [])) or record.get("tool", "simulation")
+        argv = " ".join(record.get("argv", []))
+        if argv and names_host_path(record, argv):
+            argv = f"verify-run {record.get('run_id')} ({Path(record['argv'][0]).name})"
+        case = record.get("top") or argv or record.get("tool", "simulation")
         if seed is not None:
             case += f" seed {seed}"
         elif "seeds" not in record and record.get("origin") != "verify-run":
@@ -1555,6 +1732,33 @@ def failed_case_labels(failures) -> str:
             case += " " + record["runtime_args"]
         labels.append(case)
     return ", ".join(dict.fromkeys(labels))[:400]
+
+
+def rerun_commands(remaining: set[str], index: Path, failures, limit: int = 3, length: int = 1000) -> list[str]:
+    """Commands that repeat the runs of the remaining files: unresolved failures first, then failed runs, then passed ones."""
+    unresolved = {record.get("run_id") for record, _ in failures}
+    last: dict[str, tuple] = {}
+    for record in recorded_runs(index):
+        try:
+            command, files = record["command"], remaining & exercised(record, record["sources"])
+            if files and isinstance(command, str) and not record.get("compile_only") and record["verdict"] != "NOT_RUN":
+                rank = 0 if record["run_id"] in unresolved else 1 if record["verdict"] != "PASS" else 2
+                last.pop(command, None)  # the newest run of a command counts
+                last[command] = rank, files, record
+        except (AttributeError, KeyError, TypeError):
+            continue
+    shown: list[str] = []
+    for command, (rank, files, record) in sorted(reversed(list(last.items())), key=lambda item: item[1][0]):
+        if len(shown) == limit or (rank and not files & remaining):
+            continue
+        remaining = remaining - files
+        # A directory of an execution host, a control character or a broken character stays out of the message.
+        if (len(command) > length or not command.isprintable() or record.get("remote_root")
+                or record.get("origin") == "verify-run" and names_host_path(record, command.partition(" verify-run ")[2])):
+            command = f"<the command of run {record['run_id']} in {index}>"
+        length -= len(command)
+        shown.append(command)
+    return shown
 
 
 def unverified(args) -> int:

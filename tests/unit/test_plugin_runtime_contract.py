@@ -416,8 +416,47 @@ class TestP5sFuncVerifyRuntimePolicyContract:
         assert "--mode local --seeds '1 42 123 1337 65536' --sim verilator." in orchestrator_content
         assert "--parallel 4" not in orchestrator_content
 
+    def test_documented_regression_commands_name_the_bench(self):
+        """Without these options the runner calls make in sim/, where an initialized project has no Makefile."""
+        commands = []
+        for folder in ("agents", "skills", "plugin_docs/agent-lib"):
+            for path in (REPO_ROOT / folder).rglob("*.md"):
+                for tail in path.read_text().split("rtl-p5s-func-verify/scripts/run_regression.sh")[1:]:
+                    commands.append((path.name, tail[:300]))
+        assert len(commands) >= 6
+        for name, tail in commands:
+            for option in ("--tb-dir sim/{module}", "--module {module}", "--top {top}", "--test-module "):
+                assert option in tail, (name, option)
+
+    def test_coverage_is_read_where_the_merge_writes_it(self):
+        for name in ("agents/p5s-func-verify-orchestrator.md", "agents/p5s-coverage-orchestrator.md",
+                     "skills/rtl-p5s-coverage-analyze/SKILL.md",
+                     "skills/rtl-p5s-coverage-analyze/references/coverage-conventions.md"):
+            text = (REPO_ROOT / name).read_text()
+            assert "sim/coverage/{module}/merged.dat" in text and "coverage.xml" not in text, name
+
+    def test_commands_that_measure_coverage_name_verilator(self):
+        """`auto` is Icarus without a preference, and Icarus writes no coverage data."""
+        commands = []
+        for path in sorted(REPO_ROOT.glob("agents/*.md")) + sorted(REPO_ROOT.glob("plugin_docs/agent-lib/policies/*.md")):
+            text = path.read_text()
+            if "merge_coverage.sh" in text:
+                commands += [(path.name, tail.split("merge_coverage.sh")[0][:400])
+                             for tail in text.split("run_regression.sh")[1:]]
+        for path in [*REPO_ROOT.glob("agents/*.md"), *REPO_ROOT.glob("skills/rat-init-project/templates/guides/*.md")]:
+            commands += [(path.name, line) for line in path.read_text().splitlines()
+                         if "COVERAGE=1" in line and "make" in line]
+        assert len(commands) >= 6
+        for name, command in commands:
+            assert re.search(r"--sim verilator|SIM=verilator", command), (name, command)
+
+    def test_cocotb_template_leaves_the_seed_to_the_runner(self):
+        """A constant seed makes every seed of a regression run the same vectors."""
+        template = REPO_ROOT / "skills/rtl-p5s-func-verify/templates/cocotb-test-template.py"
+        assert "random.seed(" not in template.read_text()
+
     def test_policy_examples_do_not_hardcode_parallel_4(self, policy_content):
-        assert "--mode local --seeds \"1 42 123 1337 65536\" --sim auto" in policy_content
+        assert "--mode local --seeds \"1 42 123 1337 65536\" --sim verilator" in policy_content
         assert "--parallel 4" not in policy_content
 
 

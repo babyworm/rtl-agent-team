@@ -368,6 +368,30 @@ class TestAgentDefinitions:
         assert "`$RAT_PROJECT_ROOT` env" in content
         assert "process CWD" in content
 
+    def test_step0_checks_a_declined_initialization_first(self):
+        """A phase agent cannot ask the user, so the caller's INIT=declined line decides."""
+        lines = (AGENT_LIB_DIR / "step0-template.md").read_text().splitlines()
+        declined = next(i for i, line in enumerate(lines) if "INIT=declined" in line)
+        runs_init = [i for i, line in enumerate(lines) if "`Skill(skill=\"rtl-agent-team:rat-init-project\")`" in line]
+        assert len(runs_init) == 2 and declined < runs_init[0]
+        for text in ("plugin_root", "prompt of each agent you spawn", "RTL edits are not tracked"):
+            assert text in lines[declined], text
+
+    def test_every_agent_that_initializes_obeys_a_declined_initialization(self, agent_files):
+        """autopilot-orchestrator carries its own wording, outside the Step 0 template."""
+        ignoring = []
+        for path in agent_files:
+            text = path.read_text().replace("skills/rat-init-project/", "")
+            if "rat-init-project" in text and "INIT=declined" not in text:
+                ignoring.append(path.name)
+        assert ignoring == []
+        # These spawn agents that initialize, so the refusal must travel through them.
+        for name in ("autopilot-orchestrator", "p4-implement-orchestrator", "p5-verify-orchestrator"):
+            text = " ".join((AGENTS_DIR / f"{name}.md").read_text().split())
+            assert re.search(r"`INIT=declined`[^.]*\..*?`plugin_root`[^.]* prompt of each agent you spawn", text), name
+        pipeline = " ".join((SKILLS_DIR / "rat-refc-to-p5/SKILL.md").read_text().split())
+        assert "`rat-init-project` first, unless the user declined" in pipeline
+
     def test_audit_output_protocol_exists(self):
         """The shared audit output protocol file must exist."""
         protocol = AGENT_LIB_DIR / "audit-output-protocol.md"
@@ -654,6 +678,31 @@ class TestCrossReferences:
             source = AGENT_LIB_DIR / 'policies' / (policy + '.md')
             assert source.read_text().strip() in agent_file.read_text()
 
+    def test_review_request_does_not_edit_rtl(self):
+        skill = (SKILLS_DIR / "rtl-review-refactor" / "SKILL.md").read_text()
+        agent = (AGENTS_DIR / "review-refactor-orchestrator.md").read_text()
+        assert 'prompt="MODE=review|refactor.' in skill
+        assert "`MODE=refactor` only when the user asked to change code" in skill
+        assert re.search(r"`MODE=review` or no mode, do Steps 1, 2\s+and 5 only: change no project source", agent)
+        # A run that edited nothing must be able to meet its criteria honestly.
+        for name in ("skill-completion-criteria.json", "phase-registry.json"):
+            registry = (REPO_ROOT / name).read_text()
+            assert "review-complete|applied-edits-verified" in registry
+            assert "refactor-verified" not in registry
+
+    def test_lint_and_bugfix_skills_do_not_refer_a_fix_to_each_other(self):
+        bugfix = (SKILLS_DIR / "rtl-p4s-bugfix" / "SKILL.md").read_text()
+        lint = (SKILLS_DIR / "rtl-lint-check" / "SKILL.md").read_text()
+        assert "rtl-lint-check" not in bugfix
+        assert "rtl-p4s-refactor" in lint and "rtl-p4s-bugfix" in lint
+
+    def test_agent_examples_use_an_asynchronous_reset(self):
+        pattern = re.compile(r"always_ff\s*@\(posedge \w+\)(?:\s*begin)?\s*if \(!\w*rst_n\)")
+        found = [path.name for path in sorted(AGENTS_DIR.glob("*.md"))
+                 if pattern.search(path.read_text()) or "synchronous active-low" in
+                 path.read_text().replace("asynchronous", "async")]
+        assert not found
+
     def test_codex_cross_review_skill_agent_contract(self):
         skill_dir = SKILLS_DIR / "codex-cross-review"
         skill = skill_dir / "SKILL.md"
@@ -750,6 +799,20 @@ class TestCrossReferences:
         ]
         missing = [a for a in core_agents if a not in agent_names]
         assert missing == [], f"Core agents missing from agents/: {missing}"
+
+    @pytest.mark.parametrize("name,count", [("rtl-coder", 2), ("p4-block-worker", 2)])
+    def test_rtl_writers_lint_with_both_engines(self, name, count):
+        """slang alone accepts a combinational loop and Verilator alone accepts two drivers."""
+        content = (AGENTS_DIR / f"{name}.md").read_text()
+        assert re.findall(r"run_lint\.sh --tool (\w+)", content) == ["both"] * count
+        assert "`--tool auto` when the configured `preferences.lint` is a commercial tool" in " ".join(content.split())
+
+    def test_agents_know_that_an_older_lint_copy_rejects_both(self):
+        """A wrapper copied before v1.1.0 exits 1 on `--tool both`; that is no lint failure."""
+        missing = [path.name for path in sorted(AGENTS_DIR.glob("*.md"))
+                   if re.search(r"^(?! *- \[ \]).*run_lint\.sh --tool both", path.read_text(), re.M)
+                   and not re.search(r"project copy that rejects `both` is older", path.read_text())]
+        assert missing == []
 
     def test_key_skills_exist(self, skill_names):
         """Core skills listed in CLAUDE.md skill table must exist."""

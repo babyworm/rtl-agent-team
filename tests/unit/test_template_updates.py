@@ -106,6 +106,40 @@ def test_installed_experiment_directory_is_ignored_by_git(installation):
         assert result.returncode == (0 if ignored else 1)
 
 
+def test_root_gitignore_hides_generated_files_only(installation):
+    _, workspace, install = installation
+    subprocess.run(["git", "init", "-q", str(workspace)], check=True)
+    assert "CREATE .gitignore" in install().stdout
+
+    def ignored(*paths):
+        return subprocess.run(["git", "check-ignore", "--no-index", *paths],
+                              cwd=workspace, capture_output=True, text=True).stdout.split()
+
+    generated = ["sim/build/verilator/tb.log", "lint/lint/replay/run_lint_latest.sh", "lint/cdc/cdc_structural_1.log",
+                 "lint/cdc/.rat-inputs.f", "syn/log/yosys_m_20270101_100000.log", "syn/rpt/syn_result.json",
+                 "syn/scr/synth_m_20270101_100000.ys", "syn/scr/dc_syn_m_20270101_100000.tcl",
+                 ".rat/state/verify-evidence.json", "sim/fifo/tb_fifo.vcd", "sim/fifo/sim_build/Vtop.mk"]
+    assert ignored(*generated) == generated
+    # Sources, reports that agents write, and files that a remote run must send.
+    assert ignored("rtl/fifo/fifo.sv", "rtl/filelist_fifo.f", "sim/fifo/tb_fifo.sv", "syn/svf/m.svf", "syn/vnet/m.v",
+                   "syn/scr/dc-ppa-wrapper.tcl", "syn/constraints/design.sdc", "refc/build/libref.so",
+                   "lint/cdc/spyglass_cdc.tcl", "sim/coverage/coverage_gaps.md", ".rat/template-hashes.tsv",
+                   "Makefile", "rat_config.json") == []
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_gitignore_of_the_user_is_left_alone(installation, linked):
+    _, workspace, install = installation
+    own = workspace / ("shared.ignore" if linked else ".gitignore")
+    own.write_text("*.tmp\n")
+    if linked:
+        (workspace / ".gitignore").symlink_to(own.name)
+    for flags in [(), ("--update",)]:
+        result = install(*flags)
+        assert "KEEP .gitignore" in result.stdout and "REVIEW .gitignore" not in result.stdout
+        assert own.read_text() == "*.tmp\n"
+
+
 def test_managed_script_and_guide_update_together(installation):
     plugin, workspace, install = installation
     install()

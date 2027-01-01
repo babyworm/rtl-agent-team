@@ -4,15 +4,16 @@
 Parses the coverage artifacts that the rtl-p5s-func-verify pipeline actually
 produces (`scripts/merge_coverage.sh`):
 
-  - lcov `.info` tracefiles (``verilator_coverage --write-info`` output, e.g.
-    ``sim/coverage/merged.info``): DA (line) and BRDA (branch) records.
-  - raw Verilator ``coverage.dat`` databases (``# SystemC::Coverage-3`` keyed
-    ``C '<key>' <count>`` entries): v_line, v_branch, v_toggle, and v_user
-    coverage points.
+  - Verilator databases (``# SystemC::Coverage-3`` keyed ``C '<key>' <count>``
+    entries), merged (``sim/coverage/{module}/merged.dat``) or of one run:
+    v_line, v_branch, v_toggle, and v_user coverage points.
+  - lcov `.info` tracefiles: DA (line) and BRDA (branch) records. For Verilator
+    use the `.dat` file: ``verilator_coverage --write-info`` mixes the toggle
+    points into the DA and BRDA records, so line and branch also differ there.
 
 Emits a deterministic JSON document (no timestamps) with per-file and
 per-metric coverage percentages, a ranked uncovered-bin list, and an overall
-PASS/FAIL summary judged against the project coverage targets
+PASS/FAIL/INCOMPLETE summary judged against the project coverage targets
 (references/coverage-conventions.md: 90% line, 80% toggle, 70% FSM).
 
 Metric mapping notes (documented, never fabricated):
@@ -22,7 +23,11 @@ Metric mapping notes (documented, never fabricated):
     metric.
   - lcov tracefiles carry line/branch data only, so ``toggle`` and ``fsm``
     report ``verdict: "N/A"`` with null percentages — missing data is never
-    invented.
+    invented. A target for a metric that the format cannot carry makes the
+    overall verdict INCOMPLETE, never PASS. A target of 0 means "not required".
+  - A metric that the format can carry but that has no points (a module with
+    only ``assign`` has no v_line points) cannot miss its target. It reports
+    N/A, and a NOTE on stderr names it.
   - ``branch`` has no default project target; its verdict stays ``N/A``
     unless ``--target-branch`` is given.
 
@@ -33,12 +38,12 @@ high-value vs unreachable classification remains the coverage-analyst agent's
 job per the skill's Responsibility_Boundary.
 
 Usage:
-    python3 parse_coverage.py sim/coverage/merged.info \
+    python3 parse_coverage.py sim/coverage/{module}/merged.dat \
         [-o coverage_summary.json] [--format auto|lcov|dat] \
         [--target-line 90] [--target-toggle 80] [--target-fsm 70] \
         [--target-branch PCT] [--min-count 1] [--max-uncovered 50]
 
-Exit codes: 0 = overall PASS or N/A, 1 = overall FAIL, 2 = usage/parse error.
+Exit codes: 0 = overall PASS, 1 = overall FAIL or INCOMPLETE, 2 = usage/parse error.
 """
 
 import argparse
@@ -48,6 +53,7 @@ import sys
 from pathlib import Path
 
 METRICS = ("line", "toggle", "fsm", "branch")
+NOT_IN_FORMAT = {"lcov": ("toggle", "fsm"), "dat": ()}
 # Deterministic ranking proxy: FSM and branch gaps are usually the most
 # architecturally significant; toggle gaps the least.
 RANK_PRIORITY = {"fsm": 0, "branch": 1, "line": 2, "toggle": 3}
@@ -207,10 +213,10 @@ def build_report(points, source, fmt, targets, min_count, max_uncovered):
 
     if "FAIL" in verdicts:
         overall = "FAIL"
-    elif "PASS" in verdicts:
-        overall = "PASS"
+    elif "PASS" not in verdicts or any(targets[metric] for metric in NOT_IN_FORMAT[fmt]):
+        overall = "INCOMPLETE"
     else:
-        overall = "N/A"
+        overall = "PASS"
 
     file_names = sorted({p["file"] for p in points})
     files = []
@@ -253,17 +259,19 @@ def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Parse Verilator/lcov coverage data into a deterministic "
                     "JSON summary (per-file/per-metric coverage %%, ranked "
-                    "uncovered bins, PASS/FAIL vs project targets).",
+                    "uncovered bins, PASS/FAIL/INCOMPLETE vs project targets).",
         epilog="Limitations: lcov .info carries only line (DA) and branch "
-               "(BRDA) data, so toggle/fsm are N/A there; in .dat inputs, "
+               "(BRDA) data, so toggle/fsm are N/A there and the overall "
+               "verdict is FAIL or INCOMPLETE unless their targets are 0; "
+               "in .dat inputs, "
                "v_user coverage points are counted as the fsm metric "
                "(Verilator has no native FSM point type); branch has no "
                "default target (verdict N/A unless --target-branch is set). "
                "Reachability classification (high-value vs unreachable) is "
                "NOT done here — it stays with the coverage-analyst agent.")
     parser.add_argument("input",
-                        help="coverage input: lcov .info (merge_coverage.sh "
-                             "output) or raw Verilator coverage.dat")
+                        help="coverage input: Verilator .dat (merged.dat of "
+                             "merge_coverage.sh) or lcov .info")
     parser.add_argument("-o", "--output",
                         help="output JSON path (default: stdout)")
     parser.add_argument("--format", choices=("auto", "lcov", "dat"),
@@ -271,11 +279,11 @@ def main(argv=None):
                         help="input format (default: auto-detect from "
                              "content, then extension)")
     parser.add_argument("--target-line", type=float, default=90.0,
-                        help="line coverage target %% (default: 90)")
+                        help="line coverage target %% (default: 90; 0 = not required)")
     parser.add_argument("--target-toggle", type=float, default=80.0,
-                        help="toggle coverage target %% (default: 80)")
+                        help="toggle coverage target %% (default: 80; 0 = not required)")
     parser.add_argument("--target-fsm", type=float, default=70.0,
-                        help="FSM coverage target %% (default: 70)")
+                        help="FSM coverage target %% (default: 70; 0 = not required)")
     parser.add_argument("--target-branch", type=float, default=None,
                         help="branch coverage target %% (default: none — "
                              "branch is informational, verdict N/A)")
@@ -313,6 +321,16 @@ def main(argv=None):
     report = build_report(points, args.input, fmt, targets,
                           args.min_count, args.max_uncovered)
 
+    for metric in METRICS:
+        if not targets[metric] or report["summary"]["metrics"][metric]["total"]:
+            continue
+        if metric in NOT_IN_FORMAT[fmt]:
+            print(f"NOTE: an lcov .info file cannot show {metric} coverage, so its "
+                  "target is not checked; use the Verilator .dat file.", file=sys.stderr)
+        else:
+            print(f"NOTE: no {metric} points in {src}, so its target is not checked. "
+                  "Either the RTL has none or the build did not collect them.", file=sys.stderr)
+
     payload = json.dumps(report, indent=2) + "\n"
     overall = report["summary"]["overall_verdict"]
     if args.output:
@@ -323,7 +341,7 @@ def main(argv=None):
               f"uncovered={report['summary']['uncovered_total']}")
     else:
         sys.stdout.write(payload)
-    return 1 if overall == "FAIL" else 0
+    return 0 if overall == "PASS" else 1
 
 
 if __name__ == "__main__":

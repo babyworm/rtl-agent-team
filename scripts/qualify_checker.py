@@ -12,19 +12,24 @@ from eda_runner import execute
 from verify_evidence import CHECK_POINT, atomic_json, classify, digest
 
 
-def point_status(log, code, point):
-    lines = [line.strip().removeprefix("# ") for line in log.splitlines()]
+def read_points(log):
+    """Return (completed, failures) per ID up to the first invalid line, and that line."""
     records = {}
-    for line in lines:
+    for line in log.splitlines():
+        line = line.strip().removeprefix("# ")
         if not line.startswith("RAT_CHECK_POINT"):
             continue
         match = CHECK_POINT.fullmatch(line)
-        if not match or match[1] in records:
-            return "invalid"
-        completed, failures = int(match[2]), int(match[3])
-        if failures > completed:
-            return "invalid"
-        records[match[1]] = completed, failures
+        if not match or match[1] in records or int(match[3]) > int(match[2]):
+            return records, line
+        records[match[1]] = int(match[2]), int(match[3])
+    return records, None
+
+
+def point_status(log, code, point):
+    records, bad = read_points(log)
+    if bad:
+        return "invalid"
     completed, failures = records.get(point, (0, 0))
     outcome = classify(code, log)
     if not completed or code >= 124 or outcome in ("TIMEOUT", "STALL", "HANG"):
@@ -32,6 +37,21 @@ def point_status(log, code, point):
     if failures:
         return "detected"
     return "passed" if outcome == "PASS" else "invalid"
+
+
+def why_inconclusive(log, name, point):
+    """Name what a run lacks; it never changes the verdict."""
+    records, bad = read_points(log)
+    if bad:
+        return (f"{name}: bad or repeated line {bad[:200]!r} in {name}.log; print 'RAT_CHECK_POINT <id> <completed> "
+                "<failures>' once per ID, with no more failures than completed checks")
+    completed, failures = records.get(point, (0, 0))
+    if not completed:
+        return (f"{name}: no completed 'RAT_CHECK_POINT {point} <completed> <failures>' line in {name}.log; "
+                "the bench must print it with completed above 0")
+    if name == "baseline" and failures:
+        return f"baseline: RAT_CHECK_POINT {point} already reports failures before the edit"
+    return f"{name}: RAT_CHECK_POINT {point} is present, but the run did not end in a valid result; read {name}.log"
 
 
 def mode():
@@ -130,11 +150,16 @@ def run(args):
                 status = "invalid"
                 report["error"] = str(exc)
             report[name] = status
+            if "error" not in report and (status == "invalid" or (name, status) == ("baseline", "detected")):
+                log = (args.out / (name + ".log")).read_text(errors="replace")
+                report["error"] = why_inconclusive(log, name, args.point)
             if name == "baseline" and status != "passed":
                 break
     report["verdict"] = {"passed": "survived", "detected": "killed"}.get(
         report.get("mutant"), "inconclusive")
     (args.out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+    if report["verdict"] == "inconclusive":
+        print("inconclusive:", report["error"], file=sys.stderr)
     return report["verdict"]
 
 

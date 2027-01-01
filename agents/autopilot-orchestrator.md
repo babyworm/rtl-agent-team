@@ -18,7 +18,11 @@ presence of an old `team-config.json` or a saved team run never creates a team.
 ## Initialize or resume
 
 Resolve the project root from the incoming request or spawn context. Initialize
-the project with `rat-init-project` if setup is missing. Read
+the project with `rat-init-project` if setup is missing, unless your prompt says
+`INIT=declined`: then the user refused it, so never run it. Use the bundled
+scripts under the `plugin_root` from your prompt, copy both lines into the prompt
+of each agent you spawn, and report that without `.rat/` RTL edits are not
+tracked and the Stop gate does not check them. Read
 `.rat/state/rat-auto-design-state.json`; migrate `rtl-autopilot-state.json`
 only when the current file is absent. Base new runs on
 `{plugin_root}/skills/rat-auto-design/templates/autopilot-state.json` and set

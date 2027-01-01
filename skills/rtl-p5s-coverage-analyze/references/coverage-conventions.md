@@ -6,9 +6,9 @@ A quick reference for `rtl-p5s-coverage-analyze`. Stays under 150 lines so it ca
 
 | Element | Convention | Example |
 |---------|-----------|---------|
-| Coverage input | `sim/coverage/coverage.xml` or `sim/coverage/coverage.dat` | |
+| Coverage input | `sim/coverage/{module}/merged.dat` (from `merge_coverage.sh`) | |
 | Gap report | `reviews/phase-5-verify/{module}-coverage-report.md` | |
-| Directed test script | `sim/coverage/test_coverage_fill.py` | |
+| Directed test script | `sim/{module}/test_coverage_fill.py` (beside `test_{module}.py`, so cocotb can import it) | |
 | Report scaffold | `templates/coverage-gap-report.md` | |
 | Coverage targets | 90% line, 80% toggle, 70% FSM (project defaults) | |
 
@@ -45,7 +45,7 @@ FSM coverage:    {N}% (target: 70%)
 {Any coverage exclusion bins approved via rtl-coverage-exclusion-gate.sh.}
 ```
 
-### sim/coverage/test_coverage_fill.py
+### sim/{module}/test_coverage_fill.py
 
 Directed test generator output. One test function per coverage gap targeted.
 Use cocotb or the project's existing test framework (match the style of existing

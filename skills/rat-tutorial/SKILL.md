@@ -42,7 +42,7 @@ Then verify your EDA tools:
 ```
 This checks/installs required tools (Verilator, Python, SystemC, gcc).
 
-Without project initialization, all other skills will prompt you to run `rat-init-project` first.
+Without project initialization, Claude asks you once before a skill starts a phase agent. You can decline; RTL edits are then not tracked and the Stop gate does not check them.
 
 ---
 

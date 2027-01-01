@@ -42,6 +42,8 @@ second simulator when the selected one already supports the requested checks.
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
 explicit `PROJECT_ROOT=<abs>` line in your spawning prompt > `project_root` field in `.rat/state/spawn-context.json` (authoritative when present) > `$RAT_PROJECT_ROOT` env > process CWD (legacy default).
 
+**If your prompt says `INIT=declined`**, the user refused project initialization: never run `rat-init-project`, whatever the checks below say. Use the bundled scripts under the `plugin_root` from your prompt, copy both lines into the prompt of each agent you spawn, and report that without `.rat/` RTL edits are not tracked and the Stop gate does not check them.
+
 ```
 Read(".rat/state/spawn-context.json")
 ```
@@ -105,6 +107,8 @@ Determine which modules to process before proceeding:
 
 This prevents N×N duplicate execution when the parent p5-verify-orchestrator spawns this sub-orchestrator once per module.
 
+In all commands `{top}` is the RTL top of the module, `{module}_top` by the naming rule.
+
 ## Step 2: Pipelined TB Generation + Execution (per-module parallel)
 
 ### AC-Level Test Tagging
@@ -122,6 +126,9 @@ Do NOT wait for all TBs — pipeline per module:
 # Module A: TB → Sim (immediate)
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Write cocotb test sim/{module}/test_{module}.py.
+If sim/{module}/Makefile does not exist, copy {plugin_root}/skills/rat-init-project/templates/cocotb-makefile to it.
+If lib/verify_evidence.py does not exist, set FILELIST_READER in the copy to {plugin_root}/scripts/verify_evidence.py.
+Do not call random.seed with a constant: cocotb seeds random from RANDOM_SEED.
 Use dut.sys_clk, dut.sys_rst_n, dut.i_*/dut.o_* signal naming per conventions.
 Drive RTL, compare output with ref model binary on 100 random vectors.
 If Tier 2 baseline is available for this module, build incrementally:
@@ -131,8 +138,8 @@ If Tier 2 baseline is available for this module, build incrementally:
 # → As soon as TB is ready, launch sim:
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Run cocotb regression: make -C sim/{module} sim SIM=<configured-cocotb-simulator>
-TOPLEVEL={module} MODULE=test_{module} RANDOM_SEED=42.
-Report pass/fail per test and overall coverage.",
+TOPLEVEL={top} MODULE=test_{module} RANDOM_SEED=42.
+Report pass/fail per test.",
      run_in_background=true)
 
 # Module B: TB → Sim (parallel with Module A)
@@ -140,7 +147,7 @@ Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Write cocotb test sim/{module_b}/test_{module_b}.py. [same conventions]")
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Run cocotb regression: make -C sim/{module_b} sim SIM=<configured-cocotb-simulator>
-TOPLEVEL={module_b} MODULE=test_{module_b} RANDOM_SEED=42.",
+TOPLEVEL={top_b} MODULE=test_{module_b} RANDOM_SEED=42.",
      run_in_background=true)
 # ... one pair per module, all running in parallel
 ```
@@ -153,26 +160,15 @@ After initial single-seed sim passes for a module, launch full multi-seed regres
 # Option A: Automated regression script (preferred)
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="Run full multi-seed regression: bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh
+--tb-dir sim/{module} --module {module} --top {top} --test-module test_{module}
 --mode local --seeds '1 42 123 1337 65536' --sim verilator.
 Do not force --parallel unless user requested an override (script default is max(1, nproc-2)).
 Report per-seed pass/fail, capture .vcd on failure.
-Save results to sim/regression/seed_{seed}_results.json.",
+Return the directory in the Report: line as {run}. It has seed_{seed}_results.json, the logs and the coverage.",
      run_in_background=true)
 
-# Option B: Manual per-seed launch (for fine-grained local control)
-Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Run cocotb: make -C sim/{module} sim SIM=<configured-cocotb-simulator> TOPLEVEL={module}
-MODULE=test_{module} RANDOM_SEED=1.",
-     run_in_background=true)
-Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Run cocotb: make -C sim/{module} sim ... RANDOM_SEED=123.",
-     run_in_background=true)
-Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Run cocotb: make -C sim/{module} sim ... RANDOM_SEED=1337.",
-     run_in_background=true)
-Task(subagent_type="rtl-agent-team:eda-runner",
-     prompt="Run cocotb: make -C sim/{module} sim ... RANDOM_SEED=65536.",
-     run_in_background=true)
+# Option B: rerun one seed (each call has its own build, so calls can run in parallel)
+#   the same command with --seeds 123
 # Option C: AWS Batch is exceptional and requires explicit user request
 Task(subagent_type="rtl-agent-team:eda-runner",
      prompt="User explicitly requested AWS. If RTL_ALLOW_AWS=1 and RTL_AWS_BATCH_RUNNER are configured, run regression with --mode aws-batch and report job ids + status. If not configured, report that AWS runner wiring is required and stay on local mode.")
@@ -198,7 +194,9 @@ Focus CDTG Round 1 on uncovered FSM states and untested code paths.'")
 ```
 Task(subagent_type="rtl-agent-team:coverage-analyst",
      prompt="Merge multi-seed coverage for module {module}: bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh
---format verilator --output sim/coverage/{module}_merged.info.
+--results-dir {run} --coverage-dir sim/coverage/{module}.
+Then python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py sim/coverage/{module}/merged.dat
+-o sim/coverage/{module}/summary.json. Do not parse merged.info: it hides toggle coverage.
 Check targets: line ≥ 90%, toggle ≥ 80%, FSM ≥ 70%.
 Report module-scoped coverage gaps and suggest additional test vectors.")
 ```
@@ -241,7 +239,7 @@ After ALL regression completes:
 
 ```
 Task(subagent_type="rtl-agent-team:testbench-dev",
-     prompt="Read docs/phase-3-uarch/iron-requirements.json (preferred) or docs/phase-1-research/iron-requirements.json (fallback) and sim/regression/*{module}*_results.json.
+     prompt="Read docs/phase-3-uarch/iron-requirements.json (preferred) or docs/phase-1-research/iron-requirements.json (fallback) and {run}/seed_*_results.json.
 Map each REQ-NNN to the test(s) that verify it for module {module}. Output a MODULE-LEVEL Requirement Traceability fragment.
 When structured acceptance_criteria (with ac_id) exist in iron-requirements.json:
   Use AC-level format: | REQ ID | AC ID | Description | Test Case | Status |
@@ -319,7 +317,7 @@ cocotb test files MUST use correct signal names matching RTL port conventions:
 
 ## Multi-Seed Strategy
 
-- Default 5 seeds: 1, 42, 123, 1337, 65536 (configurable via `sim/regression/seed_list.txt`)
+- Default 5 seeds: 1, 42, 123, 1337, 65536 (change them with `--seeds`)
 - Each seed tests different random stimulus ordering
 - A module passes multi-seed regression only when ALL seeds pass
 - Use `COCOTB_RESOLVE_X=RANDOM` for X-state handling
@@ -347,34 +345,33 @@ cocotb test files MUST use correct signal names matching RTL port conventions:
 
 Below target: select requirement-relevant gaps, generate directed tests, and run them once. Report remaining gaps. Further runs need a concrete failure, new evidence, or a user request.
 
-## Coverage Collection
+## Regression and Coverage Commands
+
+`{plugin_root}` comes from `.rat/state/spawn-context.json`. `{top}` is the RTL top, `{module}_top` by the
+naming rule. `sim/{module}/Makefile` is a copy of
+`{plugin_root}/skills/rat-init-project/templates/cocotb-makefile`.
+If `lib/verify_evidence.py` does not exist, set `FILELIST_READER` in the copy to `{plugin_root}/scripts/verify_evidence.py`.
 
 ```bash
-# Verilator compilation with coverage
-make -C sim/{module} sim SIM=<configured-cocotb-simulator> EXTRA_ARGS="--coverage --trace-fst" TOPLEVEL=dut MODULE=test_dut
-
-# Merge multi-seed coverage data
-verilator_coverage --write-info merged.info seed_*/coverage.dat
-
-# Coverage HTML report
-genhtml sim/coverage/merged.info -o sim/coverage/html/ --title "Regression Coverage"
-```
-
-## Regression Scripts
-
-```bash
-# Automated multi-seed regression ({plugin_root} = plugin root resolved from .rat/state/spawn-context.json)
+# Multi-seed regression of one module. Only Verilator collects coverage; `--sim auto` can be Icarus.
+# Add --parallel N only when the user asks for it.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh \
-  --mode local --seeds "1 42 123 1337 65536" --sim auto
+  --tb-dir sim/{module} --module {module} --top {top} --test-module test_{module} \
+  --mode local --seeds "1 42 123 1337 65536" --sim verilator
 
-# Optional override when user explicitly asks
-bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/run_regression.sh \
-  --mode local --parallel "$(($(nproc)-2))" --seeds "1 42 123 1337 65536" --sim auto
-
-# Coverage merge
+# Merge the seeds. {run} is the directory in the "Report:" line of that regression.
 bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh \
-  --format verilator --output sim/coverage/merged.info
+  --results-dir {run} --coverage-dir sim/coverage/{module}
+
+# Compare with the targets: 0 = PASS, 1 = FAIL or INCOMPLETE (the file cannot show a targeted metric)
+python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py \
+  sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 ```
+
+- Read `merged.dat`, not `merged.info`. Verilator writes toggle points into the `.info` file as lines and
+  branches, so low toggle coverage is not visible there.
+- For coverage of one run use `make -C sim/{module} sim SIM=verilator COVERAGE=1`. Do not add `--coverage`
+  with `EXTRA_ARGS`: cocotb does not rebuild an old build for it and writes no data.
 
 ## Requirement Traceability Matrix Format
 
@@ -491,13 +488,11 @@ enabling prioritized debugging and requirement-level risk assessment.
 - [ ] All test vectors run to completion
 - [ ] RTL vs ref model comparison done per vector
 - [ ] Waveform analysis done for all failures
-- [ ] sim/coverage/coverage.xml generated
-- [ ] sim/regression/*_result.json written per test
 - [ ] Multi-seed regression passed (5 seeds per module: 1, 42, 123, 1337, 65536)
 - [ ] Per-module pipelined execution used (TB → sim without waiting for all TBs)
-- [ ] Coverage merged across seeds (sim/coverage/merged.info or sim/coverage/coverage.xml)
+- [ ] Coverage merged across seeds (sim/coverage/{module}/merged.dat)
 - [ ] Coverage targets met: line ≥ 90%, toggle ≥ 80%, FSM ≥ 70%
-- [ ] sim/regression/seed_{seed}_results.json written per seed
+- [ ] sim/regression/run_{timestamp}/seed_{seed}_results.json written per seed
 - [ ] Early termination applied if failure rate >5%
 - [ ] Requirement Traceability Matrix produced (AC-level when structured acceptance_criteria exist, REQ-level otherwise)
 - [ ] Every REQ-NNN in `docs/phase-1-research/iron-requirements.json` (canonical) or legacy `docs/phase-1-research/requirements.json` (fallback) covered by at least one test

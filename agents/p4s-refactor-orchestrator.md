@@ -26,6 +26,8 @@ naming convention audit rules, equivalence proof policy, escalation rules, and c
 **Project root**: resolve all project-relative paths (including `.rat/...`) via the first available of:
 explicit `PROJECT_ROOT=<abs>` line in your spawning prompt > `project_root` field in `.rat/state/spawn-context.json` (authoritative when present) > `$RAT_PROJECT_ROOT` env > process CWD (legacy default).
 
+**If your prompt says `INIT=declined`**, the user refused project initialization: never run `rat-init-project`, whatever the checks below say. Use the bundled scripts under the `plugin_root` from your prompt, copy both lines into the prompt of each agent you spawn, and report that without `.rat/` RTL edits are not tracked and the Stop gate does not check them.
+
 ```
 Read(".rat/state/spawn-context.json")
 ```
@@ -55,11 +57,13 @@ rst_n or {domain}_rst_n, u_ instance prefix, gen_ generate prefix, logic only),
 
 ## Step 2: Refactoring Implementation
 
+`{top}` is the name of the SystemVerilog module: `{module}_top` for the top of a block by the naming rule.
+
 ```
 Task(subagent_type="rtl-agent-team:rtl-coder",
      prompt="Apply refactoring plan to rtl/{module}/{module}.sv: [paste plan].
 Ensure all names use project conventions. Do not change behavior.
-After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f
+After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {top} -f rtl/filelist_{module}.f
 (if the filelist is missing, write it first: +incdir+ lines, packages, then sources).")
 ```
 
@@ -67,7 +71,7 @@ After refactoring, run: lint/scripts/run_lint.sh --tool auto --top {module} -f r
 
 ```
 Task(subagent_type="rtl-agent-team:lint-checker",
-     prompt="Run lint on {module}: lint/scripts/run_lint.sh --tool auto --top {module} -f rtl/filelist_{module}.f.
+     prompt="Run lint on {module}: lint/scripts/run_lint.sh --tool auto --top {top} -f rtl/filelist_{module}.f.
 Report violations. Verify naming conventions.")
 ```
 

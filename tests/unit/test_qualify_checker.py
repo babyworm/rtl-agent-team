@@ -46,6 +46,51 @@ def test_failed_baseline_stops_pair(tmp_path):
     assert not (tmp_path / "run/mutant.log").exists()
 
 
+POINT_LINE = "RAT_CHECK_POINT <id> <completed> <failures>"
+
+
+@pytest.mark.parametrize("baseline,mutant,code,reason", [
+    ("RAT_SIM_PASS", "", 0, "baseline: no completed"),
+    ("RAT_CHECK_POINT id=limit checks=1\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT id=limit checks=1'"),
+    ("RAT_CHECK_POINT limit 1 0\\nRAT_CHECK_POINT other id=1\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT other id=1'"),
+    ("RAT_CHECK_POINT limit 1 0\\n# RAT_CHECK_POINT limit 1 0\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT limit 1 0'"),
+    ("RAT_CHECK_POINT limit 1 0\\nRAT_SIM_PASS", "RAT_CHECK_POINT limit 1 2", 0,
+     "mutant: bad or repeated line 'RAT_CHECK_POINT limit 1 2'"),
+    ("RAT_CHECK_POINT limit 0 0\\nRAT_SIM_PASS", "", 0, "baseline: no completed"),
+    ("RAT_CHECK_POINT limit 1 1", "", 0, "baseline: RAT_CHECK_POINT limit already reports failures"),
+    ("RAT_CHECK_POINT limit 1 0", "", 1, "baseline: RAT_CHECK_POINT limit is present, but"),
+    ("RAT_CHECK_POINT limit 1 0\\nRAT_SIM_PASS", "compile error", 0, "mutant: no completed"),
+])
+def test_an_inconclusive_result_says_why(tmp_path, baseline, mutant, code, reason):
+    (tmp_path / "dut.v").write_text("a >= b")
+    result = subprocess.run([sys.executable, str(RUNNER), "--input", "dut.v",
+                             "--rtl", "dut.v", "--old", ">=", "--new", ">",
+                             "--point", "limit", "--out", "run", "--", sys.executable, "-c",
+                             f"print('{baseline}' if '>=' in open('dut.v').read() else '{mutant}'); "
+                             f"raise SystemExit({code})"],
+                            cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 2 and result.stdout.splitlines()[-1] == "inconclusive"
+    message = result.stderr.splitlines()[-1]
+    assert message.startswith("inconclusive: " + reason), result.stderr
+    if "no completed" in reason:
+        assert POINT_LINE.replace("<id>", "limit") in message
+    if "bad or repeated" in reason:
+        assert POINT_LINE in message
+    assert json.loads((tmp_path / "run/result.json").read_text())["error"] in message
+
+
+def test_blank_lines_do_not_slow_the_reason_down():
+    code = "import qualify_checker as q; assert 'no completed' in q.why_inconclusive('\\n' * 300000, 'baseline', 'limit')"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30, env={**os.environ, "PYTHONPATH": str(RUNNER.parent)})
+
+
+def test_the_guide_shows_the_check_point_line():
+    assert POINT_LINE in (RUNNER.parents[1] / "runtime/checker-mutation.md").read_text()
+
+
 def pair(root, name, *, context="tool-1 seed-1", new=">", reason="risk", point="limit"):
     command = [sys.executable, str(RUNNER), "--input", "dut.sv", "--input", "tb.sv",
                "--rtl", "dut.sv", "--old", ">=", "--new", new, "--point", point,

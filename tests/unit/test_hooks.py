@@ -2409,6 +2409,32 @@ class TestSkillActivation:
         state_file = tmp_project / ".rat" / "state" / "skill-active.json"
         assert not state_file.exists()
 
+    @pytest.mark.parametrize("marker", [False, True], ids=["no-rat", "rat-without-rules"])
+    @pytest.mark.parametrize("event", ["PreToolUse", "UserPromptExpansion"])
+    def test_uninitialized_project_asks_once_before_a_phase_agent(self, tmp_path, marker, event):
+        """A phase agent initializes the project and cannot ask, so the main session must."""
+        root = tmp_path / 'my "ip"'
+        (root / ".rat" if marker else root).mkdir(parents=True)
+        plugin = tmp_path / 'plug "in"'
+        env = {"HOME": str(tmp_path), "CLAUDE_PLUGIN_ROOT": str(plugin)}
+
+        def skill(name):
+            return {"cwd": str(root), "hook_event_name": event, "skill": name,
+                    "expansion_type": "slash_command", "command_name": name}
+
+        envelope = run_hook(self.HOOK, skill("rtl-agent-team:rtl-p4s-bugfix"), env=env)["hookSpecificOutput"]
+        assert envelope["hookEventName"] == event
+        text = envelope["additionalContext"]
+        for part in ("ask the user once", "`INIT=declined`", f"`plugin_root={plugin}`",
+                     "/rtl-agent-team:rat-init-project", "If no answer is possible, initialize",
+                     "RTL edits are not tracked",
+                     # An agent that calls a skill gets this text too and must not initialize after a refusal.
+                     "`INIT=declined` in your own prompt means that the user declined"):
+            assert part in text, part
+        assert sorted(path.name for path in root.iterdir()) == ([".rat"] if marker else [])
+        setup = run_hook(self.HOOK, skill("rtl-agent-team:rat-init-project"), env=env)
+        assert setup["continue"] is True and "INIT=declined" not in json.dumps(setup)
+
     def test_rtl_skill_creates_state(self, tmp_project):
         """rtl-agent-team skill with criteria should create state file."""
         _setup_marker(tmp_project)

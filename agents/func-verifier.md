@@ -116,9 +116,9 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     Mismatch report line format:
       [MISMATCH] cycle=142 input=0xDEADBEEF expected=0x1234 actual=0x1235 delta=1
 
-    Run commands:
-      make SIM=icarus TOPLEVEL={module} MODULE=test_{module} WAVES=1
-      make SIM=<configured-cocotb-simulator> TOPLEVEL={module} MODULE=test_{module} EXTRA_ARGS="--trace-fst --timing"
+    Run commands (`{top}` is the name of the SystemVerilog module: `{module}_top` for the top of a block by the naming rule):
+      make SIM=icarus TOPLEVEL={top} MODULE=test_{module} WAVES=1
+      make SIM=<configured-cocotb-simulator> TOPLEVEL={top} MODULE=test_{module} EXTRA_ARGS="--trace-fst --timing"
 
     Summary block at end of each test run:
       PASS: 1000/1000 vectors matched bit-exactly

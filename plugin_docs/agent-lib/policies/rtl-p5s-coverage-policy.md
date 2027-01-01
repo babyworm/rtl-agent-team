@@ -24,7 +24,7 @@ Save the note at `.rat/scratch/phase-5/coverage-iteration.md`.
 
 ## Final Checklist
 
-- [ ] sim/coverage/coverage_gaps.md written with all gaps prioritized
+- [ ] sim/{module}/coverage/coverage_gaps.md written with all gaps prioritized
 - [ ] New tests written for all HIGH priority gaps
 - [ ] Coverage improvement measured and reported
 - [ ] Unreachable code gaps flagged separately
@@ -125,12 +125,14 @@ When the one directed pass still misses a target:
 
 Coverage data processing with Verilator:
 ```bash
-# Annotate source files with coverage data
-verilator_coverage --annotate coverage_annotated/ coverage.dat
+# Merge one regression ({run} = its run_* directory). Writes merged.dat, merged.info, annotated/ and,
+# if lcov is installed, html/.
+bash {plugin_root}/skills/rtl-p5s-func-verify/scripts/merge_coverage.sh \
+  --results-dir {run} --coverage-dir sim/coverage/{module}
 
-# Convert to lcov for HTML reports
-verilator_coverage --write-info coverage.info coverage.dat
-genhtml coverage.info -o sim/coverage/html/
+# Percentages, verdict and uncovered bins. merged.info hides toggle coverage, so read merged.dat.
+python3 {plugin_root}/skills/rtl-p5s-coverage-analyze/scripts/parse_coverage.py \
+  sim/coverage/{module}/merged.dat -o sim/coverage/{module}/summary.json
 ```
 
 Gap prioritization heuristics:

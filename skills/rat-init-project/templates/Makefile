@@ -1,7 +1,7 @@
 # Shared runner functions require Bash.
 SHELL := /bin/bash
 .SHELLFLAGS := -e -o pipefail -c
-# rat-version: 1.0.6
+# rat-version: 1.0.7
 # =============================================================================
 # RTL Build System
 # =============================================================================
@@ -117,6 +117,9 @@ _run_tool     = . lib/tool-runner.sh 2>/dev/null && run_tool
 .PHONY: sim sim_example sim_verilator sim_iverilog sim_xrun sim_vcs sim_questa sim_regression
 
 # Without TB, simulate tb_<module>: from the filelist if it is there, else from sim/.
+# The top of module x is x_top, so for TOP=x_top without a tb_x_top also look for tb_x,
+# but not with a FILELIST from the user: x_top can be a bench in it. TOP=tb_x_top names
+# the bench itself, so no other one may run in its place.
 # A tb_ name with a FILELIST from the user goes to the simulator as it is.
 # lists_bench compares file names only, because paths may resolve only where the simulator runs.
 define _find_bench
@@ -144,10 +147,17 @@ define _find_bench
   }; \
   top="$(TOP)"; \
   if [[ -z "$$TB$(CPP_HARNESS)" && ( "$$top" != tb_* || -z "$(_filelist_given)" ) ]]; then \
-    module="$${top#tb_}"; bench="tb_$$module.sv"; shopt -s nullglob; \
-    found=("sim/$$module/$$bench"); [[ -f "$${found[0]}" ]] || found=(sim/*/"$$bench"); \
-    seen=""; \
-    if lists_bench "$(FILELIST)"; then \
+    name="$${top#tb_}"; listed=""; shopt -s nullglob; \
+    for module in "$$name" $(if $(or $(_filelist_given),$(filter tb_%,$(TOP))),,"$${name%_top}"); do \
+      bench="tb_$$module.sv"; seen=""; \
+      found=("sim/$$module/$$bench"); [[ -f "$${found[0]}" ]] || found=(sim/*/"$$bench"); \
+      if lists_bench "$(FILELIST)"; then listed=1; fi; \
+      if [[ -n "$$listed" || $${#found[@]} -gt 0 ]]; then break; fi; \
+    done; \
+    if [[ "$$module" != "$$name" && ( -n "$$listed" || $${#found[@]} -gt 0 ) ]]; then \
+      echo "make: no testbench tb_$$name; using tb_$$module"; \
+    fi; \
+    if [[ -n "$$listed" ]]; then \
       top="tb_$$module"; \
     elif [[ $${#found[@]} -eq 1 ]]; then \
       top="tb_$$module"; benches=("$${found[@]}"); \
@@ -155,7 +165,7 @@ define _find_bench
       echo "ERROR: several testbenches for $$module; choose one with TB=<file>:" >&2; \
       printf '  %s\n' "$${found[@]}" >&2; exit 2; \
     elif [[ -z "$(_filelist_given)" ]]; then \
-      echo "ERROR: no testbench for $$module: sim/$$module/$$bench does not exist." >&2; \
+      echo "ERROR: no testbench for $$name: sim/$$module/$$bench does not exist." >&2; \
       echo "  Write it, or set TB=<file>, CPP_HARNESS=<main.cpp> (Verilator), or a FILELIST=<file> that has the bench." >&2; exit 2; \
     fi; \
   fi
@@ -449,7 +459,8 @@ endif
 	@echo "    SDC_FILE=<.sdc>   SDC constraints (default: syn/constraints/design.sdc)"
 	@echo "    SBY_FILE=<.sby>   SymbiYosys config (default: formal/\$$TOP.sby)"
 	@echo "    BLK=<block>       cocotb testbench directory sim/<block> (default: TOP)"
-	@echo "    COVERAGE=1        Collect coverage during sim_regression"
+	@echo "    MODULE=<tests>    cocotb test module(s) for sim_regression (default: test_<block>)"
+	@echo "    COVERAGE=1        Collect coverage during sim_regression (PREF_SIM=verilator)"
 	@echo "    SEEDS=\"...\"       Seed list for regression (default: 42 123 456 789 1337)"
 	@echo "    JASPER_TCL=<tcl>  JasperGold script"
 	@echo "    VCF_TCL=<tcl>     VC Formal script"
@@ -459,12 +470,12 @@ endif
 	@echo "  Config: edit config.mk or re-run generate_config.sh to change defaults"
 	@echo ""
 	@echo "  Examples:"
-	@echo "    make sim TOP=entropy_coder"
-	@echo "    make lint TOP=entropy_coder"
-	@echo "    make syn TOP=entropy_coder LIBERTY=lib/sky130_fd_sc_hd.lib"
-	@echo "    make syn_dc TOP=entropy_coder"
-	@echo "    make sim_regression TOP=entropy_top BLK=entropy_coder SEEDS=\"42 123 456\""
-	@echo "    make cdc TOP=entropy_coder"
+	@echo "    make sim TOP=entropy_coder_top"
+	@echo "    make lint TOP=entropy_coder_top"
+	@echo "    make syn TOP=entropy_coder_top LIBERTY=lib/sky130_fd_sc_hd.lib"
+	@echo "    make syn_dc TOP=entropy_coder_top"
+	@echo "    make sim_regression TOP=entropy_coder_top BLK=entropy_coder SEEDS=\"42 123 456\""
+	@echo "    make cdc TOP=entropy_coder_top"
 	@echo ""
 
 clean:

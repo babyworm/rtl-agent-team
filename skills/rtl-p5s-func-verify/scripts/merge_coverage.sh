@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Coverage Merge Script
 # Merges per-seed coverage data into a single report.
-# Usage: bash merge_coverage.sh [--format verilator|lcov] [--output sim/coverage/merged.info]
+# Usage: bash merge_coverage.sh --results-dir sim/regression/run_<timestamp> --coverage-dir sim/coverage/<module>
+#
+# For Verilator, read merged.dat. merged.info is for HTML reports: it has no toggle metric,
+# because Verilator writes toggle points there as lines and branches.
 
 set -euo pipefail
 
@@ -9,6 +12,7 @@ FORMAT="${FORMAT:-verilator}"
 COVERAGE_DIR="${COVERAGE_DIR:-sim/coverage}"
 OUTPUT="${OUTPUT:-}"
 RESULTS_DIR="${RESULTS_DIR:-sim/regression}"
+ONE_DIRECTORY=""
 
 usage() {
   cat <<'EOF'
@@ -16,9 +20,12 @@ Usage: merge_coverage.sh [OPTIONS]
 
 Options:
   --format <verilator|lcov>  Coverage format (default: verilator)
-  --output <path>            Merged output info path (default: <coverage-dir>/merged.info)
+  --output <path>            Merged output info path (default: <coverage-dir>/merged.info);
+                             Verilator also gets the same name with .dat
+                             (merged.dat for coverage.info)
   --coverage-dir <dir>       Coverage report directory (default: sim/coverage)
-  --results-dir <dir>        Regression results directory (default: sim/regression)
+  --results-dir <dir>        Merge everything below this directory
+                             (default: the newest run_* campaign in sim/regression)
   -h, --help                 Show this help
 EOF
 }
@@ -28,7 +35,7 @@ while [[ $# -gt 0 ]]; do
     --format)       FORMAT="$2"; shift 2 ;;
     --output)       OUTPUT="$2"; shift 2 ;;
     --coverage-dir) COVERAGE_DIR="$2"; shift 2 ;;
-    --results-dir)  RESULTS_DIR="$2"; shift 2 ;;
+    --results-dir)  RESULTS_DIR="$2"; ONE_DIRECTORY=1; shift 2 ;;
     -h|--help)      usage; exit 0 ;;
     *)              echo "ERROR: Unknown option: $1" >&2; exit 2 ;;
   esac
@@ -46,7 +53,27 @@ if [[ -n "${RAT_EXPERIMENT_ID:-}" ]]; then
 fi
 HTML_DIR="$COVERAGE_DIR/html"
 
-mkdir -p "$COVERAGE_DIR" "$HTML_DIR" "$(dirname "$OUTPUT")"
+# Old campaigns can have another bench or older RTL. The names sort by time.
+if [[ -z "$ONE_DIRECTORY" ]]; then
+  for campaign in "$RESULTS_DIR"/run_*/; do
+    if [[ -d "$campaign" ]]; then RESULTS_DIR="${campaign%/}"; fi
+  done
+fi
+echo "Regression results: $RESULTS_DIR"
+if grep -rqs --include='seed_*_results.json' '"status": *"FAIL"' "$RESULTS_DIR"; then
+  echo "WARNING: failed seeds in $RESULTS_DIR; their coverage does not count for closure" >&2
+fi
+
+html_report() {
+  if command -v genhtml >/dev/null 2>&1; then
+    genhtml "$OUTPUT" -o "$HTML_DIR" --title "Regression Coverage"
+    echo "HTML report: $HTML_DIR/index.html"
+  else
+    echo "No HTML report: genhtml (lcov) is not installed"
+  fi
+}
+
+mkdir -p "$COVERAGE_DIR" "$(dirname "$OUTPUT")"
 
 case "$FORMAT" in
   verilator)
@@ -59,28 +86,30 @@ case "$FORMAT" in
       DAT_FILES+=("$f")
     done < <(find "$RESULTS_DIR/" -name "coverage.dat" 2>/dev/null | sort)
     if [[ ${#DAT_FILES[@]} -eq 0 ]]; then
-      echo "No coverage.dat files found in $RESULTS_DIR/"
+      echo "No coverage.dat files found in $RESULTS_DIR/. Only Verilator writes them: run the regression with --sim verilator."
       exit 1
     fi
 
-    # Merge into single info file
+    DATABASE="${OUTPUT%.info}.dat"
+    # coverage.dat is the name of a seed's data: the next merge would count this file as a seed.
+    case "$DATABASE" in coverage.dat|*/coverage.dat) DATABASE="${DATABASE%coverage.dat}merged.dat" ;; esac
+    verilator_coverage --write "$DATABASE" ${DAT_FILES[@]+"${DAT_FILES[@]}"}
     verilator_coverage --write-info "$OUTPUT" ${DAT_FILES[@]+"${DAT_FILES[@]}"}
-    echo "Merged ${#DAT_FILES[@]} coverage files → $OUTPUT"
+    echo "Merged ${#DAT_FILES[@]} coverage files → $DATABASE (for parse_coverage.py), $OUTPUT"
 
     # Annotate source
     mkdir -p "${COVERAGE_DIR}/annotated"
     verilator_coverage --annotate "${COVERAGE_DIR}/annotated/" ${DAT_FILES[@]+"${DAT_FILES[@]}"}
 
-    # Generate HTML
-    genhtml "$OUTPUT" -o "$HTML_DIR" --title "Regression Coverage"
-    echo "HTML report: $HTML_DIR/index.html"
+    html_report
     ;;
 
   lcov)
     echo "Merging lcov coverage data..."
     INFO_FILES=()
     while IFS= read -r f; do
-      INFO_FILES+=("$f")
+      # An earlier merge can have written its output below the results directory.
+      if [[ ! "$f" -ef "$OUTPUT" ]]; then INFO_FILES+=("$f"); fi
     done < <(find "$RESULTS_DIR/" -name "*.info" 2>/dev/null | sort)
     if [[ ${#INFO_FILES[@]} -eq 0 ]]; then
       echo "No .info files found in $RESULTS_DIR/"
@@ -99,9 +128,7 @@ case "$FORMAT" in
 
     echo "Merged ${#INFO_FILES[@]} coverage files → $OUTPUT"
 
-    # Generate HTML
-    genhtml "$OUTPUT" -o "$HTML_DIR" --title "Regression Coverage"
-    echo "HTML report: $HTML_DIR/index.html"
+    html_report
     ;;
 
   *)

@@ -34,7 +34,8 @@ never in prompts or recorded environment dumps.
 Remote execution additionally needs `execution.host`, an absolute
 `execution.workspace`, and `execution.outputs` (project-relative paths). LSF uses
 the same SSH host and accepts an optional `execution.queue`. Missing remote
-settings are errors; the runner never silently falls back to a local tool.
+settings are errors; the runner never silently falls back to a local tool. The workspace
+may be behind a symbolic link: the run uses its physical path, as the login host names it.
 
 ## Execution
 
@@ -128,7 +129,12 @@ Each executed command records argv, tool, timestamps, exit status, log path, and
 termination reason. Execution success is a process result, not proof of a design.
 Functional PASS additionally requires a recognized testbench completion result,
 no failure signature, and unchanged source dependencies. Compile-only is COMPILED.
-A zero exit without completion evidence is INCONCLUSIVE. Explicit timeout/hang/
+A zero exit without completion evidence is INCONCLUSIVE. The completion line covers the
+whole run: print `RAT_SIM_PASS` after all checks pass. `PASS: <step>` alone and a line or
+total of zero checks are INCONCLUSIVE; a completion line with a nonzero number of checks is
+complete. `TEST FAILED`, `[TB] FAIL:` and a mismatch line with two different values are FAIL,
+also beside a completion line. Only a zero count with nothing but other counts after it
+(`FAILED: 0, passed: 12`), `FAILED as expected` and `TEST FAILED path: ok` are no failure. Explicit timeout/hang/
 stall evidence takes precedence over completion text; other nonzero exits and
 failure signatures are FAIL. Preserve the log for the original diagnostics.
 `run_sim.sh` records NOT_RUN when it is established that nothing was simulated: the tool
@@ -137,15 +143,17 @@ name given as `--top`, or the run ended without a summary or at a time limit, th
 has input ports, and no HDL of that run has a delay, `$finish`, `$stop`, a DPI import,
 `$fopen` or a `$display`, `$write`, `$strobe`, `$monitor`, `$info` or `$warning` task.
 Verilator runs such a top for at most 10 seconds. NOT_RUN neither verifies a file nor
-blocks one that a PASS verified, and the script still exits non-zero. A failure before
-any simulation started (`failed_before_simulation`) is also resolved by a later PASS of
+blocks one that a PASS verified, and the script still exits non-zero. A failure or a time
+limit before any simulation started (`failed_before_simulation`) is also resolved by a later PASS of
 the same top, with another invocation or simulator, that used the same defines,
 parameters, include directories, C++ harness, DPI library, plusargs and seed and that
 exercised every HDL file that the failed run would have. Unless the simulator and its
 tool arguments are the same, only warning, trace, coverage, optimization and job options
 may occur among those. It stays open when the text may have meant something else: the
 simulator changed and a file uses a predefined simulator macro, or the file list changed
-and a file contains `` `define`` or `` `undef``. Limit: `` `default_nettype`` and ``
+and a file contains `` `define`` or `` `undef``. Files added to the list are accepted when
+every macro is the include guard at the top of one file, no other file names it, and no
+added file includes a header of the failed run. Limit: `` `default_nettype`` and ``
 `timescale`` also reach later files, and another file order that hides such an error is
 not detected. All other failures need a passing rerun of the same case.
 
@@ -172,6 +180,10 @@ An include in a branch that is not certainly compiled out counts as active.
 A header in the output directory that hides another copy is no input of the record: a PASS
 does not clear an edit of it, and changing it does not make the PASS stale. It is an input if
 it is a `.svh` or `.vh` file and that directory also holds a source or is an include directory.
+A record keeps in `command` what repeats the run from the project root. The Stop message
+shows it; no verdict or case depends on it. For a verify-run that names a directory outside
+the project and the plugin, the message refers to the evidence file instead. Records of `--run-only` and of the regression
+wrappers have none, and environment variables are not part of it.
 RUNNING evidence identifies the host/process and its start identity; a live local
 run does not expire solely because it has exceeded an arbitrary freshness window.
 
