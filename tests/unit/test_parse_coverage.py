@@ -128,6 +128,16 @@ class TestLcov:
         # An .info file cannot show that toggle and fsm meet their targets.
         assert doc["summary"]["overall_verdict"] == "INCOMPLETE"
 
+    def test_a_file_without_any_judged_metric_is_incomplete(self, tmp_path):
+        dat = tmp_path / "merged.dat"
+        dat.write_text("# SystemC::Coverage-3\nC '\x01f\x02a.sv\x01l\x025\x01page\x02v_branch/a\x01o\x02if' 3\n")
+        result = run_script(dat)
+        assert result.returncode == 1 and '"overall_verdict": "INCOMPLETE"' in result.stdout, result.stdout
+        # A module of assigns has toggle points only.
+        dat.write_text("# SystemC::Coverage-3\nC '\x01f\x02a.sv\x01l\x025\x01page\x02v_toggle/a\x01o\x02q' 3\n")
+        result = run_script(dat)
+        assert result.returncode == 0 and '"overall_verdict": "PASS"' in result.stdout, result.stdout
+
     def test_only_metrics_the_format_lacks_are_incomplete(self, tmp_path):
         info = tmp_path / "cov.info"
         info.write_text("SF:a.sv\nBRDA:5,0,0,3\nend_of_record\n")

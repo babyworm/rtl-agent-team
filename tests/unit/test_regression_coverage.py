@@ -282,6 +282,7 @@ class TestRunRegression:
         ("sim: SIM_ARGS += +bench", {}, "+bench"),
         ("SIM_ARGS = +bench", {"MAKEFLAGS": "SIM_ARGS=+mine"}, "+mine"),
         ("SIM_ARGS ?= +bench\nHERE := $(firstword $(MAKEFILE_LIST))", {}, "+bench"),
+        ("SIM_ARGS ?= +bench\nTB_ROOT = $(notdir $(patsubst %/,%,$(dir $(abspath $(firstword $(MAKEFILE_LIST))))))", {}, "+bench"),
         ("PLUSARGS ?= +plus", {}, ""),
     ])
     @pytest.mark.parametrize("name", ["Makefile", "GNUmakefile"])
@@ -292,7 +293,7 @@ class TestRunRegression:
         (bench / name).write_text(
             line + "\nsim:\n\t@$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) inner\n"
             + line.replace("sim:", "inner:") + "\ninner:\n"
-            "\t@echo 'RAT_SIM_PASS args=[$(strip $(SIM_ARGS))] plus=[$(PLUSARGS)] here=[$(HERE)]'\n")
+            "\t@echo 'RAT_SIM_PASS args=[$(strip $(SIM_ARGS))] plus=[$(PLUSARGS)] here=[$(HERE)] root=[$(TB_ROOT)]'\n")
         result = run_script(RUN_REGRESSION, "--seeds", "1", "--sim", "verilator", "--tb-dir", "sim",
                             cwd=str(tmp_path), env={"RAT_EXECUTION_LOCAL": "1", **env})
         campaign, = (bench / "regression").glob("run_*")
@@ -302,6 +303,8 @@ class TestRunRegression:
         words = set(re.search(r"args=\[(.*?)\]", log).group(1).split())
         assert words == {*args.split(), f"+verilator+coverage+file+{folder}/coverage.dat"}
         assert f"plus=[{'+plus' if 'PLUSARGS' in line else ''}]" in log
+        assert "TB_ROOT" not in line or "root=[sim]" in log
+        assert [path.name for path in bench.iterdir() if path.name.startswith(".rat-")] == []
         assert "HERE" not in line or f"here=[{name}]".lower() in log.lower()
 
     @pytest.mark.parametrize("writes", [True, False])

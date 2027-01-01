@@ -213,7 +213,7 @@ def build_report(points, source, fmt, targets, min_count, max_uncovered):
 
     if "FAIL" in verdicts:
         overall = "FAIL"
-    elif any(targets[metric] for metric in NOT_IN_FORMAT[fmt]):
+    elif "PASS" not in verdicts or any(targets[metric] for metric in NOT_IN_FORMAT[fmt]):
         overall = "INCOMPLETE"
     else:
         overall = "PASS"
