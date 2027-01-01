@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 import sys
@@ -32,6 +33,18 @@ def point_status(log, code, point):
     if failures:
         return "detected"
     return "passed" if outcome == "PASS" else "invalid"
+
+
+def why_inconclusive(log, name, point):
+    """Name what a run lacks; it never changes the verdict."""
+    point_line = re.compile(rf"(?m)^\s*(?:# )?RAT_CHECK_POINT {re.escape(point)} 0*[1-9][0-9]* ([0-9]+)\s*$")
+    found = point_line.search(log)
+    if not found:
+        return (f"{name}: no completed 'RAT_CHECK_POINT {point} <completed> <failures>' line in {name}.log; "
+                "the bench must print it with completed above 0")
+    if name == "baseline" and int(found[1]):
+        return f"baseline: RAT_CHECK_POINT {point} already reports failures before the edit"
+    return f"{name}: RAT_CHECK_POINT {point} is present, but the run did not end in a valid result; read {name}.log"
 
 
 def mode():
@@ -130,11 +143,16 @@ def run(args):
                 status = "invalid"
                 report["error"] = str(exc)
             report[name] = status
+            if "error" not in report and (status == "invalid" or (name, status) == ("baseline", "detected")):
+                log = (args.out / (name + ".log")).read_text(errors="replace")
+                report["error"] = why_inconclusive(log, name, args.point)
             if name == "baseline" and status != "passed":
                 break
     report["verdict"] = {"passed": "survived", "detected": "killed"}.get(
         report.get("mutant"), "inconclusive")
     (args.out / "result.json").write_text(json.dumps(report, indent=2) + "\n")
+    if report["verdict"] == "inconclusive":
+        print("inconclusive:", report["error"], file=sys.stderr)
     return report["verdict"]
 
 
