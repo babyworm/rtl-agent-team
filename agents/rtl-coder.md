@@ -157,8 +157,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
         typedef enum logic [2:0] {
           ST_IDLE = 3'b001, ST_PROC = 3'b010, ST_DONE = 3'b100
         } state_e;
-      Reset state is ST_IDLE, synchronous active-low. Implemented as:
-        always_ff @(posedge sys_clk) begin
+      Reset state is ST_IDLE, asynchronous active-low. Implemented as:
+        always_ff @(posedge sys_clk or negedge sys_rst_n) begin
           if (!sys_rst_n) state_q <= ST_IDLE;
           else            state_q <= state_d;
         end

@@ -672,6 +672,13 @@ class TestCrossReferences:
         assert "rtl-lint-check" not in bugfix
         assert "rtl-p4s-refactor" in lint and "rtl-p4s-bugfix" in lint
 
+    def test_agent_examples_use_an_asynchronous_reset(self):
+        pattern = re.compile(r"always_ff\s*@\(posedge \w+\)(?:\s*begin)?\s*if \(!\w*rst_n\)")
+        found = [path.name for path in sorted(AGENTS_DIR.glob("*.md"))
+                 if pattern.search(path.read_text()) or "synchronous active-low" in
+                 path.read_text().replace("asynchronous", "async")]
+        assert not found
+
     def test_codex_cross_review_skill_agent_contract(self):
         skill_dir = SKILLS_DIR / "codex-cross-review"
         skill = skill_dir / "SKILL.md"

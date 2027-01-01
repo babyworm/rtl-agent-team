@@ -226,10 +226,6 @@ lint, source-bound functional unit verification, applicable synthesis/CDC/protoc
 checks and equivalence for behavioral-preserving refactors. Order work by real
 dependencies; there is no fixed number of waves or review passes.
 
-## Wave Overlap Rules
-
-Owned by the wave sequencer: see "Wave Overlap Rules" in the p4-implement-orchestrator agent prompt (modules progress through waves independently per that schedule).
-
 ## Per-Module State Tracker Schema
 
 ```json
