@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# rat-version: 1.0.0
+# rat-version: 1.0.1
 # Multi-Seed Regression Runner
 # Usage:
 #   bash run_regression.sh [--seeds "1 42 123 1337 65536"] [--sim icarus|verilator]
-#                          [--parallel N] [--mode local|aws-batch]
+#                          [--tb-dir sim/<module>] [--module <module>] [--top <module>_top]
+#                          [--test-module test_<module>] [--parallel N] [--mode local|aws-batch]
 #
 # Local-first policy:
 #   - Default mode is local.
@@ -342,7 +343,17 @@ run_seed() {
   # make -C changes directory. Keep each seed's build and results at the campaign path.
   sim_build_dir=$(cd "$sim_build_dir" && pwd -P)
   local -a result_args=("COCOTB_RESULTS_FILE=$sim_build_dir/results.xml" "COVERAGE_FILE=$sim_build_dir/.coverage")
-  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
+  local -a launch=(make)
+  if [[ -n "$COLLECT_COVERAGE" ]]; then
+    # HDL coverage only: cocotb 2 also reads COVERAGE as Python coverage and stops without that package.
+    result_args+=("COCOTB_USER_COVERAGE=${COCOTB_USER_COVERAGE:-}")
+    if [[ "$SIM" == verilator ]]; then
+      # Without this, every seed writes the same coverage.dat in the testbench directory. Passed through
+      # `env`: a make argument would drop the SIM_ARGS of the Makefile, and Docker gets no exported variables.
+      launch=(env "SIM_ARGS=${SIM_ARGS:-} +verilator+coverage+file+$sim_build_dir/coverage.dat" make)
+    fi
+  fi
+  RAT_CONTEXT_TOOL="$SIM" run_tool ${launch[@]+"${launch[@]}"} -C "$TB_DIR" sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
        > "$log_file" 2>&1 || rc=$?
   observed=$("$RAT_PYTHON" "$EVIDENCE_HELPER" classify --log "$log_file" --exit-code "$rc")
   if [[ "$observed" == PASS ]]; then

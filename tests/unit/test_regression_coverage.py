@@ -1,6 +1,7 @@
 """Tests for run_regression.sh and merge_coverage.sh — regression and coverage scripts."""
 
 import json
+import shutil
 import subprocess
 
 import pytest
@@ -247,9 +248,79 @@ class TestRunRegression:
         assert result.returncode == 0
         assert "Seeds: 3 | Passed: 3 | Failed: 0" in result.stdout
 
+    def coverage_campaign(self, tmp_path, *args, sim="verilator"):
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (bench / "Makefile").write_text(
+            "SIM_ARGS += +bench\n"
+            "sim:\n"
+            "\t@echo 'RAT_SIM_PASS args=[$(strip $(SIM_ARGS))] python=[$(COCOTB_USER_COVERAGE)] from $(origin COCOTB_USER_COVERAGE) coverage=[$(COVERAGE)]'\n")
+        result = run_script(RUN_REGRESSION, "--seeds", "1 2", "--sim", sim, "--tb-dir", "sim", "--parallel", "2",
+                            *args, cwd=str(tmp_path), env={"RAT_EXECUTION_LOCAL": "1", "SIM_ARGS": "+mine",
+                                                           "COCOTB_USER_COVERAGE": ""})
+        assert result.returncode == 0, result.stdout + result.stderr
+        campaign, = (bench / "regression").glob("run_*")
+        return campaign, [(campaign / f"seed_{seed}.log").read_text() for seed in (1, 2)]
+
+    def test_verilator_coverage_of_each_seed_goes_to_its_own_build(self, tmp_path):
+        campaign, logs = self.coverage_campaign(tmp_path)
+        for seed, log in zip((1, 2), logs):
+            folder = (campaign / f"build/top/seed_{seed}").resolve()
+            assert folder.is_dir()
+            assert f"args=[+mine +verilator+coverage+file+{folder}/coverage.dat +bench]" in log
+
+    def test_hdl_coverage_does_not_ask_cocotb_for_python_coverage(self, tmp_path):
+        """cocotb 2 reads COVERAGE=1 as Python coverage and stops without that package; 2.0 reads "0" as on."""
+        assert all("python=[] from command line coverage=[1]" in log for log in self.coverage_campaign(tmp_path)[1])
+
+    @pytest.mark.parametrize(("args", "sim"), [(["--no-coverage"], "verilator"), ([], "icarus")])
+    def test_other_runs_get_no_coverage_file(self, tmp_path, args, sim):
+        assert all("args=[+mine +bench]" in log for log in self.coverage_campaign(tmp_path, *args, sim=sim)[1])
+
 
 class TestMergeCoverage:
     """Tests for merge_coverage.sh format validation."""
+
+    def merge(self, tmp_path, *args, seeds, status="PASS"):
+        """Merge fake seed databases with a stand-in verilator_coverage and no genhtml."""
+        for seed in seeds:
+            folder = tmp_path / "sim/regression" / seed
+            folder.mkdir(parents=True)
+            (folder / "coverage.dat").write_text(seed + "\n")
+            run = tmp_path / "sim/regression" / seed.split("/")[0]
+            (run / "seed_1_results.json").write_text('{"seed": 1, "status": "%s"}\n' % status)
+        binary = tmp_path / "bin"
+        binary.mkdir()
+        for name in ("find", "sort", "mkdir", "dirname", "cat", "grep", "bash"):
+            (binary / name).symlink_to(shutil.which(name))
+        tool = binary / "verilator_coverage"
+        tool.write_text('#!/bin/bash\ncase "$1" in --write*) out="$2"; shift 2; cat "$@" > "$out" ;; esac\n')
+        tool.chmod(0o755)
+        return run_script(MERGE_COVERAGE, *args, cwd=str(tmp_path), env={"PATH": str(binary)})
+
+    def test_merge_keeps_the_database_and_needs_no_genhtml(self, tmp_path):
+        result = self.merge(tmp_path, "--coverage-dir", "sim/coverage/cnt", seeds=["run_1/a", "run_1/b"])
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "genhtml (lcov) is not installed" in result.stdout
+        for name in ("merged.info", "merged.dat"):
+            assert (tmp_path / "sim/coverage/cnt" / name).read_text() == "run_1/a\nrun_1/b\n"
+        assert "sim/coverage/cnt/merged.dat" in result.stdout
+
+    def test_default_is_the_newest_campaign(self, tmp_path):
+        result = self.merge(tmp_path, seeds=["run_20270101_090000_9/a", "run_20270101_100000_1/a"])
+        assert (tmp_path / "sim/coverage/merged.dat").read_text() == "run_20270101_100000_1/a\n"
+        assert "sim/regression/run_20270101_100000_1" in result.stdout
+
+    def test_results_dir_selects_the_campaign(self, tmp_path):
+        result = self.merge(tmp_path, "--results-dir", "sim/regression/run_1", "--output", "out/cnt.info",
+                            seeds=["run_1/a", "run_2/a"])
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / "out/cnt.dat").read_text() == "run_1/a\n"
+
+    @pytest.mark.parametrize(("status", "warned"), [("PASS", False), ("FAIL", True)])
+    def test_coverage_of_failed_seeds_is_named(self, tmp_path, status, warned):
+        result = self.merge(tmp_path, seeds=["run_1/a"], status=status)
+        assert result.returncode == 0 and ("WARNING: failed seeds" in result.stderr) is warned
 
     def test_unknown_format_exits_2(self, tmp_path):
         result = run_script(
@@ -312,7 +383,6 @@ class TestMergeCoverage:
 
 def test_parallel_result_publication_is_atomic(tmp_path):
     import os
-    import shutil
     import shlex
     sim=tmp_path/'sim';sim.mkdir()
     (sim/'Makefile').write_text('sim:\n\t@echo RAT_SIM_PASS\n')
