@@ -140,15 +140,17 @@ name given as `--top`, or the run ended without a summary or at a time limit, th
 has input ports, and no HDL of that run has a delay, `$finish`, `$stop`, a DPI import,
 `$fopen` or a `$display`, `$write`, `$strobe`, `$monitor`, `$info` or `$warning` task.
 Verilator runs such a top for at most 10 seconds. NOT_RUN neither verifies a file nor
-blocks one that a PASS verified, and the script still exits non-zero. A failure before
-any simulation started (`failed_before_simulation`) is also resolved by a later PASS of
+blocks one that a PASS verified, and the script still exits non-zero. A failure or a time
+limit before any simulation started (`failed_before_simulation`) is also resolved by a later PASS of
 the same top, with another invocation or simulator, that used the same defines,
 parameters, include directories, C++ harness, DPI library, plusargs and seed and that
 exercised every HDL file that the failed run would have. Unless the simulator and its
 tool arguments are the same, only warning, trace, coverage, optimization and job options
 may occur among those. It stays open when the text may have meant something else: the
 simulator changed and a file uses a predefined simulator macro, or the file list changed
-and a file contains `` `define`` or `` `undef``. Limit: `` `default_nettype`` and ``
+and a file contains `` `define`` or `` `undef``. Files added to the list are accepted when
+every macro is the include guard at the top of one file, no other file names it, and no
+added file includes a header of the failed run. Limit: `` `default_nettype`` and ``
 `timescale`` also reach later files, and another file order that hides such an error is
 not detected. All other failures need a passing rerun of the same case.
 

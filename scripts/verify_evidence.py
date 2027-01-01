@@ -1202,7 +1202,7 @@ def finish(args) -> int:
         verdict = "NOT_RUN"
         record["not_run_reason"] = not_run
         print(f"[run_sim] nothing was simulated: {not_run}.")
-    elif phase == "compile" and verdict == "FAIL":
+    elif phase == "compile" and verdict in ("FAIL", "TIMEOUT", "STALL"):
         record["failed_before_simulation"] = True
     record.update(getattr(args, "extra", None) or {})
     record.update(verdict=verdict, completed_at=time.time(), exit_code=args.exit_code,
@@ -1466,6 +1466,25 @@ def run_settings(record: dict) -> tuple:
     return settings, native, arguments[:len(arguments) - len(flag)]
 
 
+def only_own_guards(needed: list, built: list, codes: list) -> bool:
+    """True when every macro is the include guard of one file, so the added files change no needed file."""
+    added = [code for name, code in zip(built, codes) if name not in needed]
+    if ([name for name in built if name in needed] != needed
+            or any(re.search(r"`include\b(?!\s*\")", code) for code in added)
+            # The later include of a guarded header that an added file reads first is empty.
+            or included_names(added) & {Path(name).name for name in needed}):
+        return False
+    for number, code in enumerate(codes):
+        if "`undef" in code or HDL_ENCRYPTED.search(code):
+            return False
+        if "`define" in code:
+            guard = re.match(r"\s*`ifndef\s+(\w+)\s+`define\s+\1[ \t]*\r?\n", code)
+            if not guard or code.count("`define") > 1 or any(
+                    re.search(rf"\b{guard[1]}\b", other) for other in codes[:number] + codes[number + 1:]):
+                return False
+    return True
+
+
 def built_later(failure: dict, record: dict) -> bool:
     """True when a PASS built and simulated all that a failure before its simulation would have.
 
@@ -1492,7 +1511,8 @@ def built_later(failure: dict, record: dict) -> bool:
                         or all(map(HARMLESS_ARGUMENT.fullmatch, (arguments + " " + passed).split())))):
             return False
         codes = [hdl_code(Path(name)) for name in built]
-        if needed != built and any(re.search(r"`(?:define|undef)", code) for code in codes):
+        if (needed != built and any(re.search(r"`(?:define|undef)", code) for code in codes)
+                and not only_own_guards(needed, built, codes)):
             return False  # a macro of another file, or another order, changes what the same text means
         if record["tool"] != failure["tool"]:
             named = "|".join([PREDEFINED[record["tool"]], PREDEFINED[failure["tool"]], "ICARUS", "SYSTEMVERILOG", "SV_COV_"])

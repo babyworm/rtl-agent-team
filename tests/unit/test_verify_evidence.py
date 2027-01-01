@@ -858,11 +858,12 @@ SYSTEM = {"rtl/cnt.sv": CNT, "rtl/sys.sv": "module sys; cnt u (); endmodule\n",
 SYSTEM_RUN = ("rtl/cnt.sv", "rtl/sys.sv", "sim/tb_sys.sv")
 
 
-def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run"):
+def run_sim_record(root, tool, top, sources, *flags, defines="", parameters="", library="", arguments="", code=0, phase="run",
+                   output=None):
     """A finished record with the context that run_sim.sh writes."""
     context = f"{tool}|{top}|{defines}|{parameters}|0|{library}|{arguments}" + (f"|-s {top}" if tool == "iverilog" else "")
     path, _ = begin_run(root, "--tool", tool, "--context", context, "--options", context, *flags, top=top, sources=sources)
-    return finish_run(path, root, code, "--phase", phase)
+    return finish_run(path, root, code, "--phase", phase, output=output)
 
 
 def gate(root, *tracked):
@@ -895,6 +896,17 @@ def test_failed_build_is_resolved_only_by_a_pass_of_the_same_design(tmp_project,
         flags = ("--filelist", "defines.f")
     passed = run_sim_record(tmp_project, "verilator", options.pop("top", "tb_sys"), sources, *flags, **options)
     assert passed["verdict"] == "PASS"
+    assert gate(tmp_project, "rtl/cnt.sv") == expected
+
+
+@pytest.mark.parametrize("code,verdict", [(124, "TIMEOUT"), (125, "STALL")])
+@pytest.mark.parametrize("phase,expected", [("compile", "open"), ("run", "block")])
+def test_a_time_limit_in_the_build_is_a_failed_build(tmp_project, code, verdict, phase, expected):
+    """A compiler that waits for a licence simulated nothing; a simulation at its limit may hang."""
+    write_files(tmp_project, SYSTEM)
+    failure = run_sim_record(tmp_project, "iverilog", "tb_sys", SYSTEM_RUN, code=code, phase=phase, output=f"RAT_{verdict}\n")
+    assert failure["verdict"] == verdict
+    run_sim_record(tmp_project, "verilator", "tb_sys", SYSTEM_RUN)
     assert gate(tmp_project, "rtl/cnt.sv") == expected
 
 
@@ -938,6 +950,36 @@ def test_another_file_list_resolves_a_failed_build_unless_macros_can_leak(tmp_pr
     write_files(tmp_project, {**SYSTEM, "rtl/cnt.sv": cnt, "rtl/unread.svh": "`define OTHER\n"})
     run_sim_record(tmp_project, "iverilog", "tb_cnt", failed, code=2, phase="compile")
     run_sim_record(tmp_project, "verilator", "tb_cnt", passed)
+    assert gate(tmp_project, "sim/tb_cnt.sv") == expected
+
+
+GUARDED = "`ifndef DEFS_SVH\n`define DEFS_SVH\ntypedef logic bit_t;\n`endif\n"
+PACKAGE = "package p; endpackage\n"
+
+
+@pytest.mark.parametrize("files,order,expected", [
+    ({}, "p cnt tb_cnt", "open"),
+    ({"rtl/p.sv": "`ifndef P_SV\n`define P_SV\n" + PACKAGE + "`endif\n"}, "p cnt tb_cnt", "open"),
+    ({}, "p tb_cnt cnt", "block"),
+    ({"rtl/p.sv": '`include "defs.svh"\n' + PACKAGE}, "p cnt tb_cnt", "block"),  # cnt.sv then includes an empty text
+    ({"rtl/p.sv": "`include `NAME\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`define FAST\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`undef DEFS_SVH\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "//pragma protect begin\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("typedef", "`define FAST\ntypedef")}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("`define DEFS_SVH", "`define DEFS_SVH 1")}, "p cnt tb_cnt", "block"),
+    ({"rtl/defs.svh": GUARDED.replace("`define DEFS_SVH", "`define OTHER")}, "p cnt tb_cnt", "block"),
+    ({"rtl/p.sv": "`ifdef DEFS_SVH\n`endif\n" + PACKAGE}, "p cnt tb_cnt", "block"),
+])
+def test_an_include_guard_does_not_keep_a_failed_build(tmp_project, files, order, expected):
+    """A package was missing from the list, and the list with it can never fail again."""
+    write_files(tmp_project, {"rtl/defs.svh": GUARDED, "rtl/cnt.sv": '`include "defs.svh"\n' + CNT, "rtl/p.sv": PACKAGE,
+                              "sim/tb_cnt.sv": SYSTEM["sim/tb_cnt.sv"], **files})
+    flags = ("--include-dir", "rtl")
+    paths = {"p": "rtl/p.sv", "cnt": "rtl/cnt.sv", "tb_cnt": "sim/tb_cnt.sv"}
+    run_sim_record(tmp_project, "iverilog", "tb_cnt", ("rtl/cnt.sv", "sim/tb_cnt.sv"), *flags, code=2, phase="compile")
+    passed = run_sim_record(tmp_project, "iverilog", "tb_cnt", [paths[name] for name in order.split()], *flags)
+    assert passed["verdict"] == "PASS"
     assert gate(tmp_project, "sim/tb_cnt.sv") == expected
 
 
