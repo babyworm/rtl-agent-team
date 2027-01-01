@@ -99,7 +99,7 @@
     },
     "skills/rtl-p5s-func-verify/scripts/run_regression.sh": {
       "version": "1.0.1",
-      "sha256": "519757eea06374d44efa6984f321a0f278564ec6f2288ea5ba947574d4f25fff"
+      "sha256": "4990abf6ff715b07fbe8a7d5fe8ea67f5a4941ffa6b914017a26e5793b647672"
     },
     "skills/rtl-p5s-uvm-verify/scripts/run_regression_uvm.sh": {
       "version": "1.0.1",
