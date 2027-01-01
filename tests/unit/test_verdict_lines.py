@@ -110,6 +110,17 @@ Expected: FAIL
 expected result: FAIL
    12 |   $display("STATUS: FAIL");
 Columns: PASS/FAIL
+Total: 12 Passed: 12 Failed: 0
+Tests run: 12 Passed: 12 Failed: 0
+TOTAL=12 PASSED=12 FAILED=0
+Total 12 Passed 12 Failed 0 Skipped 1
+  5 | ... $display("[TB] TEST FAILED: %0d errors", err);
+true || { echo "[sim] TEST FAILED"; exit 1; }
+Failed: 0 | DUT: fifo_top | Seed: 3
+Tests: 12 | Failed: 0 | Timeout: 100000
+state=FAIL
+DUT response: FAIL
+Negative tests: 9 passed, 3 failed (expected)
 CRC mismatch seen as expected: exp=5 act=7""".splitlines()
 
 # Each line is followed by RAT_SIM_PASS, which it overrules.
@@ -186,6 +197,14 @@ fifo_test ........ FAIL
 STATUS: FAIL
 expected: PASS got: FAIL
 9 passed, 3 failed
+9 passed 3 failed 1 skipped
+Total 12 Passed 9 Failed 3
+FAILED check: 0 at 120 ns
+FAIL test=0 o_q=3
+FAILED test: 0
+Final state: FAIL
+[TB] FAILED: 0/12 passed
+Failed: 0 | DUT: 5 | golden: 6
 TEST FAILED as expected=5 got=6
 Failed: 0, mismatches: 3
 [TB] FAIL: 0, expected: 5
@@ -220,6 +239,7 @@ COMPLETE = [
     "RAT_SIM_PASS: outstanding_transactions=0", "RAT_SIM_PASS: 0 pending transactions", "RAT_SIM_PASS tests=3 samples=0",
     "RAT_SIM_PASS samples=0 tests=3", "Total checks: 0\nRAT_SIM_PASS checks=12", "PASS: reset checks=3",
     "RAT_SIM_PASS: 0 warnings", "RAT_SIM_PASS failed_checks=0", "RAT_SIM_PASS: 12/12 checks",
+    "Pass rate: 100%", "Pass rate: 100.0%", "[seed=1] PASS\nPass rate: 100.0%", "PASS rate = 100 %",
     "RAT_SIM_PASS: 0/3 mismatches", "RAT_SIM_PASS: 0/12 failed", "RAT_SIM_PASS (0/12 failed)", "RAT_SIM_PASS: 0/12 errors",
     "ALL TESTS PASSED (0/12 failed)", "PASS: 0/128 mismatches", "PASS: 0 / 128 mismatches",
 ]
@@ -230,7 +250,7 @@ INCOMPLETE = [
     "TEST PASSED, checks = 0", "PASS: 0 vectors", "ALL TESTS PASSED: total tests: 0", "RAT_SIM_PASS: ALL 0 CHECKS PASSED",
     "RAT_SIM_PASS: 0 checks, 0 errors", "RAT_SIM_PASS errors=0 checks=0", "RAT_SIM_PASS checks run: 0",
     "Total checks: 0\nRAT_SIM_PASS", "checks=3\nchecks=0\nRAT_SIM_PASS", "RAT_SIM_PASS seed=3 checks=0", "PASS=0 FAIL=0",
-    "PASS: 0 FAIL: 0", "ALL TESTS PASSED 0/0", "RAT_SIM_PASS: 0/12 checks", "ALL TESTS PASSED (0/0)", "RAT_SIM_PASS num_checks=0", "RAT_SIM_PASS: 0 of 12 checks",
+    "PASS: 0 FAIL: 0", "ALL TESTS PASSED 0/0", "RAT_SIM_PASS: 0/12 checks", "ALL TESTS PASSED (0/0)", "Pass rate: 0%", "Pass rate: 99.5%", "Pass rate: 100.0% required", "RAT_SIM_PASS num_checks=0", "RAT_SIM_PASS: 0 of 12 checks",
     "RAT_SIM_PASS checks=0x0", "RAT_SIM_PASS: 0 samples compared", "RAT_SIM_PASS checks=0 tests=0", "PASS: reset", "PASS: step 1", "PASS: counter reached 3",
     "PASS: Test 1 reset", "PASS - fifo full", "PASS: reset\nPASS: count", "PASS: reset\nTIMEOUT: bench did not finish",
 ]

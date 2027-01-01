@@ -34,21 +34,21 @@ FAILED_TEST = re.compile(r"""
 FAILED_WORD = re.compile(r"(?:fail(?:ed)?|fatal)\b", re.I)
 # "Test reset: FAILED", "fifo_test .... FAIL", but not "expected: FAIL" and not a quoted source line.
 CLOSING_FAIL = re.compile(r"[:.=-] ?FAIL(?:ED)?[ *!.#=<>:-]*$")
-EXPECTED_FAIL = re.compile(r"\bexpect\w*(?: \w+)? ?[:=]? ?FAIL", re.I)
+EXPECTED_FAIL = re.compile(r"\b(?:exp|expect\w*(?: \w+)?|resp(?:onse)?) ?[:=]? ?FAIL|state ?= ?FAIL", re.I)
 # "9 passed, 3 failed"
 SOME_PASSED = re.compile(r"\b\d+ (?:(?:tests?|checks?|cases?|vectors?) )?passed\b", re.I)
-SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! as expected)", re.I)
+SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! \(?(?:as )?expected| ?[:=]| 0\b)", re.I)
 # What may follow in a line that reports no failure: the tested path, or a zero count and nothing but other counts.
 TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w| ?=| ?: ?[\d'])| path\W{0,9}(?:ok|passed)\b", re.I)
-ZERO_FAILED = re.compile(r"(?: (?:tests?|checks?|count|total|list)){0,2}\W{0,40}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
+ZERO_FAILED = re.compile(r"(?: (?:tests|checks|(?:(?:test|check) )?count|total|list)){0,2}\W{0,40}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"
                          r"(?: ?\(?0(?:\.0+)? ?%)?", re.I)
 OTHER_COUNT = re.compile(r"\b(?:(?:total|tests|checks) )?(?:(?:pass(?:ed)?|skip(?:ped)?|total|tests|checks|warnings?) ?[:=] ?\d+"
                          r"|(?:fail(?:ed|ures)?|errors?) ?[:=] ?0|\d+ (?:passed|skipped|total))\b", re.I)
 # What may follow the zero of a counter such as "Failed: 0" or "Tests failed: 0". "TEST FAILED: 0 ..." is a headline, not a counter.
 COUNTER_END = re.compile(r"(?: (?:tests?|checks?|vectors?|cases?))?(?:$| ?[^\w\s]| (?:at|in|after|with)\b| \w+ ?[:=])"
                          r"| (?:ok|pass(?:ed)?)\W*$| passed \d| (?:\d+ tests|all) passed\b", re.I)
-NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received|should|want(?:ed)?|ref|golden|dut|rtl)\b|!=|<>"
-                      r"|(?:mismatch\w*|err(?:ors?)?|error_?(?:count|cnt)|fatal|timeouts?|fail\w*) ?[:=] ?0*[1-9]"
+NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received|should|want(?:ed)?|(?:ref|golden|dut|rtl)(?= ?[:=]? ?[\d']))\b|!=|<>"
+                      r"|(?<![a-z])(?:mismatch\w*|err(?:ors?)?|error_?(?:count|cnt)|fatal|timeouts|fail\w*) ?[:=] ?0*[1-9]"
                       r"|\b0*[1-9]\d* (?:\w+ )?(?:mismatch\w*|errors?|fail\w*)\b|\b(?-i:FAIL(?:ED)?)\b(?! ?[:=]? ?0\b)", re.I)
 # "MISMATCH o_c: expected 8'h05, got 6"
 VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
@@ -65,7 +65,7 @@ NO_FAILURES = re.compile(rf"\b{NOT_CHECKS}[ _]\w+ ?[:=] ?0\b|\b0(?: ?(?:of|/) ?\
 CHECK_COUNT = re.compile(rf"^\W{{0,5}}(\d+)(?:/\d+)?(?= ?(?:$|[^\w\s./]| \w+ ?[:=]))"  # PASS=0 FAIL=0
                          rf"|(?:\b|_){COUNTED}{DONE} ?[:=] ?(\w+)|(?<!test )\b(\d+)(?: ?(?:of|/) ?\d+)? {COUNTED}\b(?! ?[:=])", re.I)
 CHECK_TOTAL = re.compile(rf"(?im)^[^\w\n]{{0,9}}(?:total )?(?:tests|checks|comparisons){DONE}\s*[:=]\s*(\d+)[^\w\n]*$")
-PASS_SUMMARY = re.compile(r"\W*(?:$|\d|tb_|\w+_tb\b|(?:all|total|simulation|testbench)\b)"
+PASS_SUMMARY = re.compile(r"rate ?[:=] ?100(?:\.0+)? ?%$|\W*(?:$|\d|tb_|\w+_tb\b|(?:all|total|simulation|testbench)\b)"
                           r"|.*\b(?:(?:no|0) (?:errors?|mismatch\w*|failures?)|errors?\s*[:=]\s*0)\b", re.I)
 CHECK_POINT = re.compile(r"RAT_CHECK_POINT ([A-Za-z0-9_.:\[\]-]+) ([0-9]+) ([0-9]+)")
 
@@ -944,7 +944,9 @@ def flatten(args) -> int:
 
 def failed_test(line: str) -> bool:
     """The line says that a test failed. Only a zero count or a clearly tested failure is excused."""
-    line = " ".join(BRACKET_TAG.sub(" : ", line).split())
+    quote = re.search(r"\"|(?<!\w)'", line)  # a tag after a quote is source text, not output
+    end = quote.start() if quote else len(line)
+    line = " ".join((BRACKET_TAG.sub(" : ", line[:end]) + BRACKET_TAG.sub(" ", line[end:])).split())
     if CLOSING_FAIL.search(line) and not EXPECTED_FAIL.search(line) or SOME_PASSED.search(line) and SOME_FAILED.search(line):
         return True
     for part in LINE_PART.finditer(line):
@@ -955,7 +957,8 @@ def failed_test(line: str) -> bool:
                 return True
             rest = line[zero.end():]
             if not re.match(r"\W*(?:test(?! ?\(s\)|s)|result|simulation|regression)", found[0], re.I) \
-                    and COUNTER_END.match(rest) and not NOT_ZERO.search(rest):
+                    and COUNTER_END.match(rest) and not NOT_ZERO.search(rest) \
+                    and not (re.search(r"(?:of|/) ?\d+$", zero[0]) and re.match(" passed", rest, re.I)):  # "FAILED: 0/12 passed"
                 return False
             return bool(re.search(r"\w", OTHER_COUNT.sub("", rest)))
     return False
@@ -1008,7 +1011,7 @@ def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, che
     if any(int(value) for value in uvm_failures):
         return "FAIL"
     cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b"
-                     r"|\bFAIL(?:ED)? (?:tests?|checks?|count)\s*[=:]\s*0\b", "", text)
+                     r"|\bFAIL(?:ED)? (?:tests|checks|count)\s*[=:]\s*0\b", "", text)
     if exit_code != 0 or re.search(FAIL_PATTERN, cleaned) or any(map(reports_failure, text.split("\n"))):
         return "FAIL"
     cocotb = re.search(r"TESTS\s*=\s*(\d+)\s+PASS\s*=\s*(\d+)\s+FAIL\s*=\s*0\b", text)

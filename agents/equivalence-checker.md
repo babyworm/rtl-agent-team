@@ -119,7 +119,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
       --top {top} \
       --rtl rtl/filelist_{module}.f \
       --netlist syn/vnet/{top}.v \
-      --svf syn/svf/{module}.svf \
+      --svf syn/svf/{top}.svf \
       --liberty {technology.liberty from rat_config.json}
     ```
 
