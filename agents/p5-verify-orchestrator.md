@@ -152,6 +152,8 @@ and rerun; a successful check does not need another refinement round.
 Post-exclusion targets: line ≥ 90%, toggle ≥ 80%, FSM ≥ 70% (normative statement:
 Final Checklist Stage 1, V6 items).
 
+For V6 use p5s-coverage-orchestrator in closure mode with the module,
+selected passing regression and existing qualification decisions and budget.
 Select coverage items from the requirements, with a defined observation and expected
 result for each item. Generate tests for HIGH priority gaps and run them once.
 Report the remaining gaps; do not repeat regression to satisfy a round count.

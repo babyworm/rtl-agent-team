@@ -621,7 +621,7 @@ Route requested workflows to Action Skills first. Skills spawn their own orchest
 | formal, SVA, assertion | `/rtl-agent-team:rtl-p5s-sva-check` |
 | CDC, clock domain | `/rtl-agent-team:rtl-p5s-cdc-verify` |
 | AXI, APB, AHB, protocol | `/rtl-agent-team:rtl-p5s-protocol-verify` |
-| coverage | `/rtl-agent-team:rtl-p5s-coverage-analyze` |
+| coverage, 커버리지 향상, coverage model audit, missing coverpoints | `/rtl-agent-team:rtl-p5s-coverage-analyze` |
 | PPA optimize, DC PPA, power/timing/area optimize | `/rtl-agent-team:rtl-ppa-optimize-dc` |
 | PPA auto-loop, ultraloop PPA, converge PPA | `/rtl-agent-team:rat-ultraloop-ppa` |
 | integration test, cross-module, Tier 4 | `/rtl-agent-team:rtl-p5s-integration-test` |

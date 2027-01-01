@@ -1,6 +1,6 @@
 # Checker qualification
 
-The P5 owner selects once; standalone SVA owns selection only without a parent.
+The P5 owner selects once; standalone SVA or coverage closure owns selection only without a parent.
 Read `verification.qualification` in project rat_config.json (or run
 `python3 {plugin_root}/scripts/qualify_checker.py --mode`).
 
