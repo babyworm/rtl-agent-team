@@ -34,7 +34,7 @@ def read_header(stream):
 
 def find(signals, query):
     """Return (id code, full path) for a full path or an unambiguous end of one."""
-    wanted = query.replace("\\", "")
+    wanted = "".join(query.replace("\\", "").split())  # spelled like the names from read_header
     exact, partial = {}, {}
     for code, (_, paths) in signals.items():
         for path in paths:

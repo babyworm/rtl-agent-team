@@ -51,7 +51,14 @@ POINT_LINE = "RAT_CHECK_POINT <id> <completed> <failures>"
 
 @pytest.mark.parametrize("baseline,mutant,code,reason", [
     ("RAT_SIM_PASS", "", 0, "baseline: no completed"),
-    ("RAT_CHECK_POINT id=limit checks=1\\nRAT_SIM_PASS", "", 0, "baseline: no completed"),
+    ("RAT_CHECK_POINT id=limit checks=1\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT id=limit checks=1'"),
+    ("RAT_CHECK_POINT limit 1 0\\nRAT_CHECK_POINT other id=1\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT other id=1'"),
+    ("RAT_CHECK_POINT limit 1 0\\n# RAT_CHECK_POINT limit 1 0\\nRAT_SIM_PASS", "", 0,
+     "baseline: bad or repeated line 'RAT_CHECK_POINT limit 1 0'"),
+    ("RAT_CHECK_POINT limit 1 0\\nRAT_SIM_PASS", "RAT_CHECK_POINT limit 1 2", 0,
+     "mutant: bad or repeated line 'RAT_CHECK_POINT limit 1 2'"),
     ("RAT_CHECK_POINT limit 0 0\\nRAT_SIM_PASS", "", 0, "baseline: no completed"),
     ("RAT_CHECK_POINT limit 1 1", "", 0, "baseline: RAT_CHECK_POINT limit already reports failures"),
     ("RAT_CHECK_POINT limit 1 0", "", 1, "baseline: RAT_CHECK_POINT limit is present, but"),
@@ -70,7 +77,14 @@ def test_an_inconclusive_result_says_why(tmp_path, baseline, mutant, code, reaso
     assert message.startswith("inconclusive: " + reason), result.stderr
     if "no completed" in reason:
         assert POINT_LINE.replace("<id>", "limit") in message
+    if "bad or repeated" in reason:
+        assert POINT_LINE in message
     assert json.loads((tmp_path / "run/result.json").read_text())["error"] in message
+
+
+def test_blank_lines_do_not_slow_the_reason_down():
+    code = "import qualify_checker as q; assert 'no completed' in q.why_inconclusive('\\n' * 300000, 'baseline', 'limit')"
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30, env={**os.environ, "PYTHONPATH": str(RUNNER.parent)})
 
 
 def test_the_guide_shows_the_check_point_line():

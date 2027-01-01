@@ -140,8 +140,10 @@ def test_an_unknown_top_bit_extends_with_itself(query):
 
 
 def test_real_event_and_escaped_signals(query):
-    table = rows(query(ICARUS, "clk", "2", "3", "r", "e", r"\a+b[0]", "a+b[0]", "tb.v.w"))
-    assert [row[2:] for row in table[1:]] == [["1.5", "1", "0", "0", "0000"], ["-2.5e-3", "1", "1", "1", "0101"]]
+    # SystemVerilog ends an escaped name with a space.
+    table = rows(query(ICARUS, "clk", "2", "3", "r", "e", r"\a+b[0]", "a+b[0]", r"tb.\v.w ", r"\v.w [3:0]"))
+    assert [row[2:] for row in table[1:]] == [["1.5", "1", "0", "0", "0000", "0000"],
+                                              ["-2.5e-3", "1", "1", "1", "0101", "0101"]]
     assert rows(query(VERILATOR, "clk", "1", "1", "mem[1]", "v.w"))[1][2:] == ["0010", "0000"]
 
 

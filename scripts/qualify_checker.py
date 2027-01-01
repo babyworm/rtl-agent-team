@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import shutil
 import tempfile
 import sys
@@ -13,19 +12,24 @@ from eda_runner import execute
 from verify_evidence import CHECK_POINT, atomic_json, classify, digest
 
 
-def point_status(log, code, point):
-    lines = [line.strip().removeprefix("# ") for line in log.splitlines()]
+def read_points(log):
+    """Return (completed, failures) per ID up to the first invalid line, and that line."""
     records = {}
-    for line in lines:
+    for line in log.splitlines():
+        line = line.strip().removeprefix("# ")
         if not line.startswith("RAT_CHECK_POINT"):
             continue
         match = CHECK_POINT.fullmatch(line)
-        if not match or match[1] in records:
-            return "invalid"
-        completed, failures = int(match[2]), int(match[3])
-        if failures > completed:
-            return "invalid"
-        records[match[1]] = completed, failures
+        if not match or match[1] in records or int(match[3]) > int(match[2]):
+            return records, line
+        records[match[1]] = int(match[2]), int(match[3])
+    return records, None
+
+
+def point_status(log, code, point):
+    records, bad = read_points(log)
+    if bad:
+        return "invalid"
     completed, failures = records.get(point, (0, 0))
     outcome = classify(code, log)
     if not completed or code >= 124 or outcome in ("TIMEOUT", "STALL", "HANG"):
@@ -37,12 +41,15 @@ def point_status(log, code, point):
 
 def why_inconclusive(log, name, point):
     """Name what a run lacks; it never changes the verdict."""
-    point_line = re.compile(rf"(?m)^\s*(?:# )?RAT_CHECK_POINT {re.escape(point)} 0*[1-9][0-9]* ([0-9]+)\s*$")
-    found = point_line.search(log)
-    if not found:
+    records, bad = read_points(log)
+    if bad:
+        return (f"{name}: bad or repeated line {bad[:200]!r} in {name}.log; print 'RAT_CHECK_POINT <id> <completed> "
+                "<failures>' once per ID, with no more failures than completed checks")
+    completed, failures = records.get(point, (0, 0))
+    if not completed:
         return (f"{name}: no completed 'RAT_CHECK_POINT {point} <completed> <failures>' line in {name}.log; "
                 "the bench must print it with completed above 0")
-    if name == "baseline" and int(found[1]):
+    if name == "baseline" and failures:
         return f"baseline: RAT_CHECK_POINT {point} already reports failures before the edit"
     return f"{name}: RAT_CHECK_POINT {point} is present, but the run did not end in a valid result; read {name}.log"
 
