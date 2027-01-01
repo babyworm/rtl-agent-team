@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.9
+# rat-version: 1.0.10
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -21,8 +21,34 @@ import time
 import uuid
 
 
-PASS_PATTERN = r"(?im)^\s*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
-FAIL_PATTERN = r"(?im)(?:^\s*(?:#\s*)?\[?(?:FATAL|FAIL(?:ED|URE|URES)?)\b|%Error(?=[:-])|\bERROR\s*:|\*[EF],|assertion[^\n]*failed|\bFAIL(?:ED|URES?)?\s*[=:]\s*[1-9]\d*)"
+PASS_PATTERN = r"(?im)^[^\S\n]*(?:RAT_SIM_PASS|ALL TESTS PASSED|TESTS? PASSED|PASS)(?:\b|:)"
+FAIL_PATTERN = r"(?im)(?:^[^\S\n]*(?:#\s*)?\[?(?:FATAL|FAIL(?:ED|URE|URES)?)\b|%Error(?=[:-])|\bERROR\s*:|\*[EF],|assertion[^\n]*failed|\bFAIL(?:ED|URES?)?\s*[=:]\s*[1-9]\d*)"
+# Lines that FAIL_PATTERN does not see. Bracket tags are removed first: "[TB] FAIL: o_c", "*** 2 TEST(S) FAILED ***",
+# "seed 3: TEST FAILED (1 error)". No failure: "0 tests failed", "Tests failed: none", "TEST FAILED path: ok".
+BRACKET_TAG = re.compile(r"\[[^\[\]]*\]")
+FAILED_LINE = re.compile(r"""
+    \W* (?: fatal | fail(?:ed)?
+         | (?: [^:]{1,60} : \W* )?                                            # who or when
+           (?: (?: some | all | [1-9]\d* (?: \s* (?:of|/) \s* \d+ )? ) \s+ )?  # how many
+           (?: tests? (?: \(s\) | \s+cases? )? (?:\s+result)? | result | simulation | regression )
+           (?: \s+ \#?\d+ )? \s* :? \s* (?: (?:has|have) \s+ )? failed )
+    (?! - | \W*(?:0|none)\b | .*(?<!not\ )as\ expected )
+    (?= \W*$ | \s*[^\w\s] | \s+(?:with|at|in|after|due)\b )""", re.I | re.X)
+# "MISMATCH o_c: expected 8'h05, got 6"
+VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
+EXPECTED = re.compile(r"\b(?:expected|expect|exp|golden|ref)" + VALUE, re.I)
+ACTUAL = re.compile(r"\b(?:actual|act|got|received|rtl|dut)" + VALUE, re.I)
+RADIX = re.compile(r"(?:\d*'s?[hdbo]|0x)?0*")
+INTENDED = re.compile(r"inject\w* mismatch|mismatch\w* inject|(?<!not )as expected", re.I)
+# A completion line must cover the whole run: "PASS: 12 checks", not "PASS: reset" and not "RAT_SIM_PASS checks=0".
+COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples?)"
+DONE = r"(?: (?:run|done|executed|performed|completed|passed))?"
+NO_FAILURES = re.compile(r"\b(?:failed|mismatched|skipped) \w+\s*[:=]\s*0\b"
+                         r"|\b0 (?:of \d+ )?(?:\w+ )?(?:fail\w*|mismatch\w*|errors?|skipped)\b(?!\s*[:=])", re.I)
+NO_CHECKS = re.compile(rf"^\s*=\s*0\b|\b{COUNTED}{DONE}\s*[:=]\s*0\b|(?<!test )\b0 {COUNTED}\b(?!\s*[:=])", re.I)
+CHECK_TOTAL = re.compile(rf"(?im)^[^\w\n]{{0,9}}(?:total )?(?:tests|checks|comparisons){DONE}\s*[:=]\s*(\d+)[^\w\n]*$")
+PASS_SUMMARY = re.compile(rf"\W*(?:$|\d|tb_|\w+_tb\b|(?:all|total|simulation|testbench)\b)"
+                          rf"|.*\b(?:\d+ {COUNTED}|(?:no|0) (?:errors?|mismatch\w*|failures?)|errors?\s*[:=]\s*0)\b", re.I)
 CHECK_POINT = re.compile(r"RAT_CHECK_POINT ([A-Za-z0-9_.:\[\]-]+) ([0-9]+) ([0-9]+)")
 
 
@@ -898,6 +924,32 @@ def flatten(args) -> int:
     return 0
 
 
+def reports_failure(line: str) -> bool:
+    """An explicit failed test, or a mismatch that shows two different values."""
+    if FAILED_LINE.match(BRACKET_TAG.sub(" ", line)):
+        return True
+    if "mismatch" not in line.lower() or INTENDED.search(line):
+        return False
+    values = [RADIX.sub("", found[1].lower().replace("_", ""), count=1)
+              for found in (EXPECTED.search(line), ACTUAL.search(line)) if found]
+    return len(set(values)) == 2
+
+
+def completed(text: str, pass_pattern: str) -> bool:
+    """A completion line that covers the run, not one step or zero checks."""
+    totals = CHECK_TOTAL.findall(text)
+    if totals and not totals[-1].strip("0"):
+        return False
+    for line in text.split("\n"):
+        marker = re.match(pass_pattern, line)
+        if marker:
+            rest = line[marker.end():]
+            if (not NO_CHECKS.search(NO_FAILURES.sub("", rest))
+                    and (marker[0].strip().upper() != "PASS" or PASS_SUMMARY.match(rest))):
+                return True
+    return False
+
+
 def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, check_points: bool = True) -> str:
     if exit_code == 124 or "RAT_TIMEOUT" in text:
         return "TIMEOUT"
@@ -907,16 +959,16 @@ def classify(exit_code: int, text: str, pass_pattern: str = PASS_PATTERN, *, che
         return "HANG"
     if check_points and "RAT_CHECK_POINT" in text and log_has_failed_point(text.splitlines()):
         return "FAIL"
-    for message in re.findall(r"(?im)^\s*(?:#\s*)?UVM_(?:ERROR|FATAL)\b(.*)$", text):
+    for message in re.findall(r"(?im)^[^\S\n]*(?:#\s*)?UVM_(?:ERROR|FATAL)\b(.*)$", text):
         if not re.fullmatch(r"\s*:\s*0\s*",message): return "FAIL"
-    uvm_failures = re.findall(r"(?im)^\s*UVM_(?:ERROR|FATAL)\s*:\s*(\d+)", text)
+    uvm_failures = re.findall(r"(?im)^[^\S\n]*UVM_(?:ERROR|FATAL)\s*:\s*(\d+)", text)
     if any(int(value) for value in uvm_failures):
         return "FAIL"
     cleaned = re.sub(r"(?i)\b(?:FAIL(?:ED|URES?)?|ERRORS?|FATALS?)\s*[=:]\s*0\b|\b0\s+(?:failed|failures|errors)\b", "", text)
-    if exit_code != 0 or re.search(FAIL_PATTERN, cleaned):
+    if exit_code != 0 or re.search(FAIL_PATTERN, cleaned) or any(map(reports_failure, cleaned.split("\n"))):
         return "FAIL"
     cocotb = re.search(r"TESTS\s*=\s*(\d+)\s+PASS\s*=\s*(\d+)\s+FAIL\s*=\s*0\b", text)
-    if re.search(pass_pattern, text) or (cocotb and int(cocotb[1]) > 0 and cocotb[1] == cocotb[2]):
+    if completed(text, pass_pattern) or (cocotb and int(cocotb[1]) > 0 and cocotb[1] == cocotb[2]):
         return "PASS"
     return "INCONCLUSIVE"
 
@@ -1171,6 +1223,9 @@ def finish(args) -> int:
             if verdict in ("PASS", "COMPILED"):
                 record["verdict"] = verdict = "INCONCLUSIVE"
     atomic_json(target, record)
+    if no_summary and verdict == "INCONCLUSIVE":
+        print(f"[{getattr(args, 'label', 'run_sim')}] no line says that the whole run passed. "
+              "The testbench must print RAT_SIM_PASS after all checks pass.")
     if verdict in ("PASS", "COMPILED"):
         atomic_json(Path(record["outdir"]) / ".rat-build.json", record)
     index = Path(record["state_dir"]) / "verify-evidence.json"

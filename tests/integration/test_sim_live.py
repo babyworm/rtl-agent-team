@@ -531,6 +531,30 @@ def simulate(request, tmp_path):
     return run
 
 
+STEP_BENCH = counter_bench("tb").replace("    if (o_count !== 4'd3) $fatal(1, \"got %0d\", o_count);\n    $display(\"RAT_SIM_PASS\");", """\
+    $display("PASS: reset");
+    if (o_count !== 4'd3) $display("%s", "@FAILURE@", o_count);
+    else $display("PASS: count");
+    @SUMMARY@""")
+
+
+@pytest.mark.parametrize("failure,summary,good,broken", [
+    ("TEST FAILED, count ", '$display("RAT_SIM_PASS");', "PASS", "FAIL"),
+    ("MISMATCH: expected 3, got ", '$display("RAT_SIM_PASS");', "PASS", "FAIL"),
+    ("[TB] FAIL: count ", '$display("RAT_SIM_PASS");', "PASS", "FAIL"),
+    ("wrong count ", "", "INCONCLUSIVE", "INCONCLUSIVE"),
+])
+def test_a_bench_that_only_prints_its_failure(simulate, failure, summary, good, broken):
+    """The bench ends with exit code 0 in every case."""
+    bench = STEP_BENCH.replace("@FAILURE@", failure).replace("@SUMMARY@", summary)
+    assert "PASS: count" in bench
+    result, record = simulate("--top", "tb", "counter.sv", "tb.sv", tb=bench)
+    assert record["verdict"] == good, result.stdout + result.stderr
+    assert ("must print RAT_SIM_PASS" in result.stdout) == (good == "INCONCLUSIVE")
+    result, record = simulate("--top", "tb", "counter.sv", "tb.sv", counter=COUNTER.replace("+ 4'd1", "+ 4'd2"), tb=bench)
+    assert record["verdict"] == broken and record["exit_code"] == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize("folder", ["", "with space/"])
 def test_a_file_in_the_filelist_and_on_the_command_line_is_compiled_once(simulate, folder):
     root = simulate.root

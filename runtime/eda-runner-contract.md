@@ -128,7 +128,10 @@ Each executed command records argv, tool, timestamps, exit status, log path, and
 termination reason. Execution success is a process result, not proof of a design.
 Functional PASS additionally requires a recognized testbench completion result,
 no failure signature, and unchanged source dependencies. Compile-only is COMPILED.
-A zero exit without completion evidence is INCONCLUSIVE. Explicit timeout/hang/
+A zero exit without completion evidence is INCONCLUSIVE. The completion line covers the
+whole run: print `RAT_SIM_PASS` after all checks pass. `PASS: <step>` alone and a line or
+total of zero checks are INCONCLUSIVE. `TEST FAILED`, a mismatch line with two different
+values and `[TB] FAIL:` are FAIL, also beside a completion line. Explicit timeout/hang/
 stall evidence takes precedence over completion text; other nonzero exits and
 failure signatures are FAIL. Preserve the log for the original diagnostics.
 `run_sim.sh` records NOT_RUN when it is established that nothing was simulated: the tool
