@@ -368,6 +368,15 @@ class TestAgentDefinitions:
         assert "`$RAT_PROJECT_ROOT` env" in content
         assert "process CWD" in content
 
+    def test_step0_checks_a_declined_initialization_first(self):
+        """A phase agent cannot ask the user, so the caller's INIT=declined line decides."""
+        lines = (AGENT_LIB_DIR / "step0-template.md").read_text().splitlines()
+        declined = next(i for i, line in enumerate(lines) if "INIT=declined" in line)
+        runs_init = [i for i, line in enumerate(lines) if "`Skill(skill=\"rtl-agent-team:rat-init-project\")`" in line]
+        assert len(runs_init) == 2 and declined < runs_init[0]
+        for text in ("plugin_root", "prompt of each agent you spawn", "RTL edits are not tracked"):
+            assert text in lines[declined], text
+
     def test_audit_output_protocol_exists(self):
         """The shared audit output protocol file must exist."""
         protocol = AGENT_LIB_DIR / "audit-output-protocol.md"
