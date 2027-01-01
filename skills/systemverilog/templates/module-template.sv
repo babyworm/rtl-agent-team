@@ -90,7 +90,9 @@ module {{MODULE_NAME}} #(
         // then depends on i_ready; a registered ready needs a two-entry buffer.
         if (i_ready) begin
           o_ready = 1'b1;
-          state_d = i_valid ? ST_FULL : ST_EMPTY;
+          if (!i_valid) begin
+            state_d = ST_EMPTY;
+          end
         end
       end
 

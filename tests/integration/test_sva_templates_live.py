@@ -15,7 +15,7 @@ import subprocess
 from collections import Counter
 
 from tests.conftest import SKILLS_DIR
-from tests.integration.conftest import requires_verilator
+from tests.integration.conftest import requires_iverilog, requires_verilator
 
 SVA = SKILLS_DIR / "systemverilog-assertion"
 BIND_TEMPLATE = SVA / "templates" / "sva-bind-template.sv"
@@ -305,6 +305,15 @@ def test_module_template_checks_its_own_outputs(tmp_path):
     assert _run(binary, "BUG_IGNORE_READY", "ENV_CHANGE_DATA")[0]["a_o_data_stable"] >= 1
     assert set(_run(binary, "ENV_DROP_VALID")[0]) == {"m_i_valid_hold"}
     assert set(_run(binary, "ENV_CHANGE_DATA")[0]) == {"m_i_data_stable"}
+
+
+@requires_iverilog
+def test_module_template_builds_with_icarus(tmp_path):
+    """Icarus rejects `state_d = cond ? ST_A : ST_B`, which Verilator accepts."""
+    (tmp_path / "dut.sv").write_text(MODULE_TEMPLATE.read_text().replace("{{MODULE_NAME}}", "dut"))
+    build = subprocess.run(["iverilog", "-g2012", "-Wall", "-s", "dut", "-o", "dut.vvp", "dut.sv"],
+                           cwd=tmp_path, capture_output=True, text=True, timeout=60)
+    assert build.returncode == 0, build.stderr
 
 
 def test_fifo_example_checks_the_dut(tmp_path):
