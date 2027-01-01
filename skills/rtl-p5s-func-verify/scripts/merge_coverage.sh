@@ -22,6 +22,7 @@ Options:
   --format <verilator|lcov>  Coverage format (default: verilator)
   --output <path>            Merged output info path (default: <coverage-dir>/merged.info);
                              Verilator also gets the same name with .dat
+                             (merged.dat for coverage.info)
   --coverage-dir <dir>       Coverage report directory (default: sim/coverage)
   --results-dir <dir>        Merge everything below this directory
                              (default: the newest run_* campaign in sim/regression)
@@ -85,11 +86,13 @@ case "$FORMAT" in
       DAT_FILES+=("$f")
     done < <(find "$RESULTS_DIR/" -name "coverage.dat" 2>/dev/null | sort)
     if [[ ${#DAT_FILES[@]} -eq 0 ]]; then
-      echo "No coverage.dat files found in $RESULTS_DIR/"
+      echo "No coverage.dat files found in $RESULTS_DIR/. Only Verilator writes them: run the regression with --sim verilator."
       exit 1
     fi
 
     DATABASE="${OUTPUT%.info}.dat"
+    # coverage.dat is the name of a seed's data: the next merge would count this file as a seed.
+    case "$DATABASE" in coverage.dat|*/coverage.dat) DATABASE="${DATABASE%coverage.dat}merged.dat" ;; esac
     verilator_coverage --write "$DATABASE" ${DAT_FILES[@]+"${DAT_FILES[@]}"}
     verilator_coverage --write-info "$OUTPUT" ${DAT_FILES[@]+"${DAT_FILES[@]}"}
     echo "Merged ${#DAT_FILES[@]} coverage files → $DATABASE (for parse_coverage.py), $OUTPUT"
@@ -105,7 +108,8 @@ case "$FORMAT" in
     echo "Merging lcov coverage data..."
     INFO_FILES=()
     while IFS= read -r f; do
-      INFO_FILES+=("$f")
+      # An earlier merge can have written its output below the results directory.
+      if [[ ! "$f" -ef "$OUTPUT" ]]; then INFO_FILES+=("$f"); fi
     done < <(find "$RESULTS_DIR/" -name "*.info" 2>/dev/null | sort)
     if [[ ${#INFO_FILES[@]} -eq 0 ]]; then
       echo "No .info files found in $RESULTS_DIR/"

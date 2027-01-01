@@ -94,7 +94,9 @@ def test_coverage_of_a_regression_reaches_the_parser(tmp_path):
     subprocess.run(["bash", str(installer / "scripts/install_project_templates.sh"), str(tmp_path)], check=True)
     for folder in ("rtl/acc", "sim/acc"):
         (tmp_path / folder).mkdir()
-    shutil.copyfile(installer / "templates/cocotb-makefile", tmp_path / "sim/acc/Makefile")
+    # The coverage file of a seed must not replace the simulator arguments of the bench.
+    (tmp_path / "sim/acc/Makefile").write_text(
+        "SIM_ARGS ?= +mode=fast\n" + (installer / "templates/cocotb-makefile").read_text())
     (tmp_path / "rtl/filelist_acc.f").write_text("acc/acc_top.sv\n")
     (tmp_path / "rtl/acc/acc_top.sv").write_text("""\
 module acc_top (input logic clk, input logic rst_n, input logic [7:0] i_data, output logic [7:0] o_data);
@@ -111,6 +113,7 @@ from cocotb.triggers import Timer
 
 @cocotb.test()
 async def copies_the_input(dut):
+    assert cocotb.plusargs.get("mode") == "fast", cocotb.plusargs
     for rst_n in [0] + [1] * 8:
         value = random.randint(0, 1)
         dut._log.info("vector %d %d", value, random.randint(0, 10 ** 9))

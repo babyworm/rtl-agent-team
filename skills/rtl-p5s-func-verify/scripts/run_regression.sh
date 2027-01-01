@@ -330,6 +330,24 @@ FAILED_SEEDS=""
 STOP_DISPATCH=0
 PROCESSED_RESULT_FILES=""
 
+# Read the testbench Makefile as it is, then append to its SIM_ARGS. Setting SIM_ARGS from outside
+# would drop the arguments of a bench with `SIM_ARGS ?=` (environment) or `SIM_ARGS =` (make argument).
+write_coverage_makefile() {
+  cat > "$1" <<'MAKE'
+# The bench must not see this file in MAKEFILE_LIST, but the sub-make of cocotb 1 must read it again.
+rat_bench_wrapper := $(lastword $(MAKEFILE_LIST))
+MAKEFILE_LIST :=
+include $(firstword $(wildcard GNUmakefile makefile Makefile))
+MAKEFILE_LIST := $(rat_bench_wrapper) $(MAKEFILE_LIST)
+# Use override only if needed: after it, make ignores `sim: SIM_ARGS += ...` of the bench.
+ifneq ($(filter override command,$(origin SIM_ARGS)),)
+override SIM_ARGS += +verilator+coverage+file+$(RAT_COVERAGE_FILE)
+else
+SIM_ARGS += +verilator+coverage+file+$(RAT_COVERAGE_FILE)
+endif
+MAKE
+}
+
 run_seed() {
   local seed="$1"
   local result_file="$RESULTS_DIR/seed_${seed}_results.json"
@@ -343,21 +361,27 @@ run_seed() {
   # make -C changes directory. Keep each seed's build and results at the campaign path.
   sim_build_dir=$(cd "$sim_build_dir" && pwd -P)
   local -a result_args=("COCOTB_RESULTS_FILE=$sim_build_dir/results.xml" "COVERAGE_FILE=$sim_build_dir/.coverage")
-  local -a launch=(make)
+  local coverage_file="" bench_makefile
+  local -a makefile_args=()
   if [[ -n "$COLLECT_COVERAGE" ]]; then
     # HDL coverage only: cocotb 2 also reads COVERAGE as Python coverage and stops without that package.
     result_args+=("COCOTB_USER_COVERAGE=${COCOTB_USER_COVERAGE:-}")
     if [[ "$SIM" == verilator ]]; then
-      # Without this, every seed writes the same coverage.dat in the testbench directory. Passed through
-      # `env`: a make argument would drop the SIM_ARGS of the Makefile, and Docker gets no exported variables.
-      launch=(env "SIM_ARGS=${SIM_ARGS:-} +verilator+coverage+file+$sim_build_dir/coverage.dat" make)
+      # Without this, every seed writes the same coverage.dat in the testbench directory.
+      coverage_file="$sim_build_dir/coverage.dat"
+      bench_makefile="$sim_build_dir/bench.mk"
+      write_coverage_makefile "$bench_makefile"
+      makefile_args=(-f "$bench_makefile" "RAT_COVERAGE_FILE=$coverage_file")
     fi
   fi
-  RAT_CONTEXT_TOOL="$SIM" run_tool ${launch[@]+"${launch[@]}"} -C "$TB_DIR" sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
+  RAT_CONTEXT_TOOL="$SIM" run_tool make -C "$TB_DIR" ${makefile_args[@]+"${makefile_args[@]}"} sim ${MAKE_ARGS[@]+"${MAKE_ARGS[@]}"} SIM="$SIM" RANDOM_SEED="$seed" SIM_BUILD="$sim_build_dir" ${result_args[@]+"${result_args[@]}"} \
        > "$log_file" 2>&1 || rc=$?
   observed=$("$RAT_PYTHON" "$EVIDENCE_HELPER" classify --log "$log_file" --exit-code "$rc")
   if [[ "$observed" == PASS ]]; then
     echo "[seed=$seed] PASS"
+    if [[ -n "$coverage_file" && ! -s "$coverage_file" ]]; then
+      echo "[seed=$seed] WARNING: no coverage data in $coverage_file. The testbench Makefile must build with coverage when COVERAGE is set and give SIM_ARGS to the simulation."
+    fi
     "$RAT_PYTHON" - "$result_file.tmp" "$seed" "$MODULE_LABEL" "$MODE" "$TIMESTAMP" <<'PY'
 import json, sys
 out, seed, module, mode, ts = sys.argv[1:]

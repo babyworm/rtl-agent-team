@@ -1,8 +1,12 @@
 """Tests for run_regression.sh and merge_coverage.sh — regression and coverage scripts."""
 
 import json
+import os
+import re
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -267,7 +271,75 @@ class TestRunRegression:
         for seed, log in zip((1, 2), logs):
             folder = (campaign / f"build/top/seed_{seed}").resolve()
             assert folder.is_dir()
-            assert f"args=[+mine +verilator+coverage+file+{folder}/coverage.dat +bench]" in log
+            assert f"args=[+mine +bench +verilator+coverage+file+{folder}/coverage.dat]" in log
+
+    @pytest.mark.parametrize("line,env,args", [
+        ("SIM_ARGS ?= +bench", {}, "+bench"),
+        ("SIM_ARGS ?= +bench", {"SIM_ARGS": "+mine"}, "+mine"),
+        ("SIM_ARGS = +bench+$(RANDOM_SEED)", {"SIM_ARGS": "+mine"}, "+bench+1"),
+        ("SIM_ARGS := +bench", {}, "+bench"),
+        ("override SIM_ARGS := +bench", {}, "+bench"),
+        ("sim: SIM_ARGS += +bench", {}, "+bench"),
+        ("SIM_ARGS = +bench", {"MAKEFLAGS": "SIM_ARGS=+mine"}, "+mine"),
+        ("SIM_ARGS ?= +bench\nHERE := $(firstword $(MAKEFILE_LIST))", {}, "+bench"),
+        ("PLUSARGS ?= +plus", {}, ""),
+    ])
+    @pytest.mark.parametrize("name", ["Makefile", "GNUmakefile"])
+    def test_coverage_keeps_the_arguments_of_the_bench(self, tmp_path, line, env, args, name):
+        """The sub-make is the one of cocotb 1: it reads only the first makefile."""
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (bench / name).write_text(
+            line + "\nsim:\n\t@$(MAKE) --no-print-directory -f $(firstword $(MAKEFILE_LIST)) inner\n"
+            + line.replace("sim:", "inner:") + "\ninner:\n"
+            "\t@echo 'RAT_SIM_PASS args=[$(strip $(SIM_ARGS))] plus=[$(PLUSARGS)] here=[$(HERE)]'\n")
+        result = run_script(RUN_REGRESSION, "--seeds", "1", "--sim", "verilator", "--tb-dir", "sim",
+                            cwd=str(tmp_path), env={"RAT_EXECUTION_LOCAL": "1", **env})
+        campaign, = (bench / "regression").glob("run_*")
+        log = (campaign / "seed_1.log").read_text()
+        assert result.returncode == 0, result.stdout + result.stderr + log
+        folder = (campaign / "build/top/seed_1").resolve()
+        words = set(re.search(r"args=\[(.*?)\]", log).group(1).split())
+        assert words == {*args.split(), f"+verilator+coverage+file+{folder}/coverage.dat"}
+        assert f"plus=[{'+plus' if 'PLUSARGS' in line else ''}]" in log
+        assert "HERE" not in line or f"here=[{name}]".lower() in log.lower()
+
+    @pytest.mark.parametrize("writes", [True, False])
+    def test_a_passing_seed_without_coverage_data_is_named(self, tmp_path, writes):
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (bench / "Makefile").write_text("sim:\n\t@echo RAT_SIM_PASS\n" + (
+            "\t@echo data > $(patsubst +verilator+coverage+file+%,%,$(SIM_ARGS))\n" if writes else ""))
+        result = run_script(RUN_REGRESSION, "--seeds", "1", "--sim", "verilator", "--tb-dir", "sim",
+                            cwd=str(tmp_path), env={"RAT_EXECUTION_LOCAL": "1", "SIM_ARGS": ""})
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert ("WARNING: no coverage data" in result.stdout) is not writes
+
+    def test_docker_fallback_sees_make_as_the_missing_tool(self, tmp_path):
+        """The runner chooses Docker when the first word of the command is not installed."""
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (bench / "Makefile").write_text("sim:\n\t@echo RAT_SIM_PASS\n")
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        for folder in ("/bin", "/usr/bin"):
+            for tool in Path(folder).iterdir():
+                if tool.name not in ("make", "gmake", "gnumake", "docker", "python3") and not os.path.lexists(tools / tool.name):
+                    (tools / tool.name).symlink_to(tool)
+        (tools / "python3").symlink_to(sys.executable)
+        (tools / "docker").write_text(
+            '#!/bin/bash\ncase "$1" in run) ;; *) exit 0 ;; esac\necho "$*" >> "$DOCKER_LOG"\n'
+            f'while [[ "$1" != rtl-eda-tools ]]; do shift; done; shift\nPATH={os.environ["PATH"]} exec "$@"\n')
+        (tools / "docker").chmod(0o755)
+        calls = tmp_path / "docker.log"
+        env = {key: value for key, value in os.environ.items() if not key.startswith(("RAT_", "MAKE"))}
+        result = subprocess.run(["/bin/bash", str(RUN_REGRESSION), "--seeds", "1", "--sim", "verilator", "--tb-dir", "sim"],
+                                cwd=tmp_path, env={**env, "PATH": str(tools), "DOCKER_LOG": str(calls),
+                                                   "RTL_EDA_IMAGE": "rtl-eda-tools", "RAT_PYTHON": sys.executable},
+                                capture_output=True, text=True, timeout=60)
+        log = next((bench / "regression").glob("run_*/seed_1.log")).read_text()
+        assert result.returncode == 0, result.stdout + result.stderr + log
+        assert " make -C sim " in calls.read_text()
 
     def test_hdl_coverage_does_not_ask_cocotb_for_python_coverage(self, tmp_path):
         """cocotb 2 reads COVERAGE=1 as Python coverage and stops without that package; 2.0 reads "0" as on."""
@@ -317,6 +389,28 @@ class TestMergeCoverage:
         assert result.returncode == 0, result.stdout + result.stderr
         assert (tmp_path / "out/cnt.dat").read_text() == "run_1/a\n"
 
+    def test_a_second_merge_does_not_count_the_first_one(self, tmp_path):
+        args = ("--results-dir", "sim/regression/run_1", "--output", "sim/regression/run_1/coverage.info")
+        first = self.merge(tmp_path, *args, seeds=["run_1/a", "run_1/b"])
+        second = run_script(MERGE_COVERAGE, *args, cwd=str(tmp_path), env={"PATH": str(tmp_path / "bin")})
+        for result in (first, second):
+            assert result.returncode == 0 and "Merged 2 coverage files" in result.stdout, result.stdout + result.stderr
+        assert (tmp_path / "sim/regression/run_1/merged.dat").read_text() == "run_1/a\nrun_1/b\n"
+
+    def test_a_second_lcov_merge_does_not_count_the_first_one(self, tmp_path):
+        folder = tmp_path / "run"
+        folder.mkdir()
+        for name in ("a", "b"):
+            (folder / f"{name}.info").write_text("SF:a.sv\n")
+        tools = tmp_path / "bin"
+        tools.mkdir()
+        (tools / "lcov").write_text('#!/bin/bash\nwhile [[ $# -gt 1 ]]; do shift; done\necho merged > "$1"\n')
+        (tools / "lcov").chmod(0o755)
+        for _ in range(2):
+            result = run_script(MERGE_COVERAGE, "--format", "lcov", "--results-dir", "run", "--output", "run/all.info",
+                                cwd=str(tmp_path), env={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"})
+            assert "Merged 2 coverage files" in result.stdout, result.stdout + result.stderr
+
     @pytest.mark.parametrize(("status", "warned"), [("PASS", False), ("FAIL", True)])
     def test_coverage_of_failed_seeds_is_named(self, tmp_path, status, warned):
         result = self.merge(tmp_path, seeds=["run_1/a"], status=status)
@@ -343,7 +437,7 @@ class TestMergeCoverage:
             timeout=10,
         )
         assert result.returncode == 1
-        assert "No coverage.dat" in result.stdout
+        assert "No coverage.dat" in result.stdout and "--sim verilator" in result.stdout
 
     def test_lcov_no_info_exits_1(self, tmp_path):
         """lcov mode with no .info files should exit 1."""
