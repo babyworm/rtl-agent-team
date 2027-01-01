@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -92,3 +93,71 @@ def test_corrupt_cache_is_rebuilt(case):
     for path in (case / "cache").glob("*/output.log"):
         path.write_text("RAT_SIM_PASS")
     assert pair(case, "rebuild")["reused"] == []
+
+
+def scripted(root, name, *options, code=None, **settings):
+    command = [sys.executable, str(RUNNER), "--input", "dut.sv", "--input", "simulate.sh", "--rtl", "dut.sv",
+               "--old", ">=", "--new", ">", "--point", "limit", "--out", name, *options, "--", "./simulate.sh"]
+    result = subprocess.run(command, cwd=root, **settings)
+    assert code in (None, result.returncode)
+    return json.loads((root / name / "result.json").read_text())
+
+
+@pytest.fixture
+def script(tmp_path):
+    (tmp_path / "dut.sv").write_text("a >= b")
+    path = tmp_path / "simulate.sh"
+    path.write_text("#!/bin/sh\ngrep -q '>=' dut.sv; echo RAT_CHECK_POINT limit 1 $?\necho RAT_SIM_PASS\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_staged_scripts_stay_executable(script):
+    assert scripted(script.parent, "run")["verdict"] == "killed"
+
+
+def test_read_only_inputs_can_be_mutated(script):
+    rtl = script.parent / "dut.sv"
+    rtl.chmod(0o444)
+    script.chmod(0o555)
+    assert scripted(script.parent, "run")["verdict"] == "killed"
+    assert rtl.read_text() == "a >= b" and rtl.stat().st_mode & 0o777 == 0o444
+
+
+def test_a_script_that_is_no_longer_executable_reuses_nothing(script):
+    cache = ("--cache", "cache", "--context", "tool-1")
+    assert scripted(script.parent, "first", *cache)["verdict"] == "killed"
+    assert scripted(script.parent, "same", *cache)["reused"] == ["baseline", "mutant"]
+    script.chmod(0o644)
+    report = scripted(script.parent, "changed", *cache)
+    assert report["reused"] == [] and report["verdict"] == "inconclusive"
+
+
+def test_a_command_that_names_files_by_pwd_reads_the_copy(script):
+    script.write_text(f"#!{sys.executable}" + """
+import os
+found = ">=" in open(os.environ["PWD"] + "/dut.sv").read()
+print("RAT_CHECK_POINT limit 1", int(not found))
+print("RAT_SIM_PASS")
+""")
+    # A shell sets PWD; the runner inherits the one of the project.
+    assert scripted(script.parent, "run", env={**os.environ, "PWD": str(script.parent)})["verdict"] == "killed"
+
+
+def test_a_verdict_that_nobody_reads_keeps_its_exit_code(script):
+    cache = ("--cache", "cache", "--context", "tool-1")
+    scripted(script.parent, "first", *cache, code=0)
+    reader, writer = os.pipe()
+    os.close(reader)
+    try:
+        report = scripted(script.parent, "second", *cache, code=0, stdout=writer, env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    finally:
+        os.close(writer)
+    assert report["reused"] == ["baseline", "mutant"]
+
+
+def test_a_crash_is_not_reported_as_survived(script):
+    result = subprocess.run(["sh", "-c", 'exec "$0" "$@" >&-', sys.executable, str(RUNNER), "--input", "dut.sv",
+                             "--input", "simulate.sh", "--rtl", "dut.sv", "--old", ">=", "--new", ">", "--point",
+                             "limit", "--out", "run", "--", "sh", "simulate.sh"], cwd=script.parent)
+    assert result.returncode == 2

@@ -7,6 +7,19 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.7] - 2027-01-01
+
+- `qualify_checker.py` keeps the executable permission of its input files. A command such as
+  `./simulate.sh` failed with "Permission denied", so the verdict was always `inconclusive`.
+  Read-only RTL still works.
+- The command of `qualify_checker.py` gets a `PWD` that names the temporary copy. A Makefile
+  with `$(PWD)/rtl/dut.sv`, started as `-- make sim`, compiled the unchanged RTL of the
+  project, so the verdict was `survived` for an edit that the checker can find. A file that
+  such a Makefile reads must now be listed with `--input`, as the guide says. Cached results
+  of earlier versions are measured again.
+- A crash of `qualify_checker.py`, or output that nobody reads, no longer turns the exit code
+  into 1, which means `survived`.
+
 ## [1.1.6] - 2027-01-01
 
 - An edited header no longer counts as verified by a run that read another header of the

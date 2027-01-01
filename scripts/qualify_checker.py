@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tempfile
@@ -51,9 +52,10 @@ def run_case(args, report, work, name):
     if args.cache:
         # The same clean run may exercise multiple points. The mutated file
         # contents, not the requested point, distinguish different experiments.
-        identity = dict(inputs=report["inputs"], command=args.command, context=args.context,
+        identity = dict(inputs=report["inputs"], executable=sorted({str(p) for p in args.inputs if os.access(work / p, os.X_OK)}),
+                        command=args.command, context=args.context,
                         timeout=args.timeout, kind=name, rtl=args.rtl,
-                        source=digest(work / args.rtl), version=1)
+                        source=digest(work / args.rtl), version=2)
         key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         cache = args.cache / key
         saved = cache / "output.log"
@@ -71,7 +73,8 @@ def run_case(args, report, work, name):
         except (OSError, ValueError):
             pass  # Missing, damaged or incomplete evidence: measure again.
 
-    code = execute(args.command, work, log, args.timeout, cwd=work)
+    # A Makefile that names its files by $(PWD) must find the copy, not the project.
+    code = execute(args.command, work, log, args.timeout, cwd=work, env={**os.environ, "PWD": str(work)})
     status = point_status(log.read_text(errors="replace"), code, args.point)
     if cache and (status == "passed" or (name == "mutant" and status == "detected")):
         cache.mkdir(parents=True, exist_ok=True)
@@ -111,6 +114,8 @@ def run(args):
                 dest = work / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, dest)
+                # Keep scripts executable. The copy must be writable, also if the original is not.
+                dest.chmod(path.stat().st_mode & 0o777 | 0o600)
                 if digest(dest) != report["inputs"][str(path)]:
                     raise ValueError(f"input changed: {path}")
             if name == "mutant":
@@ -156,5 +161,10 @@ if __name__ == "__main__":
         verdict = run(args)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    print(verdict)
+    except Exception as exc:  # exit 1 would mean survived
+        parser.error(f"{type(exc).__name__}: {exc}")
+    try:
+        print(verdict, flush=True)
+    except OSError:  # the reader left; the exit code still tells the verdict
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
     raise SystemExit({"killed": 0, "survived": 1, "inconclusive": 2, "skipped": 3}[verdict])
