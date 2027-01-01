@@ -81,6 +81,16 @@ Codex cross-review is off by default. Ask for it in a run, including for a singl
 phase, or set `review.codex_cross_review` to `true` in the project's
 `rat_config.json`. [Cross-review behavior](runtime/phase-dispatch.md)
 
+Set `verification.qualification` in `rat_config.json` to `targeted` (default),
+`full` or `off` for [checker review](runtime/checker-qualification.md),
+[mutation testing](runtime/checker-mutation.md) and
+[bug neighborhood tests](runtime/bug-neighborhood.md).
+
+Use [rtl-p5s-coverage-analyze](skills/rtl-p5s-coverage-analyze/SKILL.md)
+with `<module> --mode closure` (default) to audit spec coverage and fill gaps
+in one pass. Use `--mode audit` for a report without simulation, or
+`--mode fill` for existing measured gaps only. [Audit reuse](runtime/coverage-audit.md)
+
 ## Other coding agents
 
 Claude Code is the reference host for the full pipeline, including phase teams

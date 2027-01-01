@@ -99,6 +99,11 @@ For very large modules, further split by feature within each category.
 
 ## SVA Validation
 
+P5 owns selection.
+Read `verification.qualification` in rat_config.json. After extraction load
+`{plugin_root}/runtime/checker-qualification.md` only for new, changed or
+at-risk checks (default targeted), all checks (full), or none (off).
+
 Extract properties once from the requirements and run the applicable formal tasks.
 Each property needs an unambiguous trigger, expected behavior, assumptions, and
 proof scope. A real compile error or counterexample can justify a targeted repair
@@ -115,6 +120,8 @@ and rerun; a successful check does not need another refinement round.
 Post-exclusion targets: line ≥ 90%, toggle ≥ 80%, FSM ≥ 70% (normative statement:
 Final Checklist Stage 1, V6 items).
 
+For V6 use p5s-coverage-orchestrator in closure mode with the module,
+selected passing regression and existing qualification decisions and budget.
 Select coverage items from the requirements, with a defined observation and expected
 result for each item. Generate tests for HIGH priority gaps and run them once.
 Report the remaining gaps; do not repeat regression to satisfy a round count.

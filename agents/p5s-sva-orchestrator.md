@@ -186,6 +186,11 @@ SVA property files MUST follow the project coding conventions (CLAUDE.md):
 
 ## SVA Properties — one pass
 
+Use the parent selection if supplied; do not repeat completed work.
+Read `verification.qualification` in rat_config.json. After extraction load
+`{plugin_root}/runtime/checker-qualification.md` only for new, changed or
+at-risk checks (default targeted), all checks (full), or none (off).
+
 Write the properties once. Cover safety (no overflow, no deadlock), protocol handshakes, reset and boundary behavior, `cover` for reachability, and bounded liveness (`##[1:N]`). Keep assume on inputs and assert on outputs. Name requirements you could not express. Do not schedule a second extraction.
 
 Save the note at `.rat/scratch/phase-5/sva-iteration-{module}.md`.

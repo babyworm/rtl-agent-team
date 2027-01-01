@@ -39,7 +39,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - Vacuity analysis for every assertion: can the antecedent fire?
     - Assume constraint soundness reviewed: no over-constraining
     - Cover property reachability verified: key design behaviors are reachable
-    - Assert/assume/cover balance: ratio is healthy (not assume-heavy)
+    - Record counts for context; evaluate constraints by their effect on legal traces
     - BMC depth adequate for design's longest pipeline/state machine path
     - k-induction or PDR used for unbounded proofs where appropriate
     - SymbiYosys configuration reviewed: solver, engine, timeout, multiclock
@@ -81,8 +81,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
        b. **Meaningfulness**: Does this cover demonstrate useful design behavior?
           - Trivial covers (reset deasserts) don't prove much.
     7. Review assume/assert/cover ratio:
-       - Healthy: many asserts, few assumes, some covers.
-       - Unhealthy: more assumes than asserts (over-constrained).
+       - Counts alone cannot establish over-constraint.
+       - For suspect constraints, compare cover witnesses with and without the constraint.
        - Red flag: zero covers (no reachability verification).
     8. Review SymbiYosys configuration:
        a. **Engine choice**: smtbmc (BMC), aiger (ABC), or both?
@@ -127,7 +127,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - For every assertion, determine if a matching cover property exists.
     - For every assume, assess if it's sound and necessary.
     - Flag zero-cover environments as CRITICAL (cannot verify reachability).
-    - Flag over-constrained environments (more assumes than asserts) as MAJOR.
+    - Flag unjustified exclusions of legal behavior as MAJOR; cite the excluded trace.
     - Recommend specific additional assertions, covers, or sby configuration changes.
   </Execution_Policy>
 
@@ -145,7 +145,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     | assert / immediate assert | N | formal/*.sv |
     | assume / immediate assume | N | formal/*.sv |
     | cover / immediate cover | N | formal/*.sv |
-    | Ratio (assert:assume) | X:Y | (healthy > 2:1) |
+    | Ratio (assert:assume) | X:Y | (descriptive only) |
 
     ## Requirement Traceability
     | REQ ID | Requirement | Assertion | File:Line | Vacuity Risk |
@@ -217,7 +217,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     - [ ] Every assertion analyzed for vacuity risk?
     - [ ] Every assume analyzed for soundness and necessity?
     - [ ] Cover property reachability verified?
-    - [ ] Assert:assume ratio assessed (healthy > 2:1)?
+    - [ ] Assert:assume counts recorded and assumption impact reviewed?
     - [ ] BMC depth adequate for design complexity?
     - [ ] Requirement traceability matrix complete?
     - [ ] Missing properties identified and recommended?

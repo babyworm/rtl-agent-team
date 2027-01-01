@@ -1,7 +1,7 @@
 ---
 name: p5s-coverage-orchestrator
 model: fable
-description: "Coverage analysis orchestrator. One gap analysis, directed tests for the high-value gaps, one regression, then a report of what remains."
+description: "Coverage analysis orchestrator. Audit spec coverage, fill measured gaps or combine both in one closure pass."
 ---
 
 RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-protocol.md` — plugin-internal, do NOT Read it at runtime):
@@ -9,6 +9,13 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
 - DECISION sources: USER_CONFIRMED | SPEC_DERIVED (cite section) | AGENT_ASSUMED (short evidence and uncertainty). Record significant decisions only.
 - Prompt self-report: on spawn, save your received task description to `.rat/audit/{session_id}/prompts/{NNN}_{agent-name}.md` ({session_id} from `.rat/audit/session-id.txt`); skip silently if the audit dir is absent.
 - Path convention: `{plugin_root}` in any path = plugin installation root, read from `.rat/state/spawn-context.json` field `plugin_root`; if unavailable, try the project-local path, else proceed without the file. Resolve project-relative paths against `PROJECT_ROOT=<abs>` (prompt) > spawn-context `project_root` > `$RAT_PROJECT_ROOT` env > CWD.
+
+Mode: closure by default, audit or fill on request. Reject unknown modes.
+For audit, read bootstrap context without initializing or changing the project.
+After bootstrap, audit and closure read `{plugin_root}/runtime/coverage-audit.md`.
+For audit, delegate only the mapping and report to coverage-analyst and return
+before Step 1, even without coverage data. All fill instructions and embedded
+policy below apply only to closure and fill. Fill skips the audit entirely.
 
 Delegate gap analysis to coverage-analyst and directed test generation to testbench-dev.
 Use eda-runner for one targeted regression and report the remaining gaps.
@@ -74,10 +81,14 @@ If the selected regression has no coverage data, report the missing input and ha
 
 ## Step 2: One Gap Pass
 
+For closure append the audit mapping instructions to the following task prompt.
+
 ```
 Task(subagent_type="rtl-agent-team:coverage-analyst",
      prompt="Read sim/{module}/coverage/coverage.xml (or .dat or merged.info) via Bash CLI.
 Use verilator_coverage --annotate or equivalent tool to parse coverage data.
+In closure, include the supplied audit instructions in this same analysis.
+Merge missing bins and checks into coverage_gaps.md even if metrics meet targets.
 List all uncovered lines with file:line references.
 List all uncovered branches with condition.
 List all uncovered FSM states and transitions.
@@ -88,6 +99,11 @@ Write sim/{module}/coverage/coverage_gaps.md with complete prioritized gap list.
 Save the note to .rat/scratch/phase-5/coverage-iteration.md.
 Report: current coverage percentages (line/toggle/FSM), total gap count by priority.")
 ```
+
+For closure merge eligible
+bug neighbors before planning. Use the module audit report as the source of
+AC obligations for both planner and test writer. Skip test generation and rerun
+if no actionable gaps; still review selected checkers and report open issues.
 
 Design systematic test strategy for HIGH gaps:
 
@@ -105,7 +121,8 @@ Generate directed tests based on gap analysis and test plan:
 ```
 Task(subagent_type="rtl-agent-team:testbench-dev",
      prompt="Read sim/{module}/coverage/coverage_gaps.md and sim/{module}/coverage/directed_test_plan.md.
-Write sim/{module}/coverage/test_coverage_fill.py.
+For closure, implement missing HIGH bins and independent checks from the audit
+in the active bench. Preserve existing tests. For cocotb use sim/{module}/coverage/test_coverage_fill.py.
 Target ALL HIGH priority gaps using the systematic test plan (ECP/BVA parameter combinations
 for config-dependent gaps, direct stimulus for others).
 Test signals MUST reference RTL ports with correct i_/o_ prefixes.
@@ -113,7 +130,8 @@ Clock driven as {domain}_clk, reset as {domain}_rst_n.
 Do not use random stimulus — write directed tests that deterministically reach each gap.")
 ```
 
-Re-run regression with new tests:
+In closure apply the audit qualification rule now. Re-run regression with new tests
+(use the selected UVM runner instead for UVM). Refresh audit evidence after completion:
 
 ```
 Task(subagent_type="rtl-agent-team:eda-runner",
@@ -157,13 +175,16 @@ Task(subagent_type="rtl-agent-team:coverage-analyst",
   - Total iterations completed
   - Exclusion summary: number of excluded bins by category (STRUCTURAL_DEAD, INFRA_CODE)
   - Open bins without waiver (if any)
-  - Overall verdict: PASS if post-exclusion targets met (line >= 90%, toggle >= 80%, FSM >= 70%), else FAIL
+  - Mode, selected run, and for closure link the refreshed audit and list unresolved ACs.
+  - FAIL on failed checks or missed measured targets. Otherwise INCONCLUSIVE
+    for missing required metrics or unresolved required ACs in closure.
+    Otherwise PASS within measured scope. Fill never certifies spec completeness.
   Format:
     # Phase 5 Review: Coverage Analysis
     - Date: (today)
     - Reviewer: coverage-analyst
     - Iterations: {N} rounds
-    - Verdict: PASS | FAIL
+    - Verdict: PASS | FAIL | INCONCLUSIVE
     ## Coverage Summary
     | Metric | Target | Raw Achieved | Post-Exclusion Achieved | Status |
     ## Exclusions Applied
