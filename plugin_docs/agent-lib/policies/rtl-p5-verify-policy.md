@@ -97,15 +97,12 @@ Early termination: >5% failure rate → halt and report.
 
 For very large modules, further split by feature within each category.
 
-## Checker qualification
-
-After extraction, follow `{plugin_root}/runtime/checker-qualification.md` once per module.
-Delegate blind read-back to a fresh `formal-reviewer` before comparing with the spec.
-For Critical/High checks shared with simulation, have `eda-runner` run a targeted
-mutation pair once the bench is ready. Reuse current evidence across bundled and
-standalone runs. Report missing evidence separately from solver status.
-
 ## SVA Validation
+
+P5 owns selection.
+Read `verification.qualification` in rat_config.json. After extraction load
+`{plugin_root}/runtime/checker-qualification.md` only for new, changed or
+at-risk checks (default targeted), all checks (full), or none (off).
 
 Extract properties once from the requirements and run the applicable formal tasks.
 Each property needs an unambiguous trigger, expected behavior, assumptions, and

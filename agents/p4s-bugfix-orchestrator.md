@@ -132,9 +132,10 @@ Record the root cause, fix rationale and both runs' evidence paths in `.rat/scra
 
 ## Step 5.5: Bug neighborhood
 
-After the unchanged reproducer passes, follow the Bug neighborhood section in
-`{plugin_root}/runtime/checker-qualification.md` for each confirmed functional bug,
-including parallel fixes. Keep these additional results separate from Step 5.
+After Step 5 passes, check `verification.qualification` in rat_config.json
+(default targeted). Use `{plugin_root}/runtime/bug-neighborhood.md` for confirmed
+functional bugs with untested adjacent cases (full: all functional bugs; off: skip).
+Keep the original reproducer unchanged. Return any new failure as unresolved.
 
 ## Step 6: Phase 5→4 Feedback Return
 

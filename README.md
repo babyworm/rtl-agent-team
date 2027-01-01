@@ -81,8 +81,10 @@ Codex cross-review is off by default. Ask for it in a run, including for a singl
 phase, or set `review.codex_cross_review` to `true` in the project's
 `rat_config.json`. [Cross-review behavior](runtime/phase-dispatch.md)
 
-For independent property read-back, targeted mutation runs and boundary tests
-after a bug fix, see [Checker qualification](runtime/checker-qualification.md).
+Set `verification.qualification` in `rat_config.json` to `targeted` (default),
+`full` or `off` for [checker review](runtime/checker-qualification.md),
+[mutation testing](runtime/checker-mutation.md) and
+[bug neighborhood tests](runtime/bug-neighborhood.md).
 
 ## Other coding agents
 
