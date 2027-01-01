@@ -317,3 +317,24 @@ def test_recursive_filelist_cycle_fails(tmp_path: Path) -> None:
 
     assert result.returncode != 0
     assert "recursive filelist" in result.stderr
+
+
+def test_summary_says_which_constraints_were_used(tmp_path: Path) -> None:
+    flist = _write_filelist_project(tmp_path)
+    fake_bin = tmp_path / "bin"
+    _make_fake_tool(fake_bin, "dc_shell", "exit 0")
+    (tmp_path / "own.tcl").write_text("exit\n")
+
+    def sdc_line(*options):
+        result = run_script(RUN_SYN, "--tool", "dc_shell", "--top", "top", "-f", str(flist), *options,
+                            env=_env(fake_bin), cwd=tmp_path, timeout=20)
+        assert result.returncode == 0, result.stderr
+        line, = [line for line in result.stdout.splitlines() if line.startswith("SDC:")]
+        return line
+
+    default = tmp_path / "syn/constraints/design.sdc"
+    assert sdc_line() == f"SDC:      MISSING ({default}); timing is unconstrained"
+    assert sdc_line("--script", "own.tcl") == f"SDC:      as set in {tmp_path / 'own.tcl'}"
+    default.parent.mkdir(parents=True)
+    default.write_text("create_clock -period 1 [get_ports clk]\n")
+    assert sdc_line() == f"SDC:      {default}"

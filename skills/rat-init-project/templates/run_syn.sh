@@ -858,7 +858,11 @@ case "$TOOL" in
 esac
 
 MAPPING_STATUS=MAPPED
-[[ -n "$LIBERTY" ]] || MAPPING_STATUS=UNMAPPED
+if [[ -z "$LIBERTY" ]]; then
+  MAPPING_STATUS=UNMAPPED
+elif [[ "$TOOL" == yosys ]] && grep -q 'Area for cell type .* is unknown' "$LOG"; then
+  MAPPING_STATUS=PARTIAL  # the library has no such cell, so the area leaves it out
+fi
 "${RAT_PYTHON:-python3}" - "$DIR_RPT/syn_result.json" "$TOOL" "$TOP" "$EXIT_CODE" "$MAPPING_STATUS" "$LOG" <<'PYSYN'
 import json,sys
 path,tool,top,status,mapping,log=sys.argv[1:]
@@ -875,7 +879,25 @@ echo "Tool:     $TOOL"
 echo "Top:      $TOP"
 echo "Files:    ${#ALL_SYNTH_FILES[@]}"
 echo "Liberty:  ${LIBERTY:-none}"
-echo "SDC:      ${SDC_FILE}"
+echo "Mapping:  $MAPPING_STATUS"
+if [[ "$TOOL" == yosys ]]; then
+  # The last table of the stat report covers the whole design. A latch can be intended
+  # (a clock gate), so the count does not change the exit status.
+  LATCHES=unknown
+  [[ "$EXIT_CODE" -ne 0 ]] || LATCHES=$(awk '
+    /Printing statistics/ || /Number of cells:/ || ($NF == "cells" && $1 ~ /^[0-9]+$/) { n = 0 }
+    $NF ~ /^\$_DLATCH/ && $1 ~ /^[0-9]+$/ { n += $1 }
+    $1 ~ /^\$_DLATCH/ && $NF ~ /^[0-9]+$/ { n += $NF }
+    END { print (n == "" ? "unknown" : n) }' "$LOG")
+  echo "Latches:  $LATCHES"
+  echo "SDC:      not used by yosys; no timing was checked"
+elif [[ -n "$SCRIPT_PATH" ]]; then
+  echo "SDC:      as set in $SCRIPT_PATH"
+elif [[ -f "$SDC_FILE" ]]; then
+  echo "SDC:      ${SDC_FILE}"
+else
+  echo "SDC:      MISSING (${SDC_FILE}); timing is unconstrained"
+fi
 echo ""
 echo "Outputs:"
 echo "  Log:      ${DIR_LOG}/"
@@ -890,4 +912,4 @@ echo ""
 echo "Exit:     $EXIT_CODE"
 exit "$EXIT_CODE"
 
-# rat-version: 1.0.5
+# rat-version: 1.0.6
