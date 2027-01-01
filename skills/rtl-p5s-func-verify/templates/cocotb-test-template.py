@@ -79,8 +79,7 @@ async def test_backpressure(dut):
 @cocotb.test()
 async def test_random_vectors(dut):
     """Run N random test vectors comparing RTL vs reference model."""
-    import random
-    random.seed(42)  # Deterministic for reproducibility
+    import random  # cocotb seeds it from RANDOM_SEED; a fixed seed here would make all regression seeds equal
 
     clock = Clock(dut.{{DOMAIN}}_clk, 10, units="ns")
     cocotb.start_soon(clock.start())

@@ -416,6 +416,11 @@ class TestP5sFuncVerifyRuntimePolicyContract:
         assert "--mode local --seeds '1 42 123 1337 65536' --sim verilator." in orchestrator_content
         assert "--parallel 4" not in orchestrator_content
 
+    def test_cocotb_template_leaves_the_seed_to_the_runner(self):
+        """A constant seed makes every seed of a regression run the same vectors."""
+        template = REPO_ROOT / "skills/rtl-p5s-func-verify/templates/cocotb-test-template.py"
+        assert "random.seed(" not in template.read_text()
+
     def test_policy_examples_do_not_hardcode_parallel_4(self, policy_content):
         assert "--mode local --seeds \"1 42 123 1337 65536\" --sim auto" in policy_content
         assert "--parallel 4" not in policy_content
