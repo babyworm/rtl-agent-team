@@ -37,7 +37,7 @@ CLOSING_FAIL = re.compile(r"[:.=-] ?FAIL(?:ED)?[ *!.#=<>:-]*$")
 EXPECTED_FAIL = re.compile(r"\b(?:exp|expect\w*(?: \w+)?|resp(?:onse)?) ?[:=]? ?FAIL|state ?= ?FAIL", re.I)
 # "9 passed, 3 failed"
 SOME_PASSED = re.compile(r"\b\d+ (?:(?:tests?|checks?|cases?|vectors?) )?passed\b", re.I)
-SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! \(?(?:as )?expected| ?[:=]| 0\b)", re.I)
+SOME_FAILED = re.compile(r"\b0*[1-9]\d* (?:(?:tests?|checks?|cases?|vectors?) )?failed\b(?! \(?(?:as )?expected\b(?! \d)| ?[:=] ?\d| 0(?:$| ?[^\w\s]| \w+ ?[:=]? ?\d))", re.I)
 # What may follow in a line that reports no failure: the tested path, or a zero count and nothing but other counts.
 TESTED_PATH = re.compile(r"-[a-z]|\W{0,3}as expected(?! \w| ?=| ?: ?[\d'])| path\W{0,9}(?:ok|passed)\b", re.I)
 ZERO_FAILED = re.compile(r"(?: (?:tests|checks|(?:(?:test|check) )?count|total|list)){0,2}\W{0,40}(?:0|none|empty)\b(?: ?(?:(?:out )?of|/) ?\d+\b)?"

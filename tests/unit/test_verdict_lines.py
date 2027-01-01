@@ -198,6 +198,10 @@ STATUS: FAIL
 expected: PASS got: FAIL
 9 passed, 3 failed
 9 passed 3 failed 1 skipped
+9 passed 3 failed 0 skipped
+=== Results: 9 passed, 3 failed ===
+9 passed, 3 failed: o_c, o_d
+9 passed, 3 failed (expected 0)
 Total 12 Passed 9 Failed 3
 FAILED check: 0 at 120 ns
 FAIL test=0 o_q=3
