@@ -666,6 +666,12 @@ class TestCrossReferences:
             assert "review-complete|applied-edits-verified" in registry
             assert "refactor-verified" not in registry
 
+    def test_lint_and_bugfix_skills_do_not_refer_a_fix_to_each_other(self):
+        bugfix = (SKILLS_DIR / "rtl-p4s-bugfix" / "SKILL.md").read_text()
+        lint = (SKILLS_DIR / "rtl-lint-check" / "SKILL.md").read_text()
+        assert "rtl-lint-check" not in bugfix
+        assert "rtl-p4s-refactor" in lint and "rtl-p4s-bugfix" in lint
+
     def test_codex_cross_review_skill_agent_contract(self):
         skill_dir = SKILLS_DIR / "codex-cross-review"
         skill = skill_dir / "SKILL.md"
