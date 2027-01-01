@@ -233,6 +233,37 @@ class TestRunRegression:
         assert "HALT: Failure rate" in result.stdout
         assert "Stopping active jobs due to early termination threshold..." in result.stdout
 
+    @pytest.mark.parametrize("stop", ["halt", "signal"])
+    def test_a_stopped_regression_leaves_no_simulation_running(self, tmp_path, stop):
+        bench = tmp_path / "sim"
+        bench.mkdir()
+        (bench / "Makefile").write_text(
+            "sim:\n"
+            "\t@[ $(RANDOM_SEED) != 1 ] || { until [ -s pid2 ] && [ -s pid3 ]; do sleep 0.1; done; exit 1; }\n"
+            "\t@echo $$$$ > pid$(RANDOM_SEED); exec sleep 60\n")
+        seeds = "1 2 3" if stop == "halt" else "2 3"
+        run = subprocess.Popen(["bash", str(RUN_REGRESSION), "--seeds", seeds, "--tb-dir", "sim", "--parallel", "3",
+                                "--max-fail-rate", "0"], cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               env={**os.environ, "RAT_EXECUTION_LOCAL": "1"}, text=True)
+        files = [bench / "pid2", bench / "pid3"]
+        deadline = time.monotonic() + 20
+        while not all(path.exists() and path.read_text().strip() for path in files) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        running = [int(path.read_text()) for path in files]
+        try:
+            if stop == "signal":
+                run.terminate()
+            assert run.wait(timeout=30) != 0
+            deadline = time.monotonic() + 10
+            while running and time.monotonic() < deadline:
+                time.sleep(0.1)
+                running = [pid for pid in running if subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode == 0]
+            assert running == []
+        finally:
+            run.kill()
+            for pid in running:
+                subprocess.run(["kill", str(pid)], capture_output=True)
+
     def test_local_parallel_completion_counts_all_passes(self, tmp_path):
         sim_dir = tmp_path / "sim"
         sim_dir.mkdir(parents=True)

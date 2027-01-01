@@ -38,6 +38,7 @@ COVERAGE_MAKEFILE=""
 finish_campaign() {
   local code=$?
   trap - EXIT
+  kill_active_jobs
   if [[ -n "$COVERAGE_MAKEFILE" ]]; then rm -f -- "$COVERAGE_MAKEFILE"; fi
   if [[ -n "$CAMPAIGN_SNAPSHOT" ]]; then
     local combined="$CAMPAIGN_OUTDIR/campaign.log" seed_log
@@ -154,16 +155,21 @@ harvest_new_results() {
   done
 }
 
+# Each parallel seed is a process group, so the signal also reaches the runner and the simulator.
+kill_active_jobs() {
+  local pid
+  for pid in $(jobs -pr); do
+    kill -- "-$pid" 2>/dev/null || true
+  done
+}
+
 terminate_active_jobs() {
-  local active_pids
-  active_pids=$(jobs -pr)
-  if [[ -z "$active_pids" ]]; then
+  if [[ -z "$(jobs -pr)" ]]; then
     return
   fi
 
   echo "Stopping active jobs due to early termination threshold..."
-  # shellcheck disable=SC2086
-  kill $active_pids 2>/dev/null || true
+  kill_active_jobs
 }
 
 should_halt_by_fail_rate() {
@@ -433,7 +439,9 @@ for seed in ${SEED_ARRAY[@]+"${SEED_ARRAY[@]}"}; do
   TOTAL=$((TOTAL + 1))
 
   if [[ "$PARALLEL" -gt 1 ]]; then
-    run_seed "$seed" &
+    set -m  # a process group of its own, see kill_active_jobs
+    run_seed "$seed" < /dev/null &
+    set +m
     while [[ "$(count_active_jobs)" -ge "$PARALLEL" ]]; do
       sleep 0.2
       harvest_new_results

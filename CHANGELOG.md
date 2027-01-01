@@ -50,6 +50,9 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 - Coverage of every Verilator regression seed now reaches the merge. Before, all seeds wrote
   the same `coverage.dat` in the bench directory. The `SIM_ARGS` and `PLUSARGS` of the bench
   Makefile stay in effect, and a passing seed without coverage data gives a warning.
+- A parallel regression that stops early, because of the failure limit or a signal, now also
+  ends the simulations that are still running. Before, they ran to their end in the
+  background and could hold simulator licences.
 - A regression with coverage no longer fails on cocotb 2 without the Python coverage
   package. Set `COCOTB_USER_COVERAGE=1` if you want Python coverage of the tests.
 - `merge_coverage.sh` merges only the newest campaign unless `--results-dir` is given, also
