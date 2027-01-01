@@ -21,6 +21,9 @@ otherwise use `sequential`. Read exactly the selected workflow:
 The team workflow reuses the sequential artifact contract; load no unrelated phase. In team mode the main session owns team creation and
 shutdown; coordinate the existing workers through tasks and messages.
 
+If your prompt says `INIT=declined`, the user refused project initialization. Copy that
+line and the `plugin_root` line into the prompt of each agent you spawn.
+
 Review judgment once. Record confidence and unresolved interpretations that change
 behavior, interfaces, constraints, or expected verification results. A material
 ambiguity stays open regardless of confidence. Repair actual measured failures and

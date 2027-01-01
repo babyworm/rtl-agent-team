@@ -149,6 +149,7 @@ Task(
 ```python
 # If the filelist is missing, write it first: +incdir+ lines, packages, then sources.
 # Use `--tool auto` when the configured `preferences.lint` is a commercial tool.
+# A project copy that rejects `both` is older: run it once with `--tool verilator` and once with `--tool slang`.
 Bash(f"cd {worktree_path} && lint/scripts/run_lint.sh --tool both --top {block} -f rtl/filelist_{block}.f")
 ```
 

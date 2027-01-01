@@ -43,7 +43,8 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
   4. Select the appropriate CLI tool and construct the Bash command:
 
      **Verilator (simulation + lint):**
-     - Lint, both engines with one result: `lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f`
+     - Lint, both engines with one result: `lint/scripts/run_lint.sh --tool both --top {module} -f rtl/filelist_{module}.f`.
+       A project copy that rejects `both` is older: run it once per engine.
      - Read the findings in the output. Do not pipe the command; a pipe hides its exit status.
      - Apply a reviewed waiver file: add `--waiver <file>.vlt`
      - Simulation: use `run_sim.sh` below

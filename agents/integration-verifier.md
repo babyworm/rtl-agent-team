@@ -100,6 +100,7 @@ RAT audit protocol (condensed; dev source: `plugin_docs/agent-lib/audit-output-p
     Automated connectivity checks:
     ```bash
     # Width and connection check with Verilator and slang. Do not pipe it: a pipe hides the exit status.
+    # A project copy that rejects `both` is older: run it once per engine.
     lint/scripts/run_lint.sh --tool both --top <top> -f rtl/filelist_top.f
 
     # Find all instantiations

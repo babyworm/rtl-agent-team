@@ -377,6 +377,21 @@ class TestAgentDefinitions:
         for text in ("plugin_root", "prompt of each agent you spawn", "RTL edits are not tracked"):
             assert text in lines[declined], text
 
+    def test_every_agent_that_initializes_obeys_a_declined_initialization(self, agent_files):
+        """autopilot-orchestrator carries its own wording, outside the Step 0 template."""
+        ignoring = []
+        for path in agent_files:
+            text = path.read_text().replace("skills/rat-init-project/", "")
+            if "rat-init-project" in text and "INIT=declined" not in text:
+                ignoring.append(path.name)
+        assert ignoring == []
+        # These spawn agents that initialize, so the refusal must travel through them.
+        for name in ("autopilot-orchestrator", "p5-verify-orchestrator"):
+            text = " ".join((AGENTS_DIR / f"{name}.md").read_text().split())
+            assert re.search(r"`INIT=declined`[^.]*\..*?`plugin_root`[^.]* prompt of each agent you spawn", text), name
+        pipeline = " ".join((SKILLS_DIR / "rat-refc-to-p5/SKILL.md").read_text().split())
+        assert "`rat-init-project` first, unless the user declined" in pipeline
+
     def test_audit_output_protocol_exists(self):
         """The shared audit output protocol file must exist."""
         protocol = AGENT_LIB_DIR / "audit-output-protocol.md"
@@ -791,6 +806,13 @@ class TestCrossReferences:
         content = (AGENTS_DIR / f"{name}.md").read_text()
         assert re.findall(r"run_lint\.sh --tool (\w+)", content) == ["both"] * count
         assert "`--tool auto` when the configured `preferences.lint` is a commercial tool" in " ".join(content.split())
+
+    def test_agents_know_that_an_older_lint_copy_rejects_both(self):
+        """A wrapper copied before v1.1.0 exits 1 on `--tool both`; that is no lint failure."""
+        missing = [path.name for path in sorted(AGENTS_DIR.glob("*.md"))
+                   if re.search(r"^(?! *- \[ \]).*run_lint\.sh --tool both", path.read_text(), re.M)
+                   and not re.search(r"project copy that rejects `both` is older", path.read_text())]
+        assert missing == []
 
     def test_key_skills_exist(self, skill_names):
         """Core skills listed in CLAUDE.md skill table must exist."""

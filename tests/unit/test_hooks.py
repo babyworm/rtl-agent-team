@@ -2427,7 +2427,9 @@ class TestSkillActivation:
         text = envelope["additionalContext"]
         for part in ("ask the user once", "`INIT=declined`", f"`plugin_root={plugin}`",
                      "/rtl-agent-team:rat-init-project", "If no answer is possible, initialize",
-                     "RTL edits are not tracked"):
+                     "RTL edits are not tracked",
+                     # An agent that calls a skill gets this text too and must not initialize after a refusal.
+                     "`INIT=declined` in your own prompt means that the user declined"):
             assert part in text, part
         assert sorted(path.name for path in root.iterdir()) == ([".rat"] if marker else [])
         setup = run_hook(self.HOOK, skill("rtl-agent-team:rat-init-project"), env=env)

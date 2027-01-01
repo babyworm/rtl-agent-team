@@ -11,8 +11,8 @@ implementation. Stop after Phase 5. Follow the host dispatch instructions in
 `{plugin_root}/runtime/model-selection.md`.
 
 Resolve the supplied file or directory relative to the RTL project. Keep the
-original model intact. Run `rat-init-project` first if the target project is
-uninitialized. Record its location, revision or source digest, and the
+original model intact. If the target project is uninitialized, run
+`rat-init-project` first, unless the user declined it. Record its location, revision or source digest, and the
 build/run command used for verification. Run an existing model test or capture
 expected outputs on representative inputs before using the model as an oracle.
 If the model cannot be run, stop before P2 handoff and report the missing
