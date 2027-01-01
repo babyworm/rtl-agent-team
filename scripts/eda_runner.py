@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.4
+# rat-version: 1.0.5
 """Execute configured EDA commands with bounded time and explicit transport results."""
 
 from __future__ import annotations
@@ -686,14 +686,20 @@ def import_remote_evidence(path: Path, root: Path, workspace: str, since: float,
     return len(records)
 
 
-def require_relative_filelists(root: Path, filelists: list[Path], variables: bool = True) -> None:
-    """The execution host opens filelist entries itself, so they must name project-relative paths."""
+def require_relative_filelists(root: Path, filelists: list[Path], variables: bool = True, joined: bool = False) -> None:
+    """The execution host opens filelist entries itself, so they must name project-relative paths.
+    joined also follows -fnested.f."""
     checked=set()
     while filelists:
         filelist=filelists.pop()
         if filelist in checked:continue
         checked.add(filelist)
-        tokens=filelist_tokens(filelist)
+        tokens=[]
+        operand=False  # whether token belongs to the option before it
+        for token in filelist_tokens(filelist):
+            split=joined and not operand and token.startswith("-f") and token!="-f"
+            tokens+=["-f",token[2:]] if split else [token]
+            operand=not operand and token in ("-f","-F","-I","-y","-v")
         for index,token in enumerate(tokens):
             paths=token[8:].split("+") if token.startswith("+incdir+") else [token[2:]] if token.startswith("-I") else [token]
             if any(path.startswith("/") for path in paths):
@@ -749,6 +755,11 @@ def filelist_options(wrapper: str) -> tuple:
     return ("--rtl",) if Path(wrapper).name in ("run_conformal.sh", "run_formality.sh") else ("-f", "--filelist")
 
 
+def joined_lists(wrapper: str) -> bool:
+    """Whether a wrapper reads its filelist with verify_evidence.py flatten, which also takes -fnested.f."""
+    return Path(wrapper).name in ("run_syn.sh", "run_conformal.sh", "run_formality.sh")
+
+
 def _dispatch_tracked(args, root: Path, config: dict, experiment: Path | None, cleanup: ExitStack) -> int:
     snapshot=None
     filelist=""
@@ -763,8 +774,10 @@ def _dispatch_tracked(args, root: Path, config: dict, experiment: Path | None, c
         candidate=config.get("project",{}).get("filelist", "rtl/filelist_top.f")
         if candidate and (root/candidate).is_file(): filelist=candidate
     resolved=True
+    # Named only when needed, so that an older project helper does not break the other wrappers.
+    dialect={"joined":True} if joined_lists(args.wrapper) else {}
     try:
-        inputs=source_paths(root,sources,filelist) if sources or filelist else []
+        inputs=source_paths(root,sources,filelist,**dialect) if sources or filelist else []
     except (OSError,ValueError) as exc:
         # A bundled wrapper parses the same filelist on the host; fail here with the reason.
         # A project runner's -f may mean something else, so only warn for it.
@@ -806,10 +819,10 @@ def _dispatch(args, root: Path, config: dict, experiment: Path | None, cleanup: 
     filelists=[]
     for index,token in enumerate(args.argv):
         if token in filelist_options(args.wrapper) and index+1<len(args.argv): filelists.append((root/args.argv[index+1]).resolve())
-    if not filelists:
+    if not filelists and not joined_lists(args.wrapper):  # those read only a list that an option names
         default=root/config.get("project",{}).get("filelist", "rtl/filelist_top.f")
         if default.is_file(): filelists=[default]
-    require_relative_filelists(root, filelists)
+    require_relative_filelists(root, filelists, joined=joined_lists(args.wrapper))
     run_id = uuid.uuid4().hex
     cache = (pre_init_state_root(root) or (experiment or root) / ".rat") / "remote-runs" / run_id
     if experiment and cache.resolve() != cache:

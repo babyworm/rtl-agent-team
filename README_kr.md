@@ -14,7 +14,7 @@ RTL 설계와 검증을 위한 Claude Code 플러그인입니다. 91개 전문 A
 
 **설계에 앞서 EDA 실행 환경부터 확인하세요.** 린트·시뮬레이션·합성은 해당 단계에 필요한 도구가 실제로 실행되어야 검증 결과를 남길 수 있습니다. 플러그인의 훅과 도우미 스크립트에는 Python 3.9 이상이 필요하며, `rat-setup`과 `rat-doctor`가 이를 확인합니다. [EDA 설정 가이드](plugin_docs/eda-setup-guide.md)
 
-Claude Code에서 배포 버전(v1.1.7)을 설치합니다.
+Claude Code에서 배포 버전(v1.1.8)을 설치합니다.
 
 ```text
 /plugin marketplace add babyworm/rtl-agent-team
@@ -86,6 +86,12 @@ Codex 교차검증은 기본적으로 꺼져 있습니다. 실행할 때 전체 
 단계별 팀 실행과 Stop 훅을 포함한 전체 파이프라인의 기준 호스트는 Claude Code입니다.
 Codex와 Grok은 로컬 체크아웃의 Claude 마켓플레이스를 읽을 수 있습니다.
 작업 디렉토리는 RTL 프로젝트로 지정하세요.
+
+Codex의 훅 승인은 플러그인 파일 내용에 묶여 있습니다(0.180.0에서 확인). 플러그인을 업데이트할 때마다
+Codex에서 `/hooks`를 열어 훅을 확인하고 다시 승인하세요. 승인하기 전에는 모든 훅이
+`plugin contents changed; hook approval required` 오류로 실패합니다. 턴이 진행되는 중에
+업데이트되면 `No such file or directory`가 나옵니다. 그동안에는 훅이 실행되지 않으므로
+Stop 게이트도 RTL 변경을 검사하지 않습니다.
 
 Gemini CLI나 Antigravity에서는 체크아웃 바깥의 새 디렉토리로 스킬과 EDA 실행
 도구를 내보냅니다. 내보내기에는 Python과 npm이 필요하며 오프라인에서도 동작합니다.

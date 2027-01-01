@@ -7,6 +7,19 @@ Versions `0.6.1` and `0.6.2` do not appear in the recorded release history, so t
 
 ## [Unreleased]
 
+## [1.1.8] - 2027-01-01
+
+- Remote synthesis and equivalence runs accept a nested filelist that is written without a
+  space, as in `-fchild.f`. `run_syn.sh`, `run_conformal.sh` and `run_formality.sh` read it in
+  a local run, but over SSH or LSF they stopped with "unsupported filelist directive". The
+  nested list and its files are now sent, and an absolute path in them is rejected as in
+  other remote filelists. Simulation, lint and CDC still need the space.
+- A remote run of these three scripts without a filelist option no longer stops because of an
+  absolute path or a missing nested list in `rtl/filelist_top.f`, which they do not read.
+- The README explains the hook errors that Codex shows after a plugin update. Open `/hooks`
+  and approve the hooks again. Until then no hook runs, so the Stop gates do not check RTL
+  changes.
+
 ## [1.1.7] - 2027-01-01
 
 - `qualify_checker.py` keeps the executable permission of its input files. A command such as

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# rat-version: 1.0.8
+# rat-version: 1.0.9
 """Content-bound simulation evidence; a zero exit alone is not a functional PASS."""
 
 from __future__ import annotations
@@ -696,9 +696,9 @@ def header_use(root: Path, sources, search: tuple, fallback, options: str, defin
 
 def source_paths(root: Path, sources: list[str], filelist: str = "", details: dict | None = None,
                  extra_includes: list[str] | None = None, options: str | None = None,
-                 cwd: Path | None = None) -> list[Path]:
+                 cwd: Path | None = None, joined: bool = False) -> list[Path]:
     """Every input of a run. options holds all defines and tool arguments as "<tool>|..."; None if unknown.
-    cwd is the directory that the simulator runs in."""
+    cwd is the directory that the simulator runs in. joined is as in filelist_entries."""
     paths: set[Path] = set()
     include_dirs: list[Path] = []
     ordered_sources: list[Path] = []
@@ -717,7 +717,7 @@ def source_paths(root: Path, sources: list[str], filelist: str = "", details: di
         return find_input(root, value, base).resolve(strict=True)
 
     def read_list(path: Path) -> None:
-        for kind, values, words in filelist_entries(path, resolve):
+        for kind, values, words in filelist_entries(path, resolve, joined):
             filelist_args.extend(words)
             if kind == "-f":
                 paths.update(values)

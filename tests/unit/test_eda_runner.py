@@ -1191,6 +1191,72 @@ def test_remote_equivalence_checks_the_list_that_rtl_names(remote_project):
             assert result.returncode == 2 and reason in result.stderr, result.stderr
 
 
+def dispatch_list(root, wrapper, option, env, listing="top.f"):
+    return subprocess.run([sys.executable, str(RUNNER), "dispatch", "--root", str(root), "--wrapper", str(wrapper),
+                           "--", option, listing], cwd=root, env={**os.environ, **env}, capture_output=True, text=True,
+                          timeout=30)
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
+@pytest.mark.parametrize("name,option", [("run_syn.sh", "-f"), ("run_conformal.sh", "--rtl"), ("run_formality.sh", "--rtl")])
+def test_remote_run_follows_the_joined_nested_lists_that_its_wrapper_reads(remote_project, name, option):
+    root, remote, _, env = remote_project
+    (root / "rat_config.json").write_text(json.dumps({"execution": {
+        "backend": "ssh", "host": "fixture-host", "workspace": str(remote), "outputs": []}}))
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / ".gitignore").write_text("gen/\n")  # only the filelist names these files
+    (root / "gen").mkdir()
+    (root / "gen/dut.sv").write_text("module dut; endmodule\n")
+    (root / "gen/child.f").write_text("-fleaf.f\n")
+    (root / "gen/leaf.f").write_text("dut.sv\n")
+    (root / "top.f").write_text("-fgen/child.f\n")
+    wrapper = executable(root / name, "#!/bin/sh\nexit 0\n")
+    result = dispatch_list(root, wrapper, option, env)
+    assert result.returncode == 0, result.stderr
+    listing = next((runtime_state_root(root) / "remote-runs").glob("*/upload.list"))
+    assert {b"gen/child.f", b"gen/leaf.f", b"gen/dut.sv"} <= set(listing.read_bytes().split(b"\0"))
+
+    # The host cannot open a path of this machine, in the joined entry or in the list that it names.
+    for top, leaf in ((f"-f{root}/gen/leaf.f\n", "dut.sv\n"), ("-fgen/child.f\n", f"{root}/gen/dut.sv\n")):
+        (root / "top.f").write_text(top)
+        (root / "gen/leaf.f").write_text(leaf)
+        result = dispatch_list(root, wrapper, option, env)
+        assert result.returncode == 2 and "project-relative inputs" in result.stderr, result.stderr
+
+    # An operand that starts with -f is a name, not a joined entry.
+    (root / "-foo.f").write_text("gen/dut.sv\n")
+    (root / "top.f").write_text("-f -foo.f\n")
+    result = dispatch_list(root, wrapper, option, env)
+    assert result.returncode == 0, result.stderr
+    (root / "-I").write_text("")
+    (root / "top.f").write_text(f"-f -I\n-f{root}/-foo.f\n")
+    result = dispatch_list(root, wrapper, option, env)
+    assert result.returncode == 2 and "project-relative inputs" in result.stderr, result.stderr
+
+
+@pytest.mark.parametrize("name", ["run_syn.sh", "run_conformal.sh", "run_formality.sh"])
+def test_remote_run_without_a_list_ignores_the_project_list_that_its_wrapper_does_not_read(remote_project, name):
+    root, remote, _, env = remote_project
+    (root / "rat_config.json").write_text(json.dumps({"execution": {
+        "backend": "ssh", "host": "fixture-host", "workspace": str(remote), "outputs": []}}))
+    (root / "rtl").mkdir()
+    (root / "rtl/filelist_top.f").write_text("-f/abs/child.f\n-fmissing.f\n")
+    wrapper = executable(root / name, "#!/bin/sh\nexit 0\n")
+    result = dispatch_list(root, wrapper, "--top", env, "top")
+    assert result.returncode == 0, result.stderr
+
+
+def test_remote_simulation_still_rejects_a_joined_nested_list(remote_project):
+    root, remote, _, env = remote_project
+    (root / "rat_config.json").write_text(json.dumps({"execution": {
+        "backend": "ssh", "host": "fixture-host", "workspace": str(remote), "outputs": []}}))
+    (root / "child.f").write_text("")
+    (root / "top.f").write_text("-fchild.f\n")
+    wrapper = executable(root / "run_sim.sh", "#!/bin/sh\nexit 0\n")
+    result = dispatch_list(root, wrapper, "-f", env)
+    assert result.returncode == 2 and "unsupported filelist directive in" in result.stderr
+
+
 def test_prune_removes_only_files_sent_before_and_never_leaves_the_workspace(tmp_path):
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
     from eda_runner import prune_sent
