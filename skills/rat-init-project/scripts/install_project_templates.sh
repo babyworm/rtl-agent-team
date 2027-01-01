@@ -347,6 +347,13 @@ install_script_if_missing \
 
 install_script_if_missing "$PLUGIN_ROOT/skills/rat-init-project/templates/Makefile" "$WORKSPACE/Makefile" 644
 install_script_if_missing "$PLUGIN_ROOT/skills/rat-init-project/templates/experiment.gitignore" "$WORKSPACE/experiment/.gitignore" 644
+# A .gitignore that the user wrote is not ours to manage or to propose an update for.
+if [[ ! -e "$WORKSPACE/.gitignore" && ! -L "$WORKSPACE/.gitignore" ]] || \
+   [[ -n "$(_extract_rat_version "$WORKSPACE/.gitignore")" ]]; then
+  install_script_if_missing "$PLUGIN_ROOT/skills/rat-init-project/templates/project.gitignore" "$WORKSPACE/.gitignore" 644
+else
+  echo "KEEP .gitignore (patterns for generated files: $PLUGIN_ROOT/skills/rat-init-project/templates/project.gitignore)"
+fi
 
 for rule in rtl-coding-conventions.md rtl-verification-gate.md; do
   if [[ ! -f "$HOME/.claude/rules/$rule" ]]; then

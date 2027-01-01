@@ -88,7 +88,8 @@ filelist, use `templates/filelist.f` as a reference and list its actual sources.
 Use the cocotb Makefile and Phase 6 PDF Makefile templates only where the
 corresponding project file is missing. On a remote site, remote results
 land in `experiment/<id>/` unless the user asks for `execution.results` merge or sync. The installer provides a Git
-ignore rule under `experiment/` for generated runs. Preserve existing filelists.
+ignore rule under `experiment/` for generated runs, and a root `.gitignore` for other generated files if the
+project has none. When it prints `KEEP .gitignore`, offer to add the missing patterns. Preserve existing filelists.
 The installer skips a local rule when the same rule exists in `~/.claude/rules/`.
 If `<markdown_diagram_rule>` is absent from `~/.claude/CLAUDE.md`, keep the document
 figure policy from the installed docs/ and reviews/ guides; do not add a duplicate

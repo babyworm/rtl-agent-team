@@ -1,0 +1,34 @@
+# rat-version: 1.0.0
+# Files that the EDA runners generate. Remove a line to keep that output in Git.
+# A remote run sends only files that Git does not ignore, so do not add inputs such as
+# syn/svf/, syn/vnet/, your own scripts in syn/scr/, or refc/build/*.so.
+/.rat/audit/
+/.rat/experiments/
+/.rat/remote-runs/
+/.rat/source-probes/
+/.rat/state/verify-evidence.json
+/.rat/state/verify-evidence.lock
+/.rat/state/verify-runs/
+/.rat/tool-runs/
+/.rat/tool-shims/
+/build/
+/sim/build/
+/lint/**/.rat-inputs.f
+/lint/**/replay/
+/lint/**/*.log
+/syn/db/
+/syn/log/
+/syn/rpt/
+/syn/temp/
+/syn/work/
+/syn/scr/.synopsys_dc.setup
+/syn/scr/replay/
+/syn/scr/synth_*_[0-9]*_[0-9]*.ys
+/syn/scr/dc_syn_*_[0-9]*_[0-9]*.tcl
+/syn/scr/genus_syn_*_[0-9]*_[0-9]*.tcl
+__pycache__/
+obj_dir/
+sim_build/
+*.vcd
+*.fst
+*.fsdb
