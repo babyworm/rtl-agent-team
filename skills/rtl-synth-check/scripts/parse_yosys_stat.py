@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Parse Yosys 'stat' output and produce syn/summary.json.
-Usage: python parse_yosys_stat.py <yosys_output.txt> [--output syn/summary.json]
+Usage: python parse_yosys_stat.py <yosys_output.txt>... [--output syn/summary.json]
+With several logs of one top, the newest is parsed and its name is printed.
 
 Target: ASIC TSMC 28nm (NanGate45 proxy)
 Area metric: NAND2-FO2 gate equivalents (NAND2X1 = 0.798 um2 in NanGate45)
@@ -13,9 +14,9 @@ Detects:
 - NAND2-FO2 gate count (area / 0.798)
 """
 
+import argparse
 import json
 import re
-import sys
 from pathlib import Path
 
 # NanGate45 NAND2X1 area in um2 (TSMC 28nm proxy)
@@ -37,6 +38,7 @@ def parse_stat_output(text: str) -> dict:
         "area_um2": None,
         "gate_count_nand2": None,
         "nand2_area_um2": NAND2_AREA_UM2,
+        "cells_without_area": [],
         "concerns": [],
     }
 
@@ -64,6 +66,9 @@ def parse_stat_output(text: str) -> dict:
             in_modern_cells = False
 
         if in_modern_stat:
+            # stat -liberty puts an area column after the count: "16  36 cells", "8  -  $_DLATCH_P_"
+            line = re.sub(r'^(\d+)\s+(?:-|\d[\d.]*(?:[eE][+-]?\d+)?)\s+(?=\S)', r'\1 ', line)
+
             modern_wire_match = re.match(r'(\d+)\s+wires$', line)
             modern_wire_bits_match = re.match(r'(\d+)\s+wire bits$', line)
             modern_mem_match = re.match(r'(\d+)\s+memories$', line)
@@ -96,6 +101,7 @@ def parse_stat_output(text: str) -> dict:
                 result["cells"] = {}
                 result["total_cells"] = int(modern_total_match.group(1))
                 result["latches_found"] = 0
+                result["cells_without_area"] = []
                 result["concerns"] = []
                 in_modern_cells = True
                 continue
@@ -166,6 +172,10 @@ def parse_stat_output(text: str) -> dict:
         if mem_match:
             result["memories"] = int(mem_match.group(1))
 
+        unknown_match = re.match(r'Area for cell type (\S+) is unknown', line)
+        if unknown_match and unknown_match.group(1) not in result["cells_without_area"]:
+            result["cells_without_area"].append(unknown_match.group(1))
+
         # Area (from stat -liberty)
         area_match = re.match(r'Chip area for .*:\s+([\d.]+)', line)
         if area_match:
@@ -186,23 +196,30 @@ def generate_verdict(result: dict) -> str:
         return "FAIL: no cells synthesized (empty design or synthesis error)"
     if result["area_um2"] is None:
         return "WARN: no liberty-mapped area — ensure NanGate45 liberty was used"
+    if result.get("cells_without_area"):
+        return ("WARN: the area leaves out cells that have no area in the library: "
+                + ", ".join(result["cells_without_area"]))
     return "PASS"
 
 
+def newest_log(logs: list) -> Path:
+    """The newest log; a glob such as yosys_fifo_* also matches yosys_fifo_top_<time>.log."""
+    tops = {re.sub(r"_\d{8}_\d{6}$", "", log.stem) for log in logs}
+    if len(tops) > 1:
+        raise ValueError("the logs belong to several tops, pass the logs of one: " + ", ".join(sorted(tops)))
+    return max(logs, key=lambda log: (log.stat().st_mtime_ns, log.name))
+
+
 def main():
-    if len(sys.argv) < 2:
-        print(f"Usage: {sys.argv[0]} <yosys_output.txt> [--output file.json]")
-        sys.exit(2)
-
-    input_file = Path(sys.argv[1])
-    output_file = Path("syn/summary.json")
-
-    if "--output" in sys.argv:
-        idx = sys.argv.index("--output")
-        if idx + 1 >= len(sys.argv):
-            print("ERROR: --output requires a file path", file=sys.stderr)
-            sys.exit(2)
-        output_file = Path(sys.argv[idx + 1])
+    parser = argparse.ArgumentParser(description="Parse Yosys 'stat' output")
+    parser.add_argument("logs", nargs="+", type=Path, metavar="yosys_output.txt")
+    parser.add_argument("--output", type=Path, default=Path("syn/summary.json"))
+    args = parser.parse_args()
+    output_file = args.output
+    try:
+        input_file = newest_log(args.logs)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
     text = input_file.read_text()
     result = parse_stat_output(text)
@@ -212,6 +229,7 @@ def main():
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text(json.dumps(result, indent=2))
 
+    print(f"Log: {input_file}")
     print(f"Technology: {result['technology']}")
     print(f"Cells: {result['total_cells']}")
     print(f"Latches: {result['latches_found']}")
@@ -224,8 +242,8 @@ def main():
     print(f"Verdict: {result['verdict']}")
     print(f"Written to: {output_file}")
 
-    sys.exit(1 if result["verdict"].startswith("FAIL") else 0)
+    return 1 if result["verdict"].startswith("FAIL") else 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
