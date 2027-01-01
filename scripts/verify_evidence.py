@@ -58,8 +58,8 @@ ACTUAL = re.compile(r"\b(?:actual|act|got|received|rtl|dut)" + VALUE, re.I)
 RADIX = re.compile(r"(?:\d*'s?([hdbo])|(0x))?0*")
 BASES = {"h": 16, "d": 10, "b": 2, "o": 8}
 # Text that a tool or make echoes: $display("..."), `uvm_error("SB", "..."), echo "...", or a compiler excerpt "  5 | ...".
-SOURCE_LINE = re.compile(r"""\(\s*(?:\w+\s*,\s*)?"|\b(?:echo|printf)(?:\ -\w+)?\ ["']|^\s*\d+\ \|""", re.X)
-STRING = re.compile(r'"(?:\\.|[^"\\])*"' r"|(?<!\w)'[^']*'")
+SOURCE_LINE = re.compile(r"""\(\s*(?:\w+\s*,\s*)?[fr]?"|\b(?:echo|printf|grep)(?:\ +-\w+)?\ +["']|^\s*\d+\ \|""", re.X)
+STRING = re.compile(r'(?<!\\)"(?:\\.|[^"\\])*"' r"|(?<!\w)'[^']*'")
 INTENDED = re.compile(r"inject\w* mismatch|(?<![a-z])mismatch[a-z]* inject|(?<![a-z])mismatch[a-z]* (?:detected |found |seen )?as expected", re.I)
 # A completion line must cover the whole run: "PASS: 12 checks", not "PASS: reset" and not "RAT_SIM_PASS checks=0".
 COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples?)"

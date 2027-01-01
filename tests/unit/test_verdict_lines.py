@@ -120,6 +120,9 @@ mismatch gain: expected 1.50, got 1.5
   6 | $display("%s", ok ? "Result: PASS" : "Result: FAIL");
 if ! ./check; then echo "sim: TEST FAILED"; exit 1; fi
 test -s out || echo -e 'sim: TEST FAILED'
+echo  "Result: TEST FAILED"
+grep -q "[SB] TEST FAILED" sim.log
+log.error(f"[SB] TEST FAILED")
 Total: 12 Passed: 12 Failed: 0
 Tests run: 12 Passed: 12 Failed: 0
 TOTAL=12 PASSED=12 FAILED=0
@@ -301,11 +304,11 @@ def test_zero_checks_or_single_steps_do_not_complete_a_run(log):
 @pytest.mark.parametrize("unit", ["[]", "[", "]", "*", ":", "a:", " ", "1", "1 ", "0 ", "a ", "'", "_", "=", "test ", "0 of ",
                                   ": ", " : ", "test: ", "test failed: 0 : ",
                                   "test failed as expected: ", "test failed path ok: ", "tests: 1 passed: 1 ", "1/", "failed_",
-                                  "fail ", "mismatch ", "mismatch expected ", "exp", "got 0", "checks ", "PASS "])
+                                  "fail ", "mismatch ", "mismatch expected ", "exp", "got 0", "checks ", "PASS ", "\\\""])
 def test_a_long_line_is_judged_quickly(unit):
     line = unit * (40000 // len(unit))
     started = time.monotonic()
-    for text in (line, "| " + line, "mismatch " + line, "PASS " + line, "[" + line, "TEST FAILED: 0 " + line):
+    for text in (line, "| " + line, "mismatch " + line, "PASS " + line, "[" + line, "TEST FAILED: 0 " + line, '("' + line):
         evidence.classify(0, text + "\n")
     assert time.monotonic() - started < 2
 
