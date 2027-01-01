@@ -88,7 +88,7 @@
       "primary": false,
       "iron_upstream": [],
       "open_requirements": "",
-      "completion_criteria": "review-complete|refactor-verified"
+      "completion_criteria": "review-complete|applied-edits-verified"
     },
     "rat-p4p5-impl-verify": {
       "phase": 4,

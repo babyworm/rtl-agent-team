@@ -654,6 +654,18 @@ class TestCrossReferences:
             source = AGENT_LIB_DIR / 'policies' / (policy + '.md')
             assert source.read_text().strip() in agent_file.read_text()
 
+    def test_review_request_does_not_edit_rtl(self):
+        skill = (SKILLS_DIR / "rtl-review-refactor" / "SKILL.md").read_text()
+        agent = (AGENTS_DIR / "review-refactor-orchestrator.md").read_text()
+        assert 'prompt="MODE=review|refactor.' in skill
+        assert "`MODE=refactor` only when the user asked to change code" in skill
+        assert re.search(r"`MODE=review` or no mode, do Steps 1, 2\s+and 5 only: change no project source", agent)
+        # A run that edited nothing must be able to meet its criteria honestly.
+        for name in ("skill-completion-criteria.json", "phase-registry.json"):
+            registry = (REPO_ROOT / name).read_text()
+            assert "review-complete|applied-edits-verified" in registry
+            assert "refactor-verified" not in registry
+
     def test_codex_cross_review_skill_agent_contract(self):
         skill_dir = SKILLS_DIR / "codex-cross-review"
         skill = skill_dir / "SKILL.md"

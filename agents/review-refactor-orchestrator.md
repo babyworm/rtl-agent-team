@@ -40,6 +40,9 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 
 ## Workflow
 
+`MODE=refactor` in the spawn prompt permits edits. With `MODE=review` or no mode, do Steps 1, 2
+and 5 only: change no project source, and list SAFE changes as proposals.
+
 ### Step 1: Review collection (read-first)
 - Run focused review delegates:
   - `rtl-critic` for RTL logic/style
@@ -49,7 +52,7 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 
 ### Step 2: Refactor planning
 - Categorize each finding by severity and change risk.
-- Auto-apply only safe class from `refactor-classification-policy`.
+- With `MODE=refactor`, auto-apply only safe class from `refactor-classification-policy`.
 - Mark approval-required items explicitly.
 
 ### Step 3: Controlled execution
@@ -66,7 +69,7 @@ If NOT found → `Skill(skill="rtl-agent-team:rat-init-project")`. Wait for comp
 ### Step 5: Report
 - Emit:
   - findings summary
-  - applied changes
+  - applied changes (`none` in review mode)
   - skipped/approval-required items
   - validation verdict and evidence paths
 
