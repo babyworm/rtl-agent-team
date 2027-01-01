@@ -1,5 +1,5 @@
 # cocotb Makefile Template
-# Usage: make -C sim/{module} SIM=icarus TOPLEVEL=<module> MODULE=test_<module>
+# Usage: make -C sim/{module} SIM=icarus TOPLEVEL=<module>_top MODULE=test_<module>
 #
 # Simulator support: icarus (default), verilator, vcs, xcelium, questa
 # Copy this file to sim/top/Makefile and customize per module at sim/{module}/Makefile.
@@ -14,12 +14,16 @@ TOPLEVEL_LANG = verilog
 # adding custom targets, or make them prerequisites of sim (e.g. `sim: ref`).
 .DEFAULT_GOAL := sim
 
+# cocotb 2 removes the old results file and runs the simulation in two separate rules.
+# A parallel make (MAKEFLAGS=-j) can see the old file and then run nothing, with status 0.
+.NOTPARALLEL:
+
 # Default simulator
 SIM ?= icarus
 
 # Top-level module and test module (set from command line)
-# TOPLEVEL = my_module
-# MODULE   = test_my_module
+# TOPLEVEL = my_module_top
+# MODULE   = test_my_module   (default: test_<name of this directory>)
 
 # ─── Source files ───────────────────────────────────────────────────────────
 # Option 1: Read the filelist of TOPLEVEL (filelist_x.f for x or x_top), else filelist_top.f (recommended)
@@ -74,8 +78,15 @@ endif
 
 # ─── Coverage ───────────────────────────────────────────────────────────────
 ifdef COVERAGE
+  # cocotb 2 also reads COVERAGE as Python coverage of the tests, and stops if that
+  # package is missing. Set COCOTB_USER_COVERAGE=1 if you want it. Empty is "off".
+  override COCOTB_USER_COVERAGE := $(COCOTB_USER_COVERAGE)
+  export COCOTB_USER_COVERAGE
   ifeq ($(SIM),verilator)
     EXTRA_ARGS += --coverage
+    # make does not see changed options, so a build without coverage would be used again.
+    # Two levels: the Makefile of Verilator also takes old object files from the parent directory.
+    SIM_BUILD ?= sim_build/cov/obj
   endif
   ifeq ($(SIM),vcs)
     COMPILE_ARGS += -cm line+tgl+fsm+branch
@@ -97,6 +108,11 @@ endif
 
 # ─── X-state resolution ────────────────────────────────────────────────────
 export COCOTB_RESOLVE_X ?= RANDOM
+
+# ─── Default test module ───────────────────────────────────────────────────
+ifeq ($(MODULE)$(COCOTB_TEST_MODULES),)
+  MODULE := test_$(notdir $(CURDIR))
+endif
 
 # ─── cocotb Makefile include ────────────────────────────────────────────────
 include $(shell cocotb-config --makefiles)/Makefile.sim

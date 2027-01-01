@@ -22,7 +22,7 @@ reviews/        Phase gate review verdicts
 ### Build System
 
 ```
-make sim TOP=<module>        Simulate sim/<module>/tb_<module>.sv
+make sim TOP=<module>_top    Simulate sim/<module>/tb_<module>.sv
 make lint TOP=<module>_top   Lint (verilator + verible + slang)
 make syn TOP=<module>_top    Synthesize (yosys)
 make cdc TOP=<module>_top    CDC analysis

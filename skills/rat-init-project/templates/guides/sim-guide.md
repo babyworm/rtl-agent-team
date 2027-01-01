@@ -41,14 +41,15 @@ sim/top/                     # Tier 4: integration tests
 ```bash
 # SV testbench (simulator-agnostic)
 # The filelist has the RTL and its packages; add only the testbench
-make sim TOP={module}      # sim/{module}/tb_{module}.sv
+make sim TOP={module}_top  # sim/{module}/tb_{module}.sv (TOP={module} also works)
 scripts/run_sim.sh --sim verilator --top tb_{module} --outdir sim/{module} --trace \
   -f rtl/filelist_{module}.f sim/{module}/tb_{module}.sv
 scripts/run_sim.sh --help  # Full options
 
 # cocotb
 make -C sim/{module} sim SIM=verilator TOPLEVEL={module}_top MODULE=test_{module}
-# Fallback: SIM=icarus
+# Fallback: SIM=icarus. Coverage of one run: add COVERAGE=1 (verilator)
+make sim_regression TOP={module}_top BLK={module} SEEDS="1 42 123" COVERAGE=1   # multi-seed
 
 # Waveform viewer (--trace writes the VCD in --outdir)
 gtkwave sim/{module}/tb_{module}.vcd
@@ -68,9 +69,9 @@ Merge: Phase 4→5 Gate (Stream A PASS + Stream B artifacts ready)
 - `lint/cdc/` — CDC analysis reports
 - `sim/uvm/` — UVM testbenches (commercial sim required)
 - `sim/bugs/{bug_id}/` — Bug reproduction TBs + root_cause.md
-- `sim/regression/` — Multi-seed regression outputs
-- `sim/coverage/` — Coverage reports (merged.info, html/)
+- `sim/regression/run_*/` — Multi-seed regression outputs, one directory per run
+- `sim/coverage/{module}/` — Merged coverage (merged.dat, merged.info, annotated/, html/)
 - `sim/conformance/` — Conformance test outputs (RTL vs golden)
 - `sim/consistency/` — 3-way model consistency check outputs
 
-<!-- rat-version: 1.0.1 -->
+<!-- rat-version: 1.0.2 -->
