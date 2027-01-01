@@ -1,14 +1,14 @@
 # parse_coverage.py Worked Examples
 
 Demonstrates deterministic coverage extraction (Execution step 2) from the two
-artifact formats the `rtl-p5s-func-verify` pipeline actually produces
-(`scripts/merge_coverage.sh`).
+formats that `merge_coverage.sh` of `rtl-p5s-func-verify` writes. Use the `.dat`
+file for a verdict.
 
 | File | Role |
 |------|------|
-| `merged.info` | Input 1: lcov tracefile as emitted by `verilator_coverage --write-info` (the `sim/coverage/merged.info` merge artifact). Two files, line (DA) records only. |
-| `merged_coverage.json` | Output 1: JSON produced by the first command below. Line 80% vs 90% target → FAIL; toggle/fsm N/A (lcov carries no such data). |
-| `coverage.dat` | Input 2: raw Verilator coverage database (`# SystemC::Coverage-3`, keyed `C '<key>' <count>` entries with `\x01`/`\x02` field separators). Carries v_line, v_branch, v_toggle, and v_user points. |
+| `merged.info` | Input 1: lcov tracefile (`merged.info`). Two files, line (DA) records only. |
+| `merged_coverage.json` | Output 1: JSON produced by the first command below. Line 80% vs 90% target → FAIL; toggle/fsm N/A (lcov carries no such data, so the best possible verdict is INCOMPLETE). |
+| `coverage.dat` | Input 2: raw Verilator coverage database (`merged.dat` has the same format; `# SystemC::Coverage-3`, keyed `C '<key>' <count>` entries with `\x01`/`\x02` field separators). Carries v_line, v_branch, v_toggle, and v_user points. |
 | `dat_coverage.json` | Output 2: JSON produced by the second command below. FSM 66.67% vs 70% target → FAIL; line/toggle PASS; branch informational (no default target). |
 
 ## Commands

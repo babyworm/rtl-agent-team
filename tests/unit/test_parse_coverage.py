@@ -99,7 +99,7 @@ class TestLcov:
             "BRDA:5,0,2,-\nend_of_record\n")
         out = tmp_path / "out.json"
         result = run_script(info, "-o", out, "--target-line", "50")
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 1, result.stderr
         doc = load_json(out)
         branch = doc["summary"]["metrics"]["branch"]
         assert branch == {"covered": 1, "total": 3, "pct": 33.33,
@@ -120,10 +120,11 @@ class TestLcov:
         out = tmp_path / "out.json"
         result = run_script(EXAMPLES / "merged.info", "-o", out,
                             "--target-line", "80")
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 1, result.stderr
         doc = load_json(out)
         assert doc["summary"]["metrics"]["line"]["verdict"] == "PASS"
-        assert doc["summary"]["overall_verdict"] == "PASS"
+        # An .info file cannot show that toggle and fsm meet their targets.
+        assert doc["summary"]["overall_verdict"] == "INCOMPLETE"
 
     def test_da_before_sf_is_error(self, tmp_path):
         info = tmp_path / "bad.info"
@@ -194,10 +195,20 @@ class TestVerilatorDat:
             "C '\x01f\x02a.sv\x01l\x022\x01page\x02v_mystery/a\x01o\x02y' 0\n")
         out = tmp_path / "out.json"
         result = run_script(dat, "-o", out, "--target-line", "50")
-        assert result.returncode == 0, result.stderr
+        assert result.returncode == 1, result.stderr
         doc = load_json(out)
+        assert doc["summary"]["overall_verdict"] == "INCOMPLETE"  # no toggle point was measured
         totals = {k: v["total"] for k, v in doc["summary"]["metrics"].items()}
         assert totals == {"line": 1, "toggle": 0, "fsm": 0, "branch": 0}
+
+    def test_missing_fsm_points_do_not_block_a_dat_file(self, tmp_path):
+        """Verilator has no FSM point type, so a .dat file normally has none."""
+        dat = tmp_path / "cov.dat"
+        dat.write_text("# SystemC::Coverage-3\n" + "".join(
+            f"C '\x01f\x02a.sv\x01l\x021\x01page\x02v_{kind}/a\x01o\x02x' 1\n" for kind in ("line", "toggle")))
+        result = run_script(dat)
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["summary"]["overall_verdict"] == "PASS"
 
     def test_malformed_dat_entry_is_error(self, tmp_path):
         dat = tmp_path / "cov.dat"
