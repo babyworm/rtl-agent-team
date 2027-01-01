@@ -11,6 +11,7 @@ Covers three contracts introduced by the eval-hardening pass:
 
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -596,6 +597,18 @@ class TestRatProjectRootOverride:
         assert result.returncode == 0, result.stderr
         assert list((proj / "cdc_out").glob("cdc_structural_*.log"))
         assert not (other / "cdc_out").exists()
+
+    @pytest.mark.parametrize("svlens", [False, True])
+    def test_run_cdc_structural_without_an_analysis_is_incomplete(self, tmp_path, svlens):
+        (tmp_path / "m.sv").write_text("module m(input logic a_clk, input logic b_clk); endmodule\n")
+        tools = tmp_path / "bin"
+        _make_fake_tool(tools, "python3", f'exec "{sys.executable}" "$@"')
+        if svlens:
+            _make_fake_tool(tools, "svlens")
+        result = run_script(RUN_CDC, "--tool", "structural", "--top", "m", "m.sv", cwd=str(tmp_path), timeout=20,
+                            env={"PATH": f"{tools}:/usr/bin:/bin", "RAT_PROJECT_ROOT": str(tmp_path)})
+        assert result.returncode == 0, result.stderr
+        assert ("Result:   INCOMPLETE" in result.stdout) == (not svlens)
 
     def test_run_conformal_honors_rat_project_root(self, tmp_path):
         proj = tmp_path / "proj"
