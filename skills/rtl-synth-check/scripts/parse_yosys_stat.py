@@ -190,6 +190,11 @@ def parse_stat_output(text: str) -> dict:
         if area_match:
             result["area_um2"] = float(area_match.group(1))
 
+    # Older Yosys counts a submodule as a cell of its parent. Its area is in its own table.
+    modules = {name.removeprefix("\\") for name in re.findall(r"(?m)^\s*=== (\S+) ===\s*$", text)}
+    result["cells_without_area"] = [cell for cell in result["cells_without_area"]
+                                    if cell.removeprefix("\\") not in modules]
+
     # Compute NAND2-FO2 gate count from area
     if result["area_um2"] is not None:
         result["gate_count_nand2"] = round(result["area_um2"] / NAND2_AREA_UM2)

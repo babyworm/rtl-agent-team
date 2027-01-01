@@ -128,6 +128,36 @@ class TestParseStatOutput:
         assert result["cells"] == {"DFF": 16} and result["concerns"] == []
         assert generate_verdict(result) == "PASS"
 
+    def test_old_report_names_a_submodule_as_a_cell_without_area(self):
+        text = """\
+=== ffs ===
+
+   Number of cells:                  2
+     DFF_X1                          2
+
+   Chip area for module '\\ffs': 9.000000
+
+=== top ===
+
+   Number of cells:                  1
+     ffs                             1
+
+   Area for cell type \\ffs is unknown!
+
+=== design hierarchy ===
+
+   top                               1
+     ffs                             1
+
+   Number of cells:                  2
+     DFF_X1                          2
+
+   Chip area for top module '\\top': 9.000000
+"""
+        assert generate_verdict(parse_stat_output(text)) == "PASS"
+        # A macro has no table of its own.
+        assert parse_stat_output(text.replace("type \\ffs", "type \\sram"))["cells_without_area"] == ["\\sram"]
+
     def test_last_table_of_an_old_hierarchical_report(self):
         """Older Yosys lists submodules among the cells of a module, and the whole design last."""
         result = parse_stat_output("""\

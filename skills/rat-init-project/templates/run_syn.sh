@@ -862,8 +862,10 @@ if [[ -z "$LIBERTY" ]]; then
   MAPPING_STATUS=UNMAPPED
 elif [[ "$TOOL" == yosys ]] && LC_ALL=C awk '
     # $scopeinfo (left by flatten), $print ($display) and assertions are not hardware
-    /Area for cell type .* is unknown/ && $5 !~ /^\$(scopeinfo|print|check|assert|assume|cover|live|fair)$/ { found = 1 }
-    END { exit !found }' "$LOG"; then
+    /Area for cell type .* is unknown/ && $5 !~ /^\$(scopeinfo|print|check|assert|assume|cover|live|fair)$/ { sub(/^\\/, "", $5); cell[$5] = 1 }
+    # Older Yosys counts a submodule as a cell; its area is in its own table.
+    $1 == "===" && $3 == "===" { sub(/^\\/, "", $2); module[$2] = 1 }
+    END { for (name in cell) if (!(name in module)) exit 0; exit 1 }' "$LOG"; then
   MAPPING_STATUS=PARTIAL  # the library has no such cell, so the area leaves it out
 fi
 "${RAT_PYTHON:-python3}" - "$DIR_RPT/syn_result.json" "$TOOL" "$TOP" "$EXIT_CODE" "$MAPPING_STATUS" "$LOG" <<'PYSYN'
