@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+from fractions import Fraction
 import hashlib
 import functools
 import json
@@ -54,7 +55,11 @@ NOT_ZERO = re.compile(r"\b(?:expected|exp|got|actual|received|should|want(?:ed)?
 VALUE = r"(?:_\w+| value)?[\s:=\[(]{1,3}(-?(?:\d*'s?[hdbo])?[0-9a-fxz_.]+)\b"
 EXPECTED = re.compile(r"\b(?:expected|expect|exp|golden|ref)" + VALUE, re.I)
 ACTUAL = re.compile(r"\b(?:actual|act|got|received|rtl|dut)" + VALUE, re.I)
-RADIX = re.compile(r"(?:\d*'s?[hdbo]|0x)?0*")
+RADIX = re.compile(r"(?:\d*'s?([hdbo])|(0x))?0*")
+BASES = {"h": 16, "d": 10, "b": 2, "o": 8}
+# Text that a tool or make echoes: $display("..."), `uvm_error("SB", "..."), echo "...", or a compiler excerpt "  5 | ...".
+SOURCE_LINE = re.compile(r"""\(\s*(?:\w+\s*,\s*)?"|\b(?:echo|printf)(?:\ -\w+)?\ ["']|^\s*\d+\ \|""", re.X)
+STRING = re.compile(r'"(?:\\.|[^"\\])*"' r"|(?<!\w)'[^']*'")
 INTENDED = re.compile(r"inject\w* mismatch|(?<![a-z])mismatch[a-z]* inject|(?<![a-z])mismatch[a-z]* (?:detected |found |seen )?as expected", re.I)
 # A completion line must cover the whole run: "PASS: 12 checks", not "PASS: reset" and not "RAT_SIM_PASS checks=0".
 COUNTED = r"(?:tests?|checks?|vectors?|cases?|comparisons?|transactions?|samples?)"
@@ -944,9 +949,9 @@ def flatten(args) -> int:
 
 def failed_test(line: str) -> bool:
     """The line says that a test failed. Only a zero count or a clearly tested failure is excused."""
-    quote = re.search(r"\"|(?<!\w)'", line)  # a tag after a quote is source text, not output
-    end = quote.start() if quote else len(line)
-    line = " ".join((BRACKET_TAG.sub(" : ", line[:end]) + BRACKET_TAG.sub(" ", line[end:])).split())
+    if SOURCE_LINE.search(line):  # its strings are not output of the run
+        line = STRING.sub('""', line)
+    line = " ".join(BRACKET_TAG.sub(" : ", line).split())
     if CLOSING_FAIL.search(line) and not EXPECTED_FAIL.search(line) or SOME_PASSED.search(line) and SOME_FAILED.search(line):
         return True
     for part in LINE_PART.finditer(line):
@@ -964,15 +969,42 @@ def failed_test(line: str) -> bool:
     return False
 
 
+def readings(value: str) -> dict:
+    """The numbers that a printed value can mean, by base. Without a prefix it is decimal or hexadecimal."""
+    value = value.lower().replace("_", "")
+    sign, value = (-1, value[1:]) if value.startswith("-") else (1, value)
+    radix = RADIX.match(value)
+    base = 16 if radix[2] else BASES.get(radix[1])
+    digits = value[radix.end():] or "0"
+    if digits[0] == ".":  # "0.5" without its zero
+        digits = "0" + digits
+    numbers = {}
+    for read in ([base] if base else [10, 16]):
+        try:
+            if read == 10 and not re.fullmatch(r"\d+(?:\.\d+)?", digits):
+                raise ValueError
+            numbers[read] = sign * (Fraction(digits) if read == 10 else int(digits, read))
+        except ValueError:  # x and z digits, or a letter in a decimal reading
+            numbers[read] = digits
+    return numbers
+
+
+def same_value(first: str, second: str) -> bool:
+    """"0x10" is 16. Two values without a prefix are printed in the same base, so "10" is not "16"."""
+    one, two = readings(first), readings(second)
+    if len(one) == len(two) == 2:
+        return any(one[base] == two[base] for base in one)
+    return bool(set(one.values()) & set(two.values()))
+
+
 def reports_failure(line: str) -> bool:
     """An explicit failed test, or a mismatch that shows two different values."""
     if failed_test(line):
         return True
     if "mismatch" not in line.lower() or INTENDED.search(line):
         return False
-    values = [RADIX.sub("", found[1].lower().replace("_", ""), count=1)
-              for found in (EXPECTED.search(line), ACTUAL.search(line)) if found]
-    return len(set(values)) == 2
+    expected, actual = EXPECTED.search(line), ACTUAL.search(line)
+    return bool(expected and actual) and not same_value(expected[1], actual[1])
 
 
 def completion(text: str, pass_pattern: str = PASS_PATTERN) -> str:

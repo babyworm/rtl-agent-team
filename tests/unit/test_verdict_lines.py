@@ -110,6 +110,16 @@ Expected: FAIL
 expected result: FAIL
    12 |   $display("STATUS: FAIL");
 Columns: PASS/FAIL
+mismatch counter: expected 0x10, got 16
+mismatch counter: expected 8'b0001_0000 got 8'h10
+mismatch counter: exp=8'd255 act=ff
+mismatch gain: expected 1.50, got 1.5
+  5 | if (bad) $display("Result: TEST FAILED");
+  9 |       "Result: TEST FAILED", n);
+  7 | `uvm_error("SB", "Test reset: FAILED")
+  6 | $display("%s", ok ? "Result: PASS" : "Result: FAIL");
+if ! ./check; then echo "sim: TEST FAILED"; exit 1; fi
+test -s out || echo -e 'sim: TEST FAILED'
 Total: 12 Passed: 12 Failed: 0
 Tests run: 12 Passed: 12 Failed: 0
 TOTAL=12 PASSED=12 FAILED=0
@@ -198,6 +208,13 @@ STATUS: FAIL
 expected: PASS got: FAIL
 9 passed, 3 failed
 9 passed 3 failed 1 skipped
+mismatch counter: expected 0x10, got 17
+mismatch counter: expected 8'b0001_0000 got 8'h11
+mismatch counter: exp=10 act=16
+mismatch counter: exp=8'h1x act=8'h10
+Test "reset": FAILED
+TEST FAILED (case "reset")
+msg: "Result: TEST FAILED"
 9 passed 3 failed 0 skipped
 === Results: 9 passed, 3 failed ===
 9 passed, 3 failed: o_c, o_d
